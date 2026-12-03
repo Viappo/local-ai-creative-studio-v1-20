@@ -1,0 +1,5 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS board_revisions(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,page_id TEXT NOT NULL,revision INTEGER NOT NULL,snapshot_json TEXT NOT NULL,reason TEXT NOT NULL DEFAULT 'manual',created_at TEXT NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,FOREIGN KEY(page_id) REFERENCES comic_pages(id) ON DELETE CASCADE,UNIQUE(page_id,revision));
+CREATE TABLE IF NOT EXISTS board_elements(id TEXT PRIMARY KEY,page_id TEXT NOT NULL,panel_id TEXT,element_type TEXT NOT NULL CHECK(element_type IN('speech','thought','caption','sfx','narration','image')),content TEXT NOT NULL DEFAULT '',x REAL NOT NULL,y REAL NOT NULL,width REAL NOT NULL,height REAL NOT NULL,z_index INTEGER NOT NULL DEFAULT 10,style_json TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY(page_id) REFERENCES comic_pages(id) ON DELETE CASCADE,FOREIGN KEY(panel_id) REFERENCES comic_panels(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_board_elements_page ON board_elements(page_id,z_index);
+INSERT OR IGNORE INTO schema_migrations VALUES(7,'comic_board_editor',strftime('%Y-%m-%dT%H:%M:%fZ','now'));

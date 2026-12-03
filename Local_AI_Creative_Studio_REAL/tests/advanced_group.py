@@ -1,0 +1,9 @@
+import os,sys,uuid,asyncio
+from pathlib import Path
+root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root));os.chdir(root)
+from backend.app import core,memory,advanced_memory,agent_orchestrator,assets,story,ai
+core.migrate();p=core.create_project({'kind':'book','title':'Advanced '+uuid.uuid4().hex[:4],'concept':'Un archivio segreto contiene una chiave','style':'noir','target_length':'10 pagine'});pid=p['id'];story.save_bible(pid,{'title':'Bible','canon_summary':'Ada cerca la chiave','themes':['memoria'],'tone':'noir','genres':['mistero'],'rules':{}});memory.rebuild(pid)
+orig=advanced_memory.embed;advanced_memory.embed=lambda t,model=advanced_memory.MODEL:[[1.0,0.0] if 'chiave' in x.lower() else [0.0,1.0] for x in t];assert advanced_memory.vectorize(pid)['embedded']>0;assert advanced_memory.hybrid(pid,'chiave')[0]['score']>0
+asset=assets.ingest(pid,'note.txt',b'hello','text/plain');assets.tag(asset['id'],'reference');assert assets.search(pid,tag_value='reference')[0]['id']==asset['id'];c=assets.collection(pid,'Refs');assets.add_collection(c['id'],asset['id']);obj=story.object_upsert(pid,{'name':'Chiave','description':'Antica'});ev=story.timeline(pid,{'ordinal':1,'title':'Scoperta'});assert story.advanced(pid)['objects'];agent_orchestrator.seed();s=agent_orchestrator.session(pid)
+async def fake(system,user,schema):return {'answer':'Piano pronto','actions':[{'tool':'review_note','args':{'note':'Verificare il canone'},'reason':'controllo'}]}
+old=ai.structured;ai.structured=fake;r=asyncio.run(agent_orchestrator.chat(pid,s['id'],'controlla la continuità'));assert r['agent']=='Continuity Supervisor';agent_orchestrator.execute(r['actions'][0]['id']);assert core.one('SELECT COUNT(*) n FROM review_notes WHERE project_id=?',(pid,))['n']>0;ai.structured=old;advanced_memory.embed=orig;print('ADVANCED GROUP OK')

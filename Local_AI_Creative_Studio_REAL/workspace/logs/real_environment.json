@@ -1,0 +1,22 @@
+{
+  "database": {
+    "integrity": "ok",
+    "foreign_keys": 0
+  },
+  "ollama": {
+    "online": false,
+    "detail": "<urlopen error [Errno 111] Connection refused>"
+  },
+  "comfyui": {
+    "online": false,
+    "detail": "<urlopen error [Errno 111] Connection refused>"
+  },
+  "ffmpeg": {
+    "available": true,
+    "path": "/usr/bin/ffmpeg"
+  },
+  "godot": {
+    "available": false,
+    "path": null
+  }
+}

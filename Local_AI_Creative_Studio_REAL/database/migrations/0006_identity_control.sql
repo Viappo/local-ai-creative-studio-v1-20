@@ -1,0 +1,5 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS identity_presets(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,name TEXT NOT NULL,mode TEXT NOT NULL CHECK(mode IN('ipadapter','controlnet','faceid')),reference_asset_id TEXT,strength REAL NOT NULL DEFAULT 0.8,settings_json TEXT NOT NULL DEFAULT '{}',enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,FOREIGN KEY(reference_asset_id) REFERENCES assets(id) ON DELETE SET NULL);
+CREATE TABLE IF NOT EXISTS workflow_requirements(id TEXT PRIMARY KEY,workflow_id TEXT NOT NULL,mode TEXT NOT NULL,node_classes_json TEXT NOT NULL DEFAULT '[]',optional INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,FOREIGN KEY(workflow_id) REFERENCES visual_workflows(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_identity_project_mode ON identity_presets(project_id,mode,enabled);
+INSERT OR IGNORE INTO schema_migrations VALUES(6,'identity_control',strftime('%Y-%m-%dT%H:%M:%fZ','now'));

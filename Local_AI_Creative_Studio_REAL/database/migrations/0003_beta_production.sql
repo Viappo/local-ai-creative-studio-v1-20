@@ -1,0 +1,13 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS memory_chunks(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,source_type TEXT NOT NULL,source_id TEXT,ordinal INTEGER NOT NULL,content TEXT NOT NULL,content_hash TEXT NOT NULL,created_at TEXT NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,UNIQUE(project_id,content_hash));
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(chunk_id UNINDEXED,project_id UNINDEXED,content,tokenize='unicode61');
+CREATE TABLE IF NOT EXISTS deliverables(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,type TEXT NOT NULL,title TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'draft',path TEXT,version INTEGER NOT NULL DEFAULT 1,metadata_json TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS quality_checks(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,subject_type TEXT NOT NULL,subject_id TEXT NOT NULL,check_type TEXT NOT NULL,status TEXT NOT NULL,details_json TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS review_gates(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,name TEXT NOT NULL,ordinal INTEGER NOT NULL,blocking INTEGER NOT NULL DEFAULT 1,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,UNIQUE(project_id,name));
+CREATE TABLE IF NOT EXISTS service_settings(service TEXT PRIMARY KEY,enabled INTEGER NOT NULL DEFAULT 1,base_url TEXT,config_json TEXT NOT NULL DEFAULT '{}',updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pipeline_runs(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,pipeline TEXT NOT NULL,status TEXT NOT NULL,stage TEXT NOT NULL,progress REAL NOT NULL DEFAULT 0,result_json TEXT,error TEXT,created_at TEXT NOT NULL,finished_at TEXT,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS idx_memory_project ON memory_chunks(project_id,source_type);
+CREATE INDEX IF NOT EXISTS idx_deliverables_project ON deliverables(project_id,type,status);
+CREATE INDEX IF NOT EXISTS idx_quality_project ON quality_checks(project_id,status);
+CREATE INDEX IF NOT EXISTS idx_pipeline_project ON pipeline_runs(project_id,status);
+INSERT OR IGNORE INTO schema_migrations VALUES(3,'beta_production',strftime('%Y-%m-%dT%H:%M:%fZ','now'));
