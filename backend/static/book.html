@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Book Editor · Local AI Creative Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <style>
+      .be { display: grid; grid-template-columns: 280px 1fr 340px; gap: 14px; }
+      .tree .ch { display: flex; justify-content: space-between; gap: 6px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+      .tree .ch:hover, .tree .ch.sel { background: #16243a; }
+      .tree .part { margin-top: 10px; font-weight: 700; color: #38d9ff; }
+      .bar { height: 4px; background: #1b2a40; border-radius: 2px; margin-top: 3px; } .bar > i { display: block; height: 4px; background: #38d9ff; border-radius: 2px; }
+      textarea#ctext { min-height: 480px; font: 15px/1.6 Georgia, serif; }
+      .diff del { background: #5a1f24; text-decoration: line-through; } .diff ins { background: #1d4a2c; text-decoration: none; }
+      .diff { max-height: 360px; overflow: auto; font: 13px/1.5 Georgia, serif; background: #080d16; padding: 10px; border-radius: 8px; }
+      .mini { font-size: 12px; } .tool button { padding: 6px 9px; margin: 2px; }
+    </style>
+  </head>
+  <body>
+    <div class="page" style="max-width: 1500px">
+      <header><h1 id="ptitle">Book Editor</h1><div><span id="stats" class="muted"></span> <button onclick="location.href='/'">← PROGETTI</button></div></header>
+      <nav>
+        <button data-t="write" onclick="tab('write')">SCRITTURA</button
+        ><button data-t="plan" onclick="tab('plan')">PROGETTO E ARCHITETTURA</button
+        ><button data-t="arcs" onclick="tab('arcs')">ARCHI E SOTTOTRAME</button
+        ><button data-t="review" onclick="tab('review')">REVISIONE DEL LIBRO</button
+        ><button data-t="cover" onclick="tab('cover')">COPERTINA</button
+        ><button data-t="export" onclick="tab('export')">IMPAGINAZIONE ED EXPORT</button>
+      </nav>
+
+      <section id="write" class="tab be">
+        <div class="card tree"><div class="row"><button onclick="addChapter()">+ CAPITOLO</button><button onclick="writeMissing()">SCRIVI MANCANTI</button></div><div id="tree"></div></div>
+        <div class="card" id="editor"><i class="muted">Seleziona un capitolo.</i></div>
+        <div class="card"><h3>Versioni</h3><div id="versions" class="mini"></div><h3>Revisione del capitolo</h3>
+          <div class="tool"><button onclick="pass('continuity')">CONTINUITA</button><button onclick="pass('style')">STILE</button><button onclick="pass('copy')">REDAZIONE</button><button onclick="pass('proofread')">BOZZE</button><button onclick="mechanical()">CONTROLLI AUTOMATICI</button></div>
+          <div id="passout" class="mini"></div><h3>Note aperte</h3><div id="notes" class="mini"></div></div>
+      </section>
+
+      <section id="plan" class="tab hidden card">
+        <h2>Progetto editoriale</h2>
+        <div class="grid"><div>
+          <label>Logline <textarea id="m_logline"></textarea></label>
+          <label>Premessa <textarea id="m_premise"></textarea></label>
+          <label>Sinossi (quarta di copertina) <textarea id="m_synopsis"></textarea></label>
+        </div><div>
+          <div class="row"><label>Struttura <select id="m_structure"></select></label><label>Punto di vista <select id="m_pov_mode"></select></label></div>
+          <div class="row"><label>Tempo verbale <select id="m_tense"><option>passato</option><option>presente</option></select></label><label>Parole obiettivo <input id="m_target_words" type="number" /></label></div>
+          <div class="row"><label>Genere <input id="m_genre" /></label><label>Pubblico <input id="m_audience" /></label></div>
+          <div class="row"><label>Autore <input id="m_author" /></label><label>Sottotitolo <input id="m_subtitle" /></label></div>
+          <div class="row"><label>Editore <input id="m_publisher" /></label><label>ISBN <input id="m_isbn" /></label></div>
+          <div class="row"><label>Edizione <input id="m_edition" /></label><label>Dedica <input id="m_dedication" /></label></div>
+          <label>Copyright <input id="m_copyright_text" placeholder="vuoto = Copyright ANNO Autore. Tutti i diritti riservati." /></label>
+        </div></div>
+        <button onclick="saveMeta()">SALVA</button>
+        <h2>Story Architect</h2>
+        <p class="muted">Genera personaggi con arco, sottotrame e la scaletta completa dei capitoli (POV, obiettivo, conflitto, esito, beat). Se ci sono capitoli gia scritti serve la conferma: viene creato prima un backup.</p>
+        <div class="row"><label>Capitoli <input id="a_ch" type="number" placeholder="auto" /></label><label>Parti <input id="a_parts" type="number" value="3" /></label><label><input type="checkbox" id="a_force" /> sostituisci la struttura esistente</label></div>
+        <button onclick="architect()">GENERA STRUTTURA</button>
+      </section>
+
+      <section id="arcs" class="tab hidden"><div class="grid">
+        <div class="card"><h2>Archi dei personaggi</h2><div id="arclist"></div>
+          <div class="row"><input id="arc_char" placeholder="Personaggio" /><input id="arc_start" placeholder="Stato iniziale" /><input id="arc_end" placeholder="Stato finale" /></div>
+          <textarea id="arc_text" placeholder="Arco"></textarea><button onclick="saveArc()">SALVA ARCO</button></div>
+        <div class="card"><h2>Sottotrame</h2><div id="sublist"></div>
+          <div class="row"><input id="sp_name" placeholder="Nome" /><select id="sp_status"><option value="open">aperta</option><option value="resolved">risolta</option><option value="dropped">abbandonata</option></select><select id="sp_res"></select></div>
+          <textarea id="sp_desc" placeholder="Descrizione"></textarea><button onclick="saveSub()">SALVA SOTTOTRAMA</button></div>
+      </div></section>
+
+      <section id="review" class="tab hidden card">
+        <h2>Revisione strutturale (developmental edit)</h2>
+        <p class="muted">Valuta struttura, ritmo, archi e sottotrame su tutto il libro; i problemi diventano note di revisione per capitolo.</p>
+        <button onclick="developmental()">AVVIA REVISIONE STRUTTURALE</button><div id="devout"></div>
+        <h3>Quality check del libro</h3><button onclick="qc()">ESEGUI CONTROLLI</button><div id="qcout"></div>
+      </section>
+
+      <section id="cover" class="tab hidden card">
+        <h2>Copertina</h2>
+        <div class="row"><select id="cv_art"></select><button onclick="genArt()">GENERA ILLUSTRAZIONE (ComfyUI)</button></div>
+        <div class="row"><label>Colore testo <input id="cv_text" type="color" value="#ffffff" /></label><label>Colore fondo retro/dorso <input id="cv_back" type="color" value="#1d2b44" /></label></div>
+        <button onclick="makeCover()">CREA COPERTINE</button>
+        <div id="cvout"></div>
+      </section>
+
+      <section id="export" class="tab hidden card">
+        <h2>Impaginazione ed export</h2>
+        <div class="row"><label>Formato <select id="m_trim_size"></select></label><label>Corpo testo (pt) <input id="m_body_font_size" type="number" step="0.5" /></label>
+          <label>Carta <select id="m_paper"><option value="cream">avoriata</option><option value="white">bianca</option><option value="coated">patinata</option></select></label></div>
+        <button onclick="saveMeta(true)">SALVA IMPOSTAZIONI</button>
+        <button onclick="exportBook()">ESPORTA DOCX · PDF · EPUB · COPERTINE</button>
+        <div id="expout"></div>
+      </section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/book.js"></script>
+  </body>
+</html>

@@ -61,7 +61,7 @@ def canon_context(pid, query: str = "") -> str:
 
 
 def _units(pid, kind):
-    nodes = [n for n in core.nodes(pid) if n["status"] != "stale"]
+    nodes = [n for n in core.nodes(pid) if n["status"] not in ("stale", "archived")]
     leaf = {
         "book": "chapter",
         "film": "scene",
@@ -80,6 +80,11 @@ def write_units(pid, only_missing=True, limit=None, model=None) -> dict:
     p = core.require_project(pid)
     if p["kind"] == "comic":
         return write_comic_script(pid, only_missing=only_missing, model=model)
+    if p["kind"] == "book":
+        from . import book
+
+        r = book.write_missing(pid, limit=limit, model=model)
+        return {"written": r["written"], "total_units": r["total"], "chapters": r["chapters"]}
     units = _units(pid, p["kind"])
     if not units:
         raise InvalidInput("Il progetto non ha unita narrative da scrivere")

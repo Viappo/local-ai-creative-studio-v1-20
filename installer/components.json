@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "release": "1.21.0",
+  "release": "1.22.0",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali.",
   "profiles": {
     "CORE":      {"label": "Core: app, chat, Story Bible, memoria, export base", "components": ["uv", "python", "app-venv", "ollama", "ffmpeg", "llm-main", "embed"]},

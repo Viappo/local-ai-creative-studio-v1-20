@@ -56,6 +56,8 @@ def rebuild(pid):
     for f in s["facts"]:
         n += index(pid, "fact", f["id"], f["category"] + " " + f["fact_key"] + " " + f["fact_value"])
     for node in core.nodes(pid):
+        if node["status"] == "archived":
+            continue
         try:
             c = json.loads(node["content_json"] or "{}")
         except ValueError:

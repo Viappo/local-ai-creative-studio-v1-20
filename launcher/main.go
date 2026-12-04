@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const version = "1.21.0"
+var version = "dev"
 
 type Settings struct {
 	Paths    map[string]string `json:"paths"`
@@ -374,6 +374,9 @@ func main() {
 	lf, _ := os.OpenFile(filepath.Join(logsDir, "launcher.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	logger = log.New(io.MultiWriter(lf), "", log.LstdFlags)
 	appRoot = findAppRoot()
+	if b, err := os.ReadFile(filepath.Join(appRoot, "VERSION")); err == nil {
+		version = strings.TrimSpace(string(b))
+	}
 	if err := loadJSON(filepath.Join(dataPath("tools"), "components.lock.json"), &lock); err != nil && !errors.Is(err, os.ErrNotExist) {
 		logger.Printf("components.lock.json non leggibile: %v", err)
 	}

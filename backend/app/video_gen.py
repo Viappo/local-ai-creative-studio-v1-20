@@ -25,7 +25,7 @@ def shots(pid):
 def plan_shots(pid, per_scene=1):
     """Dallo script delle scene a una shot list con prompt visivi in inglese."""
     p = core.require_project(pid)
-    scenes = [n for n in core.nodes(pid) if n["type"] == "scene" and n["status"] != "stale"]
+    scenes = [n for n in core.nodes(pid) if n["type"] == "scene" and n["status"] not in ("stale", "archived")]
     written = [(n, json.loads(n["content_json"] or "{}")) for n in scenes]
     written = [(n, c) for n, c in written if c.get("text")]
     if not written:

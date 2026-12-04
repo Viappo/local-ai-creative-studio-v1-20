@@ -74,6 +74,6 @@ def test_diagnostics_redacts_secrets(client):
 
 
 def test_static_pages_load_common_js(client):
-    for page in ("index.html", "board.html", "batch.html", "chat.html", "advanced.html", "media.html", "system.html"):
+    for page in ("index.html", "book.html", "board.html", "batch.html", "chat.html", "advanced.html", "media.html", "system.html"):
         r = client.get("/static/" + page)
         assert r.status_code == 200 and "/static/common.js" in r.text, page

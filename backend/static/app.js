@@ -101,6 +101,9 @@ async function writeUnits() {
   q("#change").textContent = `Scritte ${x.written} unita (premi di nuovo per la successiva; la pipeline le scrive tutte).`;
   openP(pid);
 }
+function openBook() {
+  if (pid) location.href = "/static/book.html?project=" + encodeURIComponent(pid);
+}
 function openMedia() {
   if (pid) location.href = "/static/media.html?project=" + encodeURIComponent(pid);
 }

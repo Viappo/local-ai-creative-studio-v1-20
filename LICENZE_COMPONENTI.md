@@ -36,3 +36,12 @@ FFmpeg (build GPL), ComfyUI, Piper e Blender sono GPL-3.0: vengono eseguiti come
 ## Dipendenze Python dell'applicazione
 
 Versioni e hash SHA-256 in `requirements.lock` (licenze permissive: MIT, BSD, Apache-2.0, HPND per Pillow, BSD per ReportLab).
+
+## Font inclusi nell'applicazione
+
+| Font | Uso | Licenza |
+| --- | --- | --- |
+| EB Garamond (Regular, Italic, SemiBold, Bold, Bold Italic) | testo e titoli dei libri impaginati, copertine | SIL Open Font License 1.1 (`assets/fonts/OFL_EBGaramond.txt`) |
+| Montserrat (Regular, SemiBold, Bold) | titoli di copertina e dorso | SIL Open Font License 1.1 (`assets/fonts/OFL_Montserrat.txt`) |
+
+I font vengono incorporati (subset) nei PDF generati, come consentito dalla OFL.

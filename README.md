@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.21.0
+# Local AI Creative Studio 1.22.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -64,7 +64,7 @@ I profili restano "non certificati" finche non vengono provati su hardware reale
 
 | Vertical | Output reale | Motore |
 | --- | --- | --- |
-| Libro | Capitoli scritti con continuita (Story Bible, personaggi, riassunti); DOCX, PDF A5, EPUB 3 | Ollama |
+| Libro | Book Editor, Story Architect, scrittura per beat, versioni, revisione (continuita, struttura, stile, redazione, bozze), PDF di stampa impaginato con preflight, DOCX, EPUB, copertine ebook e stampa | Ollama + ComfyUI (illustrazione) |
 | Fumetto | Sceneggiatura tavole, vignette generate, board editor, batch, PDF/CBZ con ComicInfo | Ollama + ComfyUI/SDXL |
 | Voce/Audio | Voice Registry, take, dizionario pronunce, QC loudness, master WAV/MP3 a -16 LUFS | Piper + FFmpeg |
 | Musica | Create Simple/Custom, testi generati, varianti, crop/fade/split/master, stems, export | ACE-Step + FFmpeg + Demucs |
@@ -84,7 +84,8 @@ database/migrations SQLite + FTS5, migrazioni transazionali
 workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1, ACE-Step)
 installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1) e manifest componenti
 launcher/           Process Supervisor in Go -> bin/StudioLauncher.exe
-tests/              68 test pytest (cartelle temporanee, mai i dati reali)
+tests/              79 test pytest (cartelle temporanee, mai i dati reali)
+assets/fonts/       EB Garamond e Montserrat (OFL) per impaginazione e copertine
 ```
 
 ## Sviluppo

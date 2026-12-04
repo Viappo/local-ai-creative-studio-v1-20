@@ -15,6 +15,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import (
+    book,
+    cover,
+    editing,
+    exporters,
     advanced_memory,
     agent_orchestrator,
     ai,
@@ -87,8 +91,14 @@ async def validation_error(_: Request, e: RequestValidationError):
     for err in e.errors():
         loc = ".".join(str(x) for x in err.get("loc", []) if x not in ("body", "query", "path"))
         fields.append(f"{loc}: {err.get('msg')}")
-    return JSONResponse({"error": "input_non_valido", "message": "Dati non validi: " + "; ".join(fields),
-                         "details": {"fields": e.errors()}}, status_code=422)
+    return JSONResponse(
+        {
+            "error": "input_non_valido",
+            "message": "Dati non validi: " + "; ".join(fields),
+            "details": {"fields": e.errors()},
+        },
+        status_code=422,
+    )
 
 
 @app.exception_handler(Exception)
@@ -1066,6 +1076,281 @@ def video_generate(pid: str, sid: str):
 @app.post("/api/projects/{pid}/video/to-timeline")
 def video_to_timeline(pid: str):
     return video_gen.to_timeline(pid)
+
+
+# =========================================================================== libro (P1)
+class BookMetaIn(BaseModel):
+    logline: str | None = None
+    premise: str | None = None
+    structure: str | None = None
+    pov_mode: str | None = None
+    tense: str | None = None
+    target_words: int | None = Field(None, ge=1000, le=1_000_000)
+    audience: str | None = None
+    genre: str | None = None
+    subtitle: str | None = None
+    author: str | None = None
+    publisher: str | None = None
+    isbn: str | None = None
+    edition: str | None = None
+    copyright_text: str | None = None
+    dedication: str | None = None
+    synopsis: str | None = None
+    trim_size: str | None = None
+    body_font_size: float | None = Field(None, ge=8, le=16)
+    paper: Literal["white", "cream", "coated"] | None = None
+
+
+class ArchitectIn(BaseModel):
+    chapters: int | None = Field(None, ge=3, le=80)
+    parts: int = Field(3, ge=1, le=10)
+    force: bool = False
+
+
+class ChapterIn(BaseModel):
+    title: str | None = None
+    pov: str | None = None
+    goal: str | None = None
+    conflict: str | None = None
+    outcome: str | None = None
+    brief: str | None = None
+    beats: list[str] | None = None
+    time_label: str | None = None
+    target_words: int | None = None
+    subplots: list[str] | None = None
+    text: str | None = None
+    note: str = ""
+
+
+class NewChapterIn(BaseModel):
+    part_id: str | None = None
+    after_id: str | None = None
+    title: str = "Nuovo capitolo"
+    brief: str = ""
+
+
+class PartIn(BaseModel):
+    title: str = ""
+
+
+class OrderIn(BaseModel):
+    layout: list[dict]
+
+
+class SplitIn(BaseModel):
+    at_paragraph: int
+    title: str = "Nuovo capitolo"
+
+
+class ArcIn(BaseModel):
+    character: str | None = None
+    character_id: str | None = None
+    start_state: str = ""
+    end_state: str = ""
+    arc: str = ""
+    beats: list[dict] = []
+
+
+class SubplotIn(BaseModel):
+    name: str = Field(min_length=1)
+    description: str = ""
+    status: str = "open"
+    chapters: list[str] = []
+    resolution_node_id: str | None = None
+
+
+class CoverIn(BaseModel):
+    art_asset_id: str | None = None
+    text_color: str = "#FFFFFF"
+    back_color: str = "#1d2b44"
+
+
+class CoverArtIn(BaseModel):
+    prompt: str | None = None
+
+
+class BookExportIn(BaseModel):
+    cover_asset_id: str | None = None
+    print_cover: bool = True
+
+
+@app.get("/api/projects/{pid}/book")
+def book_overview(pid: str):
+    return {
+        "meta": book.meta(pid),
+        "stats": book.stats(pid),
+        "parts": book.parts(pid),
+        "chapters": book.chapters(pid),
+        "arcs": book.arcs(pid),
+        "subplots": book.subplots(pid),
+        "structures": book.STRUCTURES,
+        "pov_modes": book.POV_MODES,
+        "trim_sizes": list(book.TRIM_SIZES),
+    }
+
+
+@app.put("/api/projects/{pid}/book/meta")
+def book_meta(pid: str, x: BookMetaIn):
+    return book.save_meta(pid, x.model_dump(exclude_none=True))
+
+
+@app.post("/api/projects/{pid}/book/architect")
+def book_architect(pid: str, x: ArchitectIn):
+    return book.architect(pid, x.chapters, x.parts, x.force)
+
+
+@app.post("/api/projects/{pid}/book/parts")
+def book_add_part(pid: str, x: PartIn):
+    return {"id": book.add_part(pid, x.title)}
+
+
+@app.post("/api/projects/{pid}/book/chapters")
+def book_add_chapter(pid: str, x: NewChapterIn):
+    return book.add_chapter(pid, x.part_id, x.after_id, x.title, x.brief)
+
+
+@app.put("/api/projects/{pid}/book/order")
+def book_order(pid: str, x: OrderIn):
+    return book.reorder(pid, x.layout)
+
+
+@app.post("/api/projects/{pid}/book/write-missing")
+def book_write_missing(pid: str, x: WriteIn):
+    return book.write_missing(pid, x.limit)
+
+
+@app.get("/api/projects/{pid}/book/chapters/{cid}")
+def book_chapter(pid: str, cid: str):
+    return book.chapter(pid, cid)
+
+
+@app.put("/api/projects/{pid}/book/chapters/{cid}")
+def book_chapter_save(pid: str, cid: str, x: ChapterIn):
+    return book.update_chapter(pid, cid, x.model_dump(exclude_none=True))
+
+
+@app.delete("/api/projects/{pid}/book/chapters/{cid}")
+def book_chapter_archive(pid: str, cid: str):
+    return book.archive_chapter(pid, cid)
+
+
+@app.post("/api/projects/{pid}/book/chapters/{cid}/split")
+def book_split(pid: str, cid: str, x: SplitIn):
+    return book.split_chapter(pid, cid, x.at_paragraph, x.title)
+
+
+@app.post("/api/projects/{pid}/book/chapters/{cid}/merge-next")
+def book_merge(pid: str, cid: str):
+    return book.merge_with_next(pid, cid)
+
+
+@app.post("/api/projects/{pid}/book/chapters/{cid}/write")
+def book_write_chapter(pid: str, cid: str):
+    return book.write_chapter(pid, cid)
+
+
+@app.get("/api/projects/{pid}/book/chapters/{cid}/versions/{v}")
+def book_version(pid: str, cid: str, v: int):
+    return book.version_text(pid, cid, v)
+
+
+@app.get("/api/projects/{pid}/book/chapters/{cid}/diff")
+def book_diff(pid: str, cid: str, v1: int, v2: int):
+    return book.diff_versions(pid, cid, v1, v2)
+
+
+@app.post("/api/projects/{pid}/book/chapters/{cid}/versions/{v}/restore")
+def book_restore(pid: str, cid: str, v: int):
+    return book.restore_version(pid, cid, v)
+
+
+@app.post("/api/projects/{pid}/book/chapters/{cid}/edit/{kind}")
+def book_edit_pass(pid: str, cid: str, kind: str):
+    return editing.rewrite_pass(pid, cid, kind)
+
+
+@app.post("/api/projects/{pid}/book/chapters/{cid}/continuity")
+def book_continuity(pid: str, cid: str):
+    return editing.continuity_check(pid, cid)
+
+
+@app.get("/api/projects/{pid}/book/chapters/{cid}/mechanical")
+def book_mechanical(pid: str, cid: str):
+    return editing.mechanical_checks(book.chapter(pid, cid)["text"])
+
+
+@app.post("/api/projects/{pid}/book/developmental")
+def book_developmental(pid: str):
+    return editing.developmental_review(pid)
+
+
+@app.get("/api/projects/{pid}/book/passes")
+def book_passes(pid: str, node_id: str | None = None):
+    return editing.passes(pid, node_id)
+
+
+@app.get("/api/projects/{pid}/book/passes/{pass_id}")
+def book_pass(pid: str, pass_id: str):
+    return editing.pass_detail(pid, pass_id)
+
+
+@app.post("/api/projects/{pid}/book/passes/{pass_id}/{decision}")
+def book_pass_decide(pid: str, pass_id: str, decision: Literal["accept", "reject"]):
+    return editing.decide(pid, pass_id, decision == "accept")
+
+
+@app.post("/api/projects/{pid}/book/arcs")
+def book_arc(pid: str, x: ArcIn):
+    return book.save_arc(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/book/subplots")
+def book_subplot(pid: str, x: SubplotIn):
+    return book.save_subplot(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/book/cover/art")
+def book_cover_art(pid: str, x: CoverArtIn):
+    return cover.generate_art(pid, x.prompt)
+
+
+@app.post("/api/projects/{pid}/book/cover")
+def book_cover(pid: str, x: CoverIn):
+    last = core.one(
+        "SELECT metadata_json FROM deliverables WHERE project_id=? AND type='book_pdf' ORDER BY created_at DESC LIMIT 1",
+        (pid,),
+    )
+    pages = json.loads(last["metadata_json"]).get("pages") if last else None
+    pages = pages or max(48, book.stats(pid)["pages_estimate"] + 8)
+    return {
+        "ebook": cover.ebook_cover(pid, x.art_asset_id, x.text_color),
+        "print": cover.print_cover(pid, pages, x.art_asset_id, x.text_color, x.back_color),
+    }
+
+
+@app.get("/api/projects/{pid}/book/covers")
+def book_covers(pid: str):
+    return cover.latest(pid)
+
+
+@app.post("/api/projects/{pid}/book/export")
+def book_export(pid: str, x: BookExportIn):
+    q = quality.run(pid)
+    if not q["passed"]:
+        from .errors import InvalidInput
+
+        raise InvalidInput("Quality gate bloccante non superato", details={"checks": q["checks"]})
+    return {"deliverables": exporters.book(pid, x.cover_asset_id, x.print_cover), "quality": q}
+
+
+@app.get("/api/files")
+def file_by_path(path: str):
+    """Scarica un file generato (solo dentro le cartelle exports/assets dello Studio)."""
+    from .errors import InvalidInput
+
+    if not (path.startswith("exports/") or path.startswith("assets/")) or ".." in path:
+        raise InvalidInput("Percorso non consentito")
+    return _file(path)
 
 
 # =========================================================================== sistema (P9/P11)

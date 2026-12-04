@@ -300,6 +300,17 @@ STRUCTURE = {
 }
 
 
+LABELS = {
+    "part": "Parte",
+    "chapter": "Capitolo",
+    "page": "Tavola",
+    "sequence": "Sequenza",
+    "scene": "Scena",
+    "level": "Livello",
+    "quest": "Missione",
+}
+
+
 def seed_structure(pid, kind, concept):
     parent = None
     for typ, n in STRUCTURE[kind]:
@@ -308,7 +319,18 @@ def seed_structure(pid, kind, concept):
             i = uid()
             exec(
                 "INSERT INTO narrative_nodes VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (i, pid, parent, typ, k, f"{typ.title()} {k}", "draft", json.dumps({"brief": concept}), now(), now()),
+                (
+                    i,
+                    pid,
+                    parent,
+                    typ,
+                    k,
+                    f"{LABELS.get(typ, typ.title())} {k}",
+                    "draft",
+                    json.dumps({"brief": concept}),
+                    now(),
+                    now(),
+                ),
             )
             first = first or i
         parent = first

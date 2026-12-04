@@ -74,9 +74,37 @@ class FakeLLM:
             return {"embeddings": [[1.0, 0.0] if "chiave" in t.lower() else [0.0, 1.0] for t in job["texts"]], "model": "fake"}
         user = job["messages"][-1]["content"]
         if cap == "text.generate":
-            return {"text": "Testo generato.", "model": "fake"}
+            if "TESTO DA REVISIONARE:" in user:
+                src = user.split("TESTO DA REVISIONARE:\n", 1)[1]
+                return {"text": src.replace("pò", "po'").replace("tremava", "vibrava", 1), "model": "fake"}
+            body = "\n\n".join(
+                f"Paragrafo {self.n}.{i}: Ada sale le scale del faro e osserva il mare in tempesta, ricordando la lettera "
+                f"che il padre le aveva lasciato. La luce tremava lenta e lei conta i lampi come faceva da bambina." for i in range(12))
+            return {"text": body, "model": "fake"}
         props = job["schema"].get("properties", {})
-        if "deliverables" in props:
+        if "parts" in props and "characters" in props:
+            m = re.search(r"esattamente (\d+) capitoli", user)
+            k = int(m.group(1)) if m else 6
+            chs = [{"title": f"La notte {i + 1}", "pov": "Ada" if i % 2 == 0 else "Bruno", "goal": f"obiettivo {i}", "conflict": "tempesta",
+                    "outcome": "scoperta", "time_label": f"Giorno {i + 1}", "beats": [f"beat {i}.1", f"beat {i}.2", f"beat {i}.3"],
+                    "subplots": ["La lettera"] if i < 3 else [], "arc_moments": [{"character": "Ada", "change": f"cresce {i}"}]} for i in range(k)]
+            data = {"logline": "Una guardiana del faro scopre un segreto.", "premise": "Premessa",
+                    "characters": [{"name": "Ada", "role": "protagonista", "description": "guardiana", "motivation": "verita",
+                                    "start_state": "sola", "end_state": "riconciliata", "arc": "dalla chiusura all'apertura"},
+                                   {"name": "Bruno", "role": "antagonista", "description": "pescatore", "motivation": "colpa",
+                                    "start_state": "reticente", "end_state": "confessa", "arc": "redenzione"}],
+                    "subplots": [{"name": "La lettera", "description": "Chi l'ha scritta?", "resolution_chapter": 3},
+                                 {"name": "Il debito", "description": "Bruno nasconde un debito", "resolution_chapter": 99}],
+                    "parts": [{"title": "Parte prima", "chapters": chs[: k // 2]}, {"title": "Parte seconda", "chapters": chs[k // 2:]}]}
+        elif "facts" in props:
+            data = {"summary": f"Riassunto del capitolo {self.n}.", "facts": [{"category": "luogo", "key": "faro", "value": "sull'isola di Capo Nero"}]}
+        elif "issues" in props and "assessment" in props:
+            data = {"assessment": "Struttura solida, ritmo lento al centro.", "strengths": ["atmosfera"],
+                    "issues": [{"chapter": 2, "area": "ritmo", "problem": "capitolo statico", "suggestion": "aggiungi un ostacolo", "priority": "media"}]}
+        elif "issues" in props:
+            data = {"issues": [{"type": "luogo", "severity": "alta", "quote": "Capo Bianco", "explanation": "Il faro e su Capo Nero",
+                                "suggestion": "Sostituire con Capo Nero"}]}
+        elif "deliverables" in props:
             data = {"summary": "Piano", "deliverables": [{"name": "Manoscritto", "queue": "text-high", "type": "write"}]}
         elif "operations" in props:
             data = {"summary": "Taglio", "operations": []}

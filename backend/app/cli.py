@@ -119,8 +119,15 @@ def cmd_move_data(a):
             sys.exit(f"Verifica fallita su {t}: spostamento annullato, impostazioni invariate")
         copied += 1
     settings.save({"paths": {cat: str(dst)}})
-    _print({"category": cat, "from": str(src), "to": str(dst), "files": copied,
-            "note": "Copia verificata. La cartella originale non e stata cancellata: eliminala manualmente quando hai controllato."})
+    _print(
+        {
+            "category": cat,
+            "from": str(src),
+            "to": str(dst),
+            "files": copied,
+            "note": "Copia verificata. La cartella originale non e stata cancellata: eliminala manualmente quando hai controllato.",
+        }
+    )
 
 
 def cmd_write_lock(a):
@@ -147,11 +154,25 @@ def cmd_comfy_paths(a):
     from . import settings
 
     base = settings.path("models") / "comfyui"
-    subdirs = ["checkpoints", "diffusion_models", "text_encoders", "vae", "clip_vision", "ipadapter", "controlnet", "loras",
-               "upscale_models", "embeddings"]
+    subdirs = [
+        "checkpoints",
+        "diffusion_models",
+        "text_encoders",
+        "vae",
+        "clip_vision",
+        "ipadapter",
+        "controlnet",
+        "loras",
+        "upscale_models",
+        "embeddings",
+    ]
     for s in subdirs:
         (base / s).mkdir(parents=True, exist_ok=True)
-    yaml = "local_ai_creative_studio:\n" + f"    base_path: {base.as_posix()}/\n" + "".join(f"    {s}: {s}/\n" for s in subdirs)
+    yaml = (
+        "local_ai_creative_studio:\n"
+        + f"    base_path: {base.as_posix()}/\n"
+        + "".join(f"    {s}: {s}/\n" for s in subdirs)
+    )
     yaml += "    unet: diffusion_models/\n    clip: text_encoders/\n"
     target = Path(a.comfy_dir) / "extra_model_paths.yaml"
     target.write_text(yaml, encoding="utf-8")
@@ -162,7 +183,9 @@ def cmd_selftest(_):
     root = Path(__file__).resolve().parents[2]
     with tempfile.TemporaryDirectory() as tmp:
         env = {**os.environ, "LACS_HOME": tmp}
-        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-m", "not engine", str(root / "tests")], cwd=root, env=env)
+        r = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "-m", "not engine", str(root / "tests")], cwd=root, env=env
+        )
     sys.exit(r.returncode)
 
 

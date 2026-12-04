@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.22.0 - 4 dicembre 2026 - Fase P1 Libro
+
+### Nuovo
+- **Book Editor** (pagina dedicata): struttura per parti e capitoli con avanzamento, editor del capitolo con POV,
+  obiettivo, conflitto, esito, beat; aggiunta, archiviazione, divisione, unione e riordino dei capitoli.
+- **Story Architect**: dall'idea genera logline, personaggi con arco, sottotrame con capitolo di risoluzione e la scaletta
+  completa (POV, beat, momenti d'arco, collocazione temporale). Protegge i capitoli gia scritti (conferma + backup).
+- **Scrittura per beat**: ogni capitolo segue beat, POV, tempo verbale e archi; riassunto e fatti canonici estratti e
+  salvati nel canone a ogni capitolo (continuita tra capitoli).
+- **Versioni dei capitoli** con confronto parola per parola e ripristino.
+- **Revisione editoriale**: continuity check (note per gravita), revisione strutturale del libro, editing di stile,
+  redazione (copy edit) e correzione bozze come proposte con diff da accettare o rifiutare; controlli automatici
+  da correttore di bozze (spazi, punteggiatura, ripetizioni, po').
+- **Metadati editoriali**: struttura narrativa, punto di vista, tempo, pubblico, autore, editore, ISBN (validato), edizione,
+  copyright, dedica, sinossi, formato, corpo, carta.
+- **Impaginazione per la stampa**: 8 formati (15x21, A5, 6x9 in...), margini speculari con rilegatura proporzionale allo
+  spessore, occhiello, frontespizio, colophon, dedica, indice con numeri di pagina, capitoli sempre su pagina dispari,
+  testatine, numeri di pagina esterni, pagine finali per arrivare a un multiplo di 4, font EB Garamond incorporati.
+- **Preflight PDF**: formato, font incorporati, numero di pagine.
+- **Cover Designer**: copertina ebook 1600x2560 e copertina di stampa (retro, dorso calcolato da pagine e carta, fronte,
+  abbondanza 3 mm, area codice a barre, sinossi), illustrazione generabile con ComfyUI, controllo dei dpi effettivi.
+- **Export**: DOCX in formato editoriale (margini speculari, sezioni su pagina dispari, indice), PDF di stampa, EPUB 3 con
+  copertina, frontespizio, colophon e dedica, copertine.
+- Controlli di qualita del libro: POV dichiarato, lunghezza dei capitoli e del libro, sottotrame irrisolte, incongruenze
+  gravi aperte, ISBN.
+
+### Correzioni
+- Titoli predefiniti della struttura in italiano (prima "Chapter 1", "Scene 1"...).
+- Inserimento di un capitolo "dopo" un altro ora resta nella stessa parte.
+- Launcher: versione letta dal file VERSION.
+
 ## 1.21.0 - 4 dicembre 2026
 
 Prima release dopo l'audit della Beta v1.20 (P0 esteso + integrazione dei motori open source).

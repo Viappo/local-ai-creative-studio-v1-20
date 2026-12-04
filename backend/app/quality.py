@@ -43,7 +43,7 @@ def _asset_integrity(pid, deep_limit=200 * 1024 * 1024):
 def _text_units(nodes, leaf):
     out = []
     for n in nodes:
-        if n["type"] == leaf and n["status"] != "stale":
+        if n["type"] == leaf and n["status"] not in ("stale", "archived"):
             c = json.loads(n["content_json"] or "{}")
             out.append((n, c.get("text") or ""))
     return out
@@ -81,6 +81,42 @@ def run(pid):
         checks.append(("text_repetition", WARNING if reps else PASSED, {"repeated_paragraphs": reps[:5]}))
         stale = sum(1 for n in nodes if n["status"] == "stale")
         checks.append(("continuity_stale_items", WARNING if stale else PASSED, {"stale": stale}))
+    if kind == "book":
+        from . import book
+
+        chs = book.chapters(pid)
+        m = book.meta(pid)
+        no_pov = [c["number"] for c in chs if not c["pov"]]
+        checks.append(
+            (
+                "pov_declared",
+                WARNING if no_pov and m["pov_mode"] in ("multiple", "third_limited") else PASSED,
+                {"chapters_without_pov": no_pov[:30]},
+            )
+        )
+        off = [
+            {"chapter": c["number"], "words": c["words"], "target": c["target_words"]}
+            for c in chs
+            if c["words"] and c["target_words"] and not 0.6 <= c["words"] / c["target_words"] <= 1.5
+        ]
+        checks.append(("chapter_length", WARNING if off else PASSED, {"out_of_range": off[:30]}))
+        total = sum(c["words"] for c in chs)
+        checks.append(
+            (
+                "book_length",
+                PASSED if total >= 0.8 * (m["target_words"] or 0) else WARNING,
+                {"words": total, "target": m["target_words"]},
+            )
+        )
+        open_sub = [s["name"] for s in book.subplots(pid) if s["status"] == "open" and not s["resolution_node_id"]]
+        checks.append(("unresolved_subplots", WARNING if open_sub else PASSED, {"subplots": open_sub}))
+        cont = core.one(
+            "SELECT COUNT(*) n FROM review_notes WHERE project_id=? AND status='open' AND category='continuita' AND priority<=10",
+            (pid,),
+        )["n"]
+        checks.append(("continuity_high_issues", WARNING if cont else PASSED, {"open_high_severity": cont}))
+        if m["isbn"] and not book.valid_isbn(m["isbn"]):
+            checks.append(("isbn", FAILED, {"isbn": m["isbn"]}))
     if kind == "comic":
         panels = core.rows(
             "SELECT p.* FROM comic_panels p JOIN comic_pages g ON g.id=p.page_id WHERE g.project_id=?", (pid,)

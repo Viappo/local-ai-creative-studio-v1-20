@@ -38,41 +38,126 @@ def _author():
 
 # --------------------------------------------------------------------------- libro
 def book_chapters(pid):
-    """Capitoli in ordine di lettura con il testo scritto (content_json.text)."""
-    nodes = core.nodes(pid)
-    parts = {n["id"]: n for n in nodes if n["type"] == "part"}
-    chapters = [n for n in nodes if n["type"] == "chapter" and n["status"] != "stale"]
-    chapters.sort(key=lambda n: (parts.get(n["parent_id"], {}).get("ordinal", 0), n["ordinal"]))
-    out = []
-    for n in chapters:
-        c = json.loads(n["content_json"] or "{}")
-        out.append(
-            {
-                "id": n["id"],
-                "title": c.get("title") or n["title"],
-                "text": c.get("text") or "",
-                "brief": c.get("brief", ""),
-            }
-        )
-    return out
+    """Capitoli attivi nell'ordine di lettura, con testo (delegato al modulo book)."""
+    from . import book as book_mod
+
+    return book_mod.chapters(pid, with_text=True)
 
 
 def _paragraphs(text):
     return [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
 
 
-def book(pid):
+def _docx(pid, p, m, written, dest: Path):
     from docx import Document
-    from docx.shared import Pt
-    from reportlab.lib.enums import TA_JUSTIFY
-    from reportlab.lib.pagesizes import A5
-    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-    from reportlab.lib.units import mm
-    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
+    from docx.enum.section import WD_SECTION
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Mm, Pt
+
+    from . import book as book_mod
+
+    tw, th = book_mod.TRIM_SIZES[m["trim_size"]]
+    doc = Document()
+    sec = doc.sections[0]
+    sec.page_width, sec.page_height = Mm(tw), Mm(th)
+    sec.left_margin, sec.right_margin, sec.top_margin, sec.bottom_margin = Mm(16), Mm(13), Mm(17), Mm(19)
+    mirror = OxmlElement("w:mirrorMargins")
+    doc.settings.element.append(mirror)
+    author = m["author"] or _author()
+    doc.core_properties.author = author
+    doc.core_properties.title = p["title"]
+    normal = doc.styles["Normal"]
+    normal.font.name = "EB Garamond"
+    normal.font.size = Pt(float(m["body_font_size"] or 11))
+    normal.paragraph_format.first_line_indent = Mm(4)
+    normal.paragraph_format.space_after = Pt(0)
+    normal.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+
+    def centered(text, size=None, italic=False, bold=False):
+        para = doc.add_paragraph()
+        para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        para.paragraph_format.first_line_indent = Mm(0)
+        r = para.add_run(text)
+        r.italic, r.bold = italic, bold
+        if size:
+            r.font.size = Pt(size)
+        return para
+
+    def page_break():
+        doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+
+    if author:
+        centered(author, 14)
+    centered(p["title"], 26, bold=True)
+    if m["subtitle"]:
+        centered(m["subtitle"], 14, italic=True)
+    if m["publisher"]:
+        centered(m["publisher"], 11)
+    page_break()
+    for line in [
+        p["title"] + (f" - {author}" if author else ""),
+        m["edition"],
+        m["copyright_text"] or (f"Copyright {core.now()[:4]} {author}. Tutti i diritti riservati." if author else ""),
+        ("ISBN " + m["isbn"]) if m["isbn"] else "",
+    ]:
+        if line:
+            doc.add_paragraph(line).paragraph_format.first_line_indent = Mm(0)
+    page_break()
+    if m["dedication"]:
+        centered(m["dedication"], italic=True)
+        page_break()
+    centered("Indice", 16, bold=True)
+    toc = doc.add_paragraph()
+    run = toc.add_run()
+    for tag, text in (
+        ("begin", None),
+        (None, 'TOC \\o "1-1" \\h \\z \\u'),
+        ("separate", None),
+        (None, "Aggiorna il campo (F9) per l'indice"),
+        ("end", None),
+    ):
+        if tag:
+            fc = OxmlElement("w:fldChar")
+            fc.set(qn("w:fldCharType"), tag)
+            run._r.append(fc)
+        elif text.startswith("TOC"):
+            it = OxmlElement("w:instrText")
+            it.set(qn("xml:space"), "preserve")
+            it.text = text
+            run._r.append(it)
+        else:
+            t = OxmlElement("w:t")
+            t.text = text
+            run._r.append(t)
+    for c in written:
+        newsec = doc.add_section(WD_SECTION.ODD_PAGE)  # ogni capitolo su pagina dispari
+        newsec.page_width, newsec.page_height = Mm(tw), Mm(th)
+        h = doc.add_heading(c["title"], 1)
+        h.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        first_para = True
+        for para in _paragraphs(c["text"]):
+            if re.fullmatch(r"[*#\s]{1,9}", para):
+                centered("*  *  *")
+                first_para = True
+                continue
+            pp = doc.add_paragraph(para)
+            if first_para:
+                pp.paragraph_format.first_line_indent = Mm(0)
+                first_para = False
+    doc.save(dest)
+
+
+def book(pid, cover_asset_id=None, with_print_cover=True):
+    from . import book as book_mod
+    from . import cover as cover_mod
+    from . import typeset
 
     p = core.project(pid)
+    m = book_mod.meta(pid)
     chapters = book_chapters(pid)
-    written = [c for c in chapters if c["text"]]
+    written = [c for c in chapters if c["text"].strip()]
     if not written:
         raise InvalidInput(
             "Nessun capitolo scritto: il libro non puo essere esportato come manoscritto.",
@@ -80,104 +165,139 @@ def book(pid):
         )
     out = _out(pid)
     base = safe(p["title"])
-    words = sum(len(c["text"].split()) for c in written)
-    meta = {"chapters": len(written), "chapters_missing": len(chapters) - len(written), "words": words}
+    words = sum(book_mod.words(c["text"]) for c in written)
+    meta = {
+        "chapters": len(written),
+        "chapters_missing": len(chapters) - len(written),
+        "words": words,
+        "trim_size": m["trim_size"],
+    }
 
-    # DOCX
-    doc = Document()
-    doc.core_properties.author = _author()
-    doc.core_properties.title = p["title"]
-    st = doc.styles["Normal"]
-    st.font.name = "Georgia"
-    st.font.size = Pt(11)
-    doc.add_heading(p["title"], 0)
-    if _author():
-        doc.add_paragraph(_author())
-    for c in written:
-        doc.add_page_break()
-        doc.add_heading(c["title"], 1)
-        for para in _paragraphs(c["text"]):
-            doc.add_paragraph(para)
     dx = out / f"{base}.docx"
-    doc.save(dx)
+    _docx(pid, p, m, written, dx)
 
-    # PDF (formato A5 editoriale, testo giustificato, a capo automatico)
     pdf = out / f"{base}.pdf"
-    ss = getSampleStyleSheet()
-    body = ParagraphStyle(
-        "body",
-        parent=ss["Normal"],
-        fontName="Times-Roman",
-        fontSize=10.5,
-        leading=14,
-        alignment=TA_JUSTIFY,
-        firstLineIndent=12,
-    )
-    h1 = ParagraphStyle("h1", parent=ss["Heading1"], fontName="Times-Bold", fontSize=16, spaceAfter=12)
-    story_ = [
-        Spacer(1, 60 * mm),
-        Paragraph(html.escape(p["title"]), ParagraphStyle("t", parent=h1, fontSize=22, alignment=1)),
-    ]
-    if _author():
-        story_.append(
-            Paragraph(html.escape(_author()), ParagraphStyle("a", parent=body, alignment=1, firstLineIndent=0))
-        )
-    for c in written:
-        story_ += [PageBreak(), Paragraph(html.escape(c["title"]), h1)]
-        story_ += [Paragraph(html.escape(t).replace("\n", "<br/>"), body) for t in _paragraphs(c["text"])]
-    SimpleDocTemplate(
-        str(pdf),
-        pagesize=A5,
-        leftMargin=15 * mm,
-        rightMargin=15 * mm,
-        topMargin=18 * mm,
-        bottomMargin=18 * mm,
-        title=p["title"],
-        author=_author(),
-    ).build(story_)
+    ts = typeset.build_pdf(pid, pdf, chapters=written)
+    pre = typeset.preflight_pdf(pdf, ts["trim_mm"], len(written))
+    pdf_meta = {**meta, "pages": ts["pages"], "margins_mm": ts["margins_mm"], "preflight": pre}
 
+    ebook_cover = cover_mod.ebook_cover(pid, cover_asset_id)
     ep = out / f"{base}.epub"
-    epub(p, written, ep)
-    return [
-        register(pid, "book_docx", "Manoscritto DOCX", dx, meta),
-        register(pid, "book_pdf", "Libro PDF (A5)", pdf, meta),
-        register(pid, "book_epub", "EPUB 3", ep, meta),
+    epub(p, written, ep, m, core.resolve(ebook_cover["path"]))
+    out_list = [
+        register(pid, "book_docx", "Manoscritto DOCX (formato editoriale)", dx, meta),
+        register(pid, "book_pdf", f"Libro PDF per la stampa {m['trim_size']}", pdf, pdf_meta),
+        register(pid, "book_epub", "EPUB 3 con copertina", ep, meta),
+        register(
+            pid,
+            "book_cover_ebook",
+            "Copertina ebook",
+            core.resolve(ebook_cover["path"]),
+            {"warnings": ebook_cover["warnings"]},
+        ),
     ]
+    if with_print_cover:
+        pc = cover_mod.print_cover(pid, ts["pages"], cover_asset_id)
+        out_list.append(
+            register(
+                pid,
+                "book_cover_print",
+                f"Copertina di stampa (dorso {pc['spine_mm']} mm)",
+                core.resolve(pc["path"]),
+                {k: pc[k] for k in ("spine_mm", "pages", "size_mm", "bleed_mm", "preflight")},
+            )
+        )
+    return out_list
 
 
-def epub(p, chapters, dest: Path):
-    """EPUB 3 valido scritto direttamente (nessuna dipendenza AGPL)."""
-    uid = "urn:uuid:" + p["id"]
+def epub(p, chapters, dest: Path, m=None, cover_path: Path | None = None):
+    """EPUB 3 valido scritto direttamente (nessuna dipendenza AGPL), con copertina e pagine iniziali."""
+    m = m or {}
+    uid = "urn:isbn:" + re.sub(r"[^0-9X]", "", m["isbn"]) if m.get("isbn") else "urn:uuid:" + p["id"]
     lang = settings.get("language") or "it"
     esc = html.escape
+    author = m.get("author") or _author()
     items, spine, nav = [], [], []
     files = {}
-    for i, c in enumerate(chapters, 1):
-        name = f"cap{i:03d}.xhtml"
-        body = "".join(f"<p>{esc(t)}</p>" for t in _paragraphs(c["text"]))
+
+    def page(name, title, body):
         files[name] = (
             f'<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" '
-            f'xml:lang="{lang}"><head><title>{esc(c["title"])}</title><link rel="stylesheet" href="style.css"/></head>'
-            f'<body><h1>{esc(c["title"])}</h1>{body}</body></html>'
+            f'xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="{lang}"><head><title>{esc(title)}</title>'
+            f'<link rel="stylesheet" href="style.css"/></head><body>{body}</body></html>'
         )
+
+    if cover_path and Path(cover_path).exists():
+        page("cover.xhtml", "Copertina", '<div class="cover"><img src="cover.jpg" alt="Copertina"/></div>')
+        items.append('<item id="cover-image" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>')
+        items.append('<item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>')
+        spine.append('<itemref idref="cover" linear="yes"/>')
+    title_body = (
+        f'<section epub:type="titlepage" class="title"><p class="author">{esc(author)}</p><h1>{esc(p["title"])}</h1>'
+        + (f'<p class="subtitle">{esc(m.get("subtitle"))}</p>' if m.get("subtitle") else "")
+        + (f'<p class="publisher">{esc(m.get("publisher"))}</p>' if m.get("publisher") else "")
+        + "</section>"
+    )
+    page("titolo.xhtml", p["title"], title_body)
+    items.append('<item id="titolo" href="titolo.xhtml" media-type="application/xhtml+xml"/>')
+    spine.append('<itemref idref="titolo"/>')
+    rights = m.get("copyright_text") or (
+        f"Copyright {core.now()[:4]} {author}. Tutti i diritti riservati." if author else ""
+    )
+    col = "".join(
+        f"<p>{esc(x)}</p>" for x in [m.get("edition"), rights, ("ISBN " + m["isbn"]) if m.get("isbn") else ""] if x
+    )
+    page("colophon.xhtml", "Colophon", f'<section epub:type="copyright-page" class="colophon">{col}</section>')
+    items.append('<item id="colophon" href="colophon.xhtml" media-type="application/xhtml+xml"/>')
+    spine.append('<itemref idref="colophon"/>')
+    if m.get("dedication"):
+        page(
+            "dedica.xhtml",
+            "Dedica",
+            f'<section epub:type="dedication" class="dedica"><p>{esc(m["dedication"])}</p></section>',
+        )
+        items.append('<item id="dedica" href="dedica.xhtml" media-type="application/xhtml+xml"/>')
+        spine.append('<itemref idref="dedica"/>')
+    for i, c in enumerate(chapters, 1):
+        name = f"cap{i:03d}.xhtml"
+        body = []
+        first = True
+        for t in _paragraphs(c["text"]):
+            if re.fullmatch(r"[*#\s]{1,9}", t):
+                body.append('<p class="scene">*&#160;&#160;*&#160;&#160;*</p>')
+                first = True
+                continue
+            body.append(f'<p{" class=\"first\"" if first else ""}>{esc(t)}</p>')
+            first = False
+        page(name, c["title"], f'<section epub:type="chapter"><h1>{esc(c["title"])}</h1>{"".join(body)}</section>')
         items.append(f'<item id="c{i}" href="{name}" media-type="application/xhtml+xml"/>')
         spine.append(f'<itemref idref="c{i}"/>')
         nav.append(f'<li><a href="{name}">{esc(c["title"])}</a></li>')
-    files["nav.xhtml"] = (
-        f'<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" '
-        f'xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="{lang}"><head><title>Indice</title></head><body>'
-        f'<nav epub:type="toc"><h1>Indice</h1><ol>{"".join(nav)}</ol></nav></body></html>'
-    )
+    page("nav.xhtml", "Indice", f'<nav epub:type="toc" id="toc"><h1>Indice</h1><ol>{"".join(nav)}</ol></nav>')
     files["style.css"] = (
-        "body{font-family:serif;line-height:1.5;margin:5%}h1{text-align:center;margin:2em 0 1em}p{text-indent:1.2em;margin:0;text-align:justify}"
+        "body{font-family:serif;line-height:1.5;margin:5%}h1{text-align:center;margin:2em 0 1em;font-weight:600}"
+        "p{text-indent:1.2em;margin:0;text-align:justify}p.first{text-indent:0}p.scene{text-align:center;text-indent:0;margin:1em 0}"
+        ".title,.colophon,.dedica{text-align:center}.title h1{font-size:2em;margin-top:30%}.colophon{margin-top:60%;font-size:.8em}"
+        ".colophon p,.title p,.dedica p{text-indent:0;text-align:center}.dedica{margin-top:30%;font-style:italic}"
+        ".cover{text-align:center;margin:0;padding:0}.cover img{max-width:100%;max-height:100%}"
     )
     modified = core.now()[:19] + "Z"
+    meta_xml = (
+        f'<dc:identifier id="bookid">{esc(uid)}</dc:identifier><dc:title>{esc(p["title"])}</dc:title><dc:language>{lang}</dc:language>'
+        + (f"<dc:creator>{esc(author)}</dc:creator>" if author else "")
+        + (f"<dc:publisher>{esc(m.get('publisher'))}</dc:publisher>" if m.get("publisher") else "")
+        + (
+            f"<dc:description>{esc(m.get('synopsis') or m.get('logline'))}</dc:description>"
+            if (m.get("synopsis") or m.get("logline"))
+            else ""
+        )
+        + (f"<dc:rights>{esc(rights)}</dc:rights>" if rights else "")
+        + f'<meta property="dcterms:modified">{modified}</meta>'
+        + ('<meta name="cover" content="cover-image"/>' if cover_path else "")
+    )
     opf = (
         f'<?xml version="1.0" encoding="utf-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">'
-        f'<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">{uid}</dc:identifier>'
-        f'<dc:title>{esc(p["title"])}</dc:title><dc:language>{lang}</dc:language>'
-        f'{"<dc:creator>" + esc(_author()) + "</dc:creator>" if _author() else ""}'
-        f'<meta property="dcterms:modified">{modified}</meta></metadata><manifest>'
+        f'<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">{meta_xml}</metadata><manifest>'
         f'<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
         f'<item id="css" href="style.css" media-type="text/css"/>{"".join(items)}</manifest>'
         f'<spine>{"".join(spine)}</spine></package>'
@@ -190,6 +310,8 @@ def epub(p, chapters, dest: Path):
         z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
         z.writestr("META-INF/container.xml", container, compress_type=zipfile.ZIP_DEFLATED)
         z.writestr("OEBPS/content.opf", opf, compress_type=zipfile.ZIP_DEFLATED)
+        if cover_path and Path(cover_path).exists():
+            z.write(cover_path, "OEBPS/cover.jpg", compress_type=zipfile.ZIP_STORED)
         for name, data in files.items():
             z.writestr("OEBPS/" + name, data, compress_type=zipfile.ZIP_DEFLATED)
     return dest
@@ -214,7 +336,7 @@ def game(pid):
     from . import assets as assets_mod
 
     p = core.project(pid)
-    nodes = [n for n in core.nodes(pid) if n["status"] != "stale"]
+    nodes = [n for n in core.nodes(pid) if n["status"] not in ("stale", "archived")]
     scenes = []
     for n in nodes:
         c = json.loads(n["content_json"] or "{}")
