@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Comic Board Editor</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <link rel="stylesheet" href="/static/board.css" />
+  </head>
+  <body class="boardBody">
+    <aside class="tools">
+      <h2>BOARD<span>EDITOR</span></h2>
+      <button id="back">← Dashboard</button>
+      <h3>Pagine</h3>
+      <div id="pageList"></div>
+      <h3>Layout</h3>
+      <button onclick="layoutGrid('2x2')">2 × 2</button><button onclick="layoutGrid('hero3')">Hero + 3</button
+      ><button onclick="addText('speech')">+ Balloon</button
+      ><button onclick="addText('caption')">+ Didascalia</button
+      ><button onclick="saveAll()">SALVA LAYOUT</button>
+      <h3>Versioni</h3>
+      <div id="versions"></div>
+    </aside>
+    <main class="workspace">
+      <header>
+        <h1 id="pageTitle">Tavola</h1>
+        <div>
+          <button onclick="zoom(-0.1)">−</button><button onclick="zoom(0.1)">+</button
+          ><button onclick="compose()">RENDER JPG</button>
+        </div>
+      </header>
+      <section class="editorShell">
+        <div id="board"></div>
+        <div class="inspector">
+          <h3>Inspector</h3>
+          <div id="inspector">Seleziona un elemento.</div>
+        </div>
+      </section>
+    </main>
+    <script src="/static/common.js"></script>
+    <script src="/static/board.js"></script>
+  </body>
+</html>

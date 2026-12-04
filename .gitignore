@@ -1,0 +1,10 @@
+# dati utente, motori e modelli non vanno mai nel repository
+workspace/
+__pycache__/
+*.pyc
+.venv/
+venv*/
+.pytest_cache/
+*.db
+*.db-wal
+*.db-shm

@@ -1,0 +1,138 @@
+{
+ "name": "comic_sdxl_txt2img",
+ "kind": "comic_panel",
+ "version": "1.0.0",
+ "description": "Vignetta fumetto SDXL base 1.0 (896x1152, 30 step, dpmpp_2m karras)",
+ "license": "CreativeML Open RAIL++-M",
+ "models": [
+  "checkpoints/sd_xl_base_1.0.safetensors"
+ ],
+ "outputs": [
+  "image"
+ ],
+ "workflow": {
+  "4": {
+   "class_type": "CheckpointLoaderSimple",
+   "inputs": {
+    "ckpt_name": "sd_xl_base_1.0.safetensors"
+   }
+  },
+  "5": {
+   "class_type": "EmptyLatentImage",
+   "inputs": {
+    "width": 896,
+    "height": 1152,
+    "batch_size": 1
+   }
+  },
+  "6": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "text": "",
+    "clip": [
+     "4",
+     1
+    ]
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "text": "",
+    "clip": [
+     "4",
+     1
+    ]
+   }
+  },
+  "3": {
+   "class_type": "KSampler",
+   "inputs": {
+    "seed": 1,
+    "steps": 30,
+    "cfg": 6.5,
+    "sampler_name": "dpmpp_2m",
+    "scheduler": "karras",
+    "denoise": 1.0,
+    "model": [
+     "4",
+     0
+    ],
+    "positive": [
+     "6",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "latent_image": [
+     "5",
+     0
+    ]
+   }
+  },
+  "8": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "3",
+     0
+    ],
+    "vae": [
+     "4",
+     2
+    ]
+   }
+  },
+  "9": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "filename_prefix": "lacs/comic",
+    "images": [
+     "8",
+     0
+    ]
+   }
+  }
+ },
+ "bindings": {
+  "prompt": [
+   "6",
+   "inputs",
+   "text"
+  ],
+  "negative_prompt": [
+   "7",
+   "inputs",
+   "text"
+  ],
+  "seed": [
+   "3",
+   "inputs",
+   "seed"
+  ],
+  "steps": [
+   "3",
+   "inputs",
+   "steps"
+  ],
+  "cfg": [
+   "3",
+   "inputs",
+   "cfg"
+  ],
+  "width": [
+   "5",
+   "inputs",
+   "width"
+  ],
+  "height": [
+   "5",
+   "inputs",
+   "height"
+  ],
+  "width_value": 896,
+  "height_value": 1152
+ }
+}

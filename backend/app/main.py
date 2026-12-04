@@ -1,0 +1,1222 @@
+"""API FastAPI di Local AI Creative Studio (v1.21)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import traceback
+from logging.handlers import RotatingFileHandler
+from typing import Literal
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import (
+    advanced_memory,
+    agent_orchestrator,
+    ai,
+    assets,
+    backup,
+    board_editor,
+    comic_batch,
+    comic_export,
+    comics,
+    components,
+    core,
+    dependencies,
+    hardware,
+    identity_control,
+    integrations,
+    media,
+    memory,
+    music,
+    personalization,
+    pipelines,
+    providers,
+    quality,
+    review_notes,
+    settings,
+    story,
+    video_gen,
+    visual_comics,
+    voice,
+    watermarks,
+    workflow_library,
+    writer,
+)
+from .errors import NotFound, StudioError
+
+STATIC = core.ROOT / "backend" / "static"
+
+
+def _setup_logging():
+    h = RotatingFileHandler(settings.path("logs") / "backend.log", maxBytes=5_000_000, backupCount=3, encoding="utf-8")
+    h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    root = logging.getLogger("lacs")
+    if not any(isinstance(x, RotatingFileHandler) for x in root.handlers):
+        root.addHandler(h)
+    root.setLevel(logging.INFO)
+
+
+async def project_guard(request: Request):
+    """Ogni route con {pid} verifica l'esistenza del progetto: 404 chiaro invece di 500."""
+    pid = request.path_params.get("pid")
+    if pid is not None and not core.project(pid):
+        raise NotFound("Progetto non trovato")
+
+
+_setup_logging()
+core.migrate()
+workflow_library.sync_library()
+app = FastAPI(title="Local AI Creative Studio", version=settings.app_version(), dependencies=[Depends(project_guard)])
+app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+log = logging.getLogger("lacs.api")
+
+
+@app.exception_handler(StudioError)
+async def studio_error(_: Request, e: StudioError):
+    return JSONResponse(e.payload(), status_code=e.status)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, e: RequestValidationError):
+    fields = []
+    for err in e.errors():
+        loc = ".".join(str(x) for x in err.get("loc", []) if x not in ("body", "query", "path"))
+        fields.append(f"{loc}: {err.get('msg')}")
+    return JSONResponse({"error": "input_non_valido", "message": "Dati non validi: " + "; ".join(fields),
+                         "details": {"fields": e.errors()}}, status_code=422)
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, e: Exception):
+    log.error("%s %s\n%s", request.method, request.url.path, traceback.format_exc())
+    return JSONResponse(
+        {
+            "error": "errore_interno",
+            "message": f"Errore interno ({type(e).__name__}): {e}",
+            "hint": "Dettagli nel file backend.log (Sistema > Diagnostica).",
+        },
+        status_code=500,
+    )
+
+
+def _file(stored, name=None):
+    p = core.resolve(stored)
+    if not p.exists():
+        raise NotFound("File non presente sul disco (disco scollegato o file rimosso)")
+    return FileResponse(p, filename=name or p.name)
+
+
+# =========================================================================== modelli input
+class NewProject(BaseModel):
+    kind: Literal["book", "comic", "film", "animation", "music", "audio", "videogame"]
+    title: str = Field(min_length=1, max_length=200)
+    concept: str = Field(min_length=1)
+    style: str = ""
+    target_length: str = ""
+
+
+class Revision(BaseModel):
+    text: str = Field(min_length=1)
+
+
+class Bible(BaseModel):
+    title: str = "Story Bible"
+    canon_summary: str = ""
+    themes: list[str] = []
+    tone: str = ""
+    genres: list[str] = []
+    rules: dict = {}
+
+
+class Character(BaseModel):
+    id: str | None = None
+    name: str
+    role: str = ""
+    description: str = ""
+    personality: dict = {}
+    motivation: str = ""
+    visual_identity: dict = {}
+    continuity_rules: list[str] = []
+
+
+class Location(BaseModel):
+    id: str | None = None
+    name: str
+    description: str = ""
+    visual_rules: dict = {}
+    continuity_rules: list[str] = []
+
+
+class Fact(BaseModel):
+    id: str | None = None
+    category: str
+    key: str
+    value: str
+    source_type: str | None = None
+    source_id: str | None = None
+
+
+# =========================================================================== core
+@app.get("/")
+def home():
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/api/health")
+def health():
+    return core.health()
+
+
+@app.get("/api/projects")
+def projects():
+    return core.projects()
+
+
+@app.post("/api/projects")
+def create(x: NewProject):
+    return core.create_project(x.model_dump())
+
+
+@app.get("/api/projects/{pid}")
+def project(pid: str):
+    return {"project": core.project(pid), "nodes": core.nodes(pid)}
+
+
+@app.post("/api/projects/{pid}/plan")
+def plan(pid: str):
+    p = core.project(pid)
+    result = ai.production_plan(p)
+    for d in result["deliverables"]:
+        core.enqueue(pid, d["queue"], d["type"], d, status="planned")
+    return result
+
+
+@app.post("/api/projects/{pid}/revision")
+def revise(pid: str, x: Revision):
+    return core.change(pid, x.text, ai.make_change(core.project(pid), core.nodes(pid), x.text))
+
+
+@app.post("/api/change-sets/{cid}/apply")
+def apply(cid: str):
+    return core.apply_change(cid)
+
+
+@app.get("/api/jobs")
+def jobs(project_id: str | None = None):
+    return core.jobs(project_id)
+
+
+@app.post("/api/jobs/{jid}/retry")
+def job_retry(jid: str):
+    return core.retry_job(jid)
+
+
+@app.post("/api/jobs/{jid}/cancel")
+def job_cancel(jid: str):
+    return core.cancel_job(jid)
+
+
+@app.post("/api/projects/{pid}/backup")
+def project_backup(pid: str):
+    return backup.create(kind="manual", project_id=pid)
+
+
+# =========================================================================== asset
+@app.get("/api/projects/{pid}/assets")
+def asset_list(pid: str, type: str | None = None):
+    return assets.listing(pid, type)
+
+
+@app.post("/api/projects/{pid}/assets")
+async def asset_upload(pid: str, files: list[UploadFile] = File(...), license_name: str = Form("user-provided")):
+    out = []
+    for f in files:
+        out.append(assets.ingest(pid, f.filename or "file.bin", await f.read(), f.content_type, license_name))
+    return out
+
+
+@app.get("/api/assets/{aid}/download")
+def asset_download(aid: str):
+    a = core.one("SELECT * FROM assets WHERE id=?", (aid,))
+    if not a:
+        raise NotFound("Asset non trovato")
+    return _file(a["path"], a["name"])
+
+
+@app.delete("/api/assets/{aid}")
+def asset_delete(aid: str):
+    return {"ok": assets.remove(aid)}
+
+
+# =========================================================================== story
+@app.get("/api/projects/{pid}/story-bible")
+def story_get(pid: str):
+    return story.get(pid)
+
+
+@app.post("/api/projects/{pid}/story-bible")
+def story_save(pid: str, x: Bible):
+    return story.save_bible(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/characters")
+def character_save(pid: str, x: Character):
+    before = core.one("SELECT * FROM story_characters WHERE project_id=? AND name=?", (pid, x.name))
+    out = story.upsert_character(pid, x.model_dump())
+    if before and (
+        before["description"] != out["description"] or before["visual_identity_json"] != out["visual_identity_json"]
+    ):
+        out = {**out, "invalidated": dependencies.invalidate(pid, "character", [out["id"]])}
+    return out
+
+
+@app.post("/api/projects/{pid}/locations")
+def location_save(pid: str, x: Location):
+    return story.upsert_location(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/facts")
+def fact_save(pid: str, x: Fact):
+    return story.upsert_fact(pid, x.model_dump())
+
+
+# =========================================================================== memoria, pipeline, qualita
+@app.post("/api/projects/{pid}/memory/rebuild")
+def memory_rebuild(pid: str):
+    return {"chunks": memory.rebuild(pid)}
+
+
+@app.get("/api/projects/{pid}/memory/search")
+def memory_search(pid: str, q: str):
+    return memory.search(pid, q)
+
+
+@app.post("/api/projects/{pid}/pipeline/start")
+def pipeline_start(pid: str):
+    return pipelines.start(pid)
+
+
+@app.get("/api/projects/{pid}/pipeline")
+def pipeline_status(pid: str):
+    return pipelines.status(pid)
+
+
+@app.post("/api/projects/{pid}/quality")
+def quality_run(pid: str):
+    return quality.run(pid)
+
+
+@app.post("/api/projects/{pid}/finalize")
+def finalize(pid: str):
+    return pipelines.finalize(pid)
+
+
+@app.get("/api/deliverables/{did}/download")
+def download_deliverable(did: str):
+    d = core.one("SELECT * FROM deliverables WHERE id=?", (did,))
+    if not d or not d["path"]:
+        raise NotFound("Deliverable non trovato")
+    return _file(d["path"])
+
+
+@app.get("/api/projects/{pid}/godot/check")
+def godot_check(pid: str):
+    return integrations.godot_check(settings.path("exports") / pid / "godot_project")
+
+
+@app.get("/api/projects/{pid}/dependencies")
+def dependency_graph(pid: str):
+    return dependencies.graph(pid)
+
+
+# =========================================================================== scrittura (P1)
+class WriteIn(BaseModel):
+    only_missing: bool = True
+    limit: int | None = None
+
+
+@app.post("/api/projects/{pid}/write")
+def write_units(pid: str, x: WriteIn):
+    return writer.write_units(pid, x.only_missing, x.limit)
+
+
+# =========================================================================== personalizzazione e fumetto
+class Personalization(BaseModel):
+    id: str | None = None
+    display_name: str
+    traits: list[str] = []
+    quirks: list[str] = []
+    occasions: list[str] = []
+    relationship_notes: str = ""
+    cover_title: str | None = None
+    cover_subtitle: str | None = None
+    cover_style: str = "bookstore"
+
+
+class VisualIdentity(BaseModel):
+    id: str | None = None
+    character_id: str | None = None
+    name: str
+    reference_asset_ids: list[str] = []
+    identity_prompt: str = ""
+    negative_prompt: str = ""
+    wardrobe: list = []
+    palette: list = []
+    approved: bool = False
+
+
+class ComicPlan(BaseModel):
+    pages: int = Field(8, ge=1, le=200)
+    panels_per_page: int = Field(4, ge=1, le=9)
+
+
+class Clip(BaseModel):
+    asset_id: str
+    track: str = "video"
+    duration: float = 5
+    start: float = 0
+
+
+class ClipEdit(BaseModel):
+    ordinal: int | None = None
+    duration: float | None = None
+    trim_in: float | None = None
+    trim_out: float | None = None
+    fade_in: float | None = None
+    fade_out: float | None = None
+    volume: float | None = None
+
+
+@app.get("/api/projects/{pid}/personalization")
+def get_personalization(pid: str):
+    return personalization.get(pid)
+
+
+@app.post("/api/projects/{pid}/personalization")
+def save_personalization(pid: str, x: Personalization):
+    return personalization.save(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/visual-identities")
+def save_visual(pid: str, x: VisualIdentity):
+    return personalization.visual_identity(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/comic/plan")
+def comic_plan(pid: str, x: ComicPlan):
+    return comics.plan(pid, x.pages, x.panels_per_page)
+
+
+@app.post("/api/projects/{pid}/comic/script")
+def comic_script(pid: str, x: WriteIn):
+    return writer.write_comic_script(pid, x.only_missing)
+
+
+@app.get("/api/projects/{pid}/comic/pages")
+def comic_pages(pid: str):
+    return comics.pages(pid)
+
+
+@app.post("/api/projects/{pid}/comic/pages/{page_id}/compose")
+def comic_compose(pid: str, page_id: str):
+    f = comics.compose(pid, page_id)
+    return {"path": core.relpath(f)}
+
+
+@app.post("/api/projects/{pid}/timeline/clips")
+def add_clip(pid: str, x: Clip):
+    return media.add_clip(pid, x.asset_id, x.track, x.duration, x.start)
+
+
+@app.get("/api/projects/{pid}/timeline/clips")
+def list_clips(pid: str):
+    return media.clips(pid)
+
+
+@app.put("/api/projects/{pid}/timeline/clips/{clip_id}")
+def edit_clip(pid: str, clip_id: str, x: ClipEdit):
+    return media.update_clip(pid, clip_id, x.model_dump())
+
+
+@app.delete("/api/projects/{pid}/timeline/clips/{clip_id}")
+def delete_clip(pid: str, clip_id: str):
+    return {"ok": media.remove_clip(pid, clip_id)}
+
+
+@app.post("/api/projects/{pid}/timeline/render")
+def render_timeline(pid: str):
+    return media.render(pid)
+
+
+class WorkflowIn(BaseModel):
+    name: str
+    kind: str = "comic_panel"
+    workflow: dict
+    bindings: dict
+
+
+class VisualRequest(BaseModel):
+    workflow_id: str | None = None
+    timeout: int = 900
+
+
+@app.post("/api/projects/{pid}/visual-workflows")
+def add_visual_workflow(pid: str, x: WorkflowIn):
+    return visual_comics.save_workflow(pid, x.name, x.kind, x.workflow, x.bindings)
+
+
+@app.get("/api/projects/{pid}/visual-workflows")
+def list_visual_workflows(pid: str):
+    return visual_comics.workflows(pid)
+
+
+@app.post("/api/projects/{pid}/comic/panels/{panel_id}/generate")
+def generate_panel(pid: str, panel_id: str, x: VisualRequest):
+    return visual_comics.generate_panel(pid, panel_id, x.workflow_id, x.timeout)
+
+
+@app.post("/api/projects/{pid}/comic/pages/{page_id}/generate")
+def generate_page(pid: str, page_id: str, x: VisualRequest):
+    return visual_comics.generate_page(pid, page_id, x.workflow_id)
+
+
+class IdentityPreset(BaseModel):
+    name: str
+    mode: str
+    reference_asset_id: str | None = None
+    strength: float = 0.8
+    settings: dict = {}
+
+
+@app.post("/api/projects/{pid}/identity-presets")
+def identity_save(pid: str, x: IdentityPreset):
+    return identity_control.save(pid, x.model_dump())
+
+
+@app.get("/api/projects/{pid}/identity-presets")
+def identity_list(pid: str):
+    return identity_control.list_(pid)
+
+
+@app.get("/api/visual-workflows/{wid}/validate")
+def workflow_validate(wid: str):
+    return workflow_library.validate(wid)
+
+
+class LayoutIn(BaseModel):
+    layout: dict
+
+
+class PanelEdit(BaseModel):
+    prompt: str | None = None
+    caption: str | None = None
+    dialogue: list | None = None
+    asset_id: str | None = None
+
+
+class BoardElement(BaseModel):
+    id: str | None = None
+    panel_id: str | None = None
+    element_type: str
+    content: str = ""
+    x: float
+    y: float
+    width: float
+    height: float
+    z_index: int = 10
+    style: dict = {}
+
+
+@app.get("/api/projects/{pid}/comic/pages/{page_id}/editor")
+def board_get(pid: str, page_id: str):
+    x = board_editor.get(pid, page_id)
+    if not x:
+        raise NotFound("Tavola non trovata")
+    return x
+
+
+@app.put("/api/projects/{pid}/comic/pages/{page_id}/layout")
+def board_layout(pid: str, page_id: str, x: LayoutIn):
+    return board_editor.save_layout(pid, page_id, x.layout)
+
+
+@app.put("/api/projects/{pid}/comic/panels/{panel_id}")
+def board_panel(pid: str, panel_id: str, x: PanelEdit):
+    return board_editor.save_panel(pid, panel_id, x.model_dump(exclude_none=True))
+
+
+@app.post("/api/projects/{pid}/comic/pages/{page_id}/elements")
+def board_element(pid: str, page_id: str, x: BoardElement):
+    return board_editor.element(pid, page_id, x.model_dump())
+
+
+@app.delete("/api/projects/{pid}/comic/elements/{element_id}")
+def board_element_delete(pid: str, element_id: str):
+    return {"ok": board_editor.delete_element(pid, element_id)}
+
+
+@app.get("/api/projects/{pid}/comic/pages/{page_id}/revisions")
+def board_revisions(pid: str, page_id: str):
+    return board_editor.revisions(page_id)
+
+
+@app.post("/api/projects/{pid}/comic/pages/{page_id}/revisions/{rid}/restore")
+def board_restore(pid: str, page_id: str, rid: str):
+    return board_editor.restore(pid, page_id, rid)
+
+
+class ComicBatchIn(BaseModel):
+    workflow_id: str | None = None
+    skip_generated: bool = True
+    timeout: int = 900
+    priority: int = 100
+
+
+@app.post("/api/projects/{pid}/comic/batches")
+def batch_create(pid: str, x: ComicBatchIn):
+    wid = x.workflow_id or workflow_library.default_for("comic_panel", pid)["id"]
+    return comic_batch.create(pid, wid, x.model_dump(exclude={"workflow_id"}))
+
+
+@app.get("/api/projects/{pid}/comic/batches")
+def batch_list(pid: str):
+    return comic_batch.list_(pid)
+
+
+@app.get("/api/comic/batches/{bid}")
+def batch_status(bid: str):
+    return comic_batch.status(bid)
+
+
+@app.post("/api/comic/batches/{bid}/pause")
+def batch_pause(bid: str):
+    return comic_batch.pause(bid)
+
+
+@app.post("/api/comic/batches/{bid}/resume")
+def batch_resume(bid: str):
+    return comic_batch.resume(bid)
+
+
+@app.post("/api/comic/batches/{bid}/cancel")
+def batch_cancel(bid: str):
+    return comic_batch.cancel(bid)
+
+
+@app.post("/api/comic/batches/{bid}/retry-failed")
+def batch_retry(bid: str):
+    return comic_batch.retry_failed(bid)
+
+
+class PriorityIn(BaseModel):
+    priority: int
+
+
+class ComicExportIn(BaseModel):
+    dpi: int = Field(150, ge=72, le=600)
+
+
+@app.put("/api/comic/batches/{bid}/priority")
+def batch_priority(bid: str, x: PriorityIn):
+    return comic_batch.set_priority(bid, x.priority)
+
+
+@app.put("/api/comic/batches/{bid}/items/{item_id}/priority")
+def batch_item_priority(bid: str, item_id: str, x: PriorityIn):
+    return comic_batch.set_item_priority(bid, item_id, x.priority)
+
+
+@app.get("/api/comic/queue")
+def comic_queue():
+    return comic_batch.queue_view()
+
+
+@app.post("/api/projects/{pid}/comic/export")
+def export_comic(pid: str, x: ComicExportIn):
+    return comic_export.export_all(pid, x.dpi)
+
+
+class WatermarkIn(BaseModel):
+    id: str | None = None
+    name: str
+    enabled: bool = True
+    text_value: str = ""
+    image_asset_id: str | None = None
+    position: str = "bottom-right"
+    opacity: float = 0.35
+    scale: float = 0.16
+    margin: int = 30
+    font_size: int = 34
+    color: str = "#FFFFFF"
+    apply_preview: bool = True
+    apply_pdf: bool = False
+    apply_cbz: bool = False
+
+
+class ReviewNoteIn(BaseModel):
+    subject_type: str
+    subject_id: str
+    author: str = ""
+    note: str
+    priority: int = 100
+    category: str = "general"
+    page_id: str | None = None
+    panel_id: str | None = None
+
+
+@app.post("/api/projects/{pid}/watermarks")
+def watermark_save(pid: str, x: WatermarkIn):
+    return watermarks.save(pid, x.model_dump())
+
+
+@app.get("/api/projects/{pid}/watermarks")
+def watermark_list(pid: str):
+    return watermarks.list_(pid)
+
+
+@app.post("/api/projects/{pid}/review-notes")
+def review_note_add(pid: str, x: ReviewNoteIn):
+    d = x.model_dump()
+    d["author"] = d["author"] or settings.get("author") or "Autore"
+    return review_notes.add(pid, d)
+
+
+@app.get("/api/projects/{pid}/review-notes")
+def review_note_list(
+    pid: str,
+    subject_type: str | None = None,
+    subject_id: str | None = None,
+    status: str | None = None,
+    category: str | None = None,
+    priority_max: int | None = None,
+    page_id: str | None = None,
+    panel_id: str | None = None,
+    author: str | None = None,
+    q: str | None = None,
+):
+    return review_notes.list_(
+        pid, subject_type, subject_id, status, category, priority_max, page_id, panel_id, author, q
+    )
+
+
+@app.post("/api/review-notes/{nid}/resolve")
+def review_note_resolve(nid: str):
+    return review_notes.resolve(nid)
+
+
+@app.post("/api/review-notes/{nid}/reopen")
+def review_note_reopen(nid: str):
+    return review_notes.reopen(nid)
+
+
+# =========================================================================== memoria avanzata, agenti, asset avanzati
+class ChatIn(BaseModel):
+    text: str = Field(min_length=1)
+
+
+class StoryObjectIn(BaseModel):
+    id: str | None = None
+    name: str
+    description: str = ""
+    properties: dict = {}
+    continuity_rules: list[str] = []
+
+
+class RelationshipIn(BaseModel):
+    source_type: str
+    source_id: str
+    target_type: str
+    target_id: str
+    relation: str
+    description: str = ""
+
+
+class TimelineIn(BaseModel):
+    ordinal: int
+    title: str
+    description: str = ""
+    time_label: str = ""
+    participants: list[str] = []
+    location_id: str | None = None
+
+
+class TagIn(BaseModel):
+    tag: str = Field(min_length=1)
+
+
+class CollectionIn(BaseModel):
+    name: str
+    description: str = ""
+
+
+@app.post("/api/projects/{pid}/memory/vectorize")
+def vectorize(pid: str):
+    return advanced_memory.vectorize(pid)
+
+
+@app.get("/api/projects/{pid}/memory/hybrid")
+def hybrid(pid: str, q: str, limit: int = 12):
+    return advanced_memory.hybrid(pid, q, limit)
+
+
+@app.get("/api/projects/{pid}/memory/conflicts")
+def memory_conflicts(pid: str):
+    return advanced_memory.conflicts(pid)
+
+
+@app.get("/api/agents")
+def agent_list():
+    return agent_orchestrator.agents()
+
+
+@app.post("/api/projects/{pid}/chat/sessions")
+def chat_session(pid: str):
+    return agent_orchestrator.session(pid)
+
+
+@app.get("/api/projects/{pid}/chat/sessions")
+def chat_sessions(pid: str):
+    return agent_orchestrator.sessions(pid)
+
+
+@app.get("/api/chat/sessions/{sid}/messages")
+def chat_messages(sid: str):
+    return agent_orchestrator.messages(sid)
+
+
+@app.post("/api/projects/{pid}/chat/sessions/{sid}/messages")
+def chat_send(pid: str, sid: str, x: ChatIn):
+    return agent_orchestrator.chat(pid, sid, x.text)
+
+
+@app.post("/api/agent-actions/{aid}/execute")
+def action_execute(aid: str):
+    return agent_orchestrator.execute(aid)
+
+
+@app.post("/api/assets/{aid}/tags")
+def asset_tag(aid: str, x: TagIn):
+    assets.tag(aid, x.tag)
+    return {"ok": True}
+
+
+@app.delete("/api/assets/{aid}/tags/{tag}")
+def asset_untag(aid: str, tag: str):
+    assets.untag(aid, tag)
+    return {"ok": True}
+
+
+@app.get("/api/projects/{pid}/assets/search")
+def asset_search(pid: str, q: str | None = None, type: str | None = None, tag: str | None = None):
+    return assets.search(pid, q, type, tag)
+
+
+@app.post("/api/projects/{pid}/asset-collections")
+def asset_collection(pid: str, x: CollectionIn):
+    return assets.collection(pid, x.name, x.description)
+
+
+@app.get("/api/projects/{pid}/story-advanced")
+def story_advanced(pid: str):
+    return story.advanced(pid)
+
+
+@app.post("/api/projects/{pid}/story-objects")
+def story_object(pid: str, x: StoryObjectIn):
+    return story.object_upsert(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/story-relationships")
+def story_relationship(pid: str, x: RelationshipIn):
+    return story.relationship(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/story-timeline")
+def story_timeline(pid: str, x: TimelineIn):
+    return story.timeline(pid, x.model_dump())
+
+
+class AgentConfigIn(BaseModel):
+    enabled: bool = True
+    auto_execute: bool = False
+    permissions: dict = {}
+
+
+class CollectionItemIn(BaseModel):
+    asset_id: str
+    ordinal: int = 0
+
+
+class LineageIn(BaseModel):
+    parent_asset_id: str
+    child_asset_id: str
+    relation: str = "derived"
+
+
+@app.get("/api/projects/{pid}/memory/stats")
+def memory_stats(pid: str):
+    return advanced_memory.stats(pid)
+
+
+@app.put("/api/agents/{aid}")
+def agent_config(aid: str, x: AgentConfigIn):
+    if not core.one("SELECT id FROM agent_definitions WHERE id=?", (aid,)):
+        raise NotFound("Agente non trovato")
+    core.exec(
+        "UPDATE agent_definitions SET enabled=?,auto_execute=?,permission_json=?,updated_at=? WHERE id=?",
+        (int(x.enabled), int(x.auto_execute), json.dumps(x.permissions), core.now(), aid),
+    )
+    return core.one("SELECT * FROM agent_definitions WHERE id=?", (aid,))
+
+
+@app.get("/api/projects/{pid}/asset-tags")
+def asset_tags(pid: str):
+    return assets.tags(pid)
+
+
+@app.get("/api/projects/{pid}/asset-collections")
+def asset_collections(pid: str):
+    return assets.collections(pid)
+
+
+@app.post("/api/asset-collections/{cid}/items")
+def asset_collection_item(cid: str, x: CollectionItemIn):
+    assets.add_collection(cid, x.asset_id, x.ordinal)
+    return {"ok": True}
+
+
+@app.get("/api/asset-collections/{cid}/items")
+def asset_collection_items(cid: str):
+    return assets.collection_items(cid)
+
+
+@app.get("/api/assets/{aid}/lineage")
+def asset_lineage_get(aid: str):
+    return assets.lineage_for(aid)
+
+
+@app.post("/api/projects/{pid}/asset-lineage")
+def asset_lineage_post(pid: str, x: LineageIn):
+    return {"id": assets.lineage(pid, x.parent_asset_id, x.child_asset_id, x.relation)}
+
+
+# =========================================================================== voce (P3)
+class VoiceIn(BaseModel):
+    name: str
+    voice_model: str | None = None
+    character_id: str | None = None
+    speaker: int | None = None
+    length_scale: float = Field(1.0, ge=0.5, le=2.0)
+    noise_scale: float | None = None
+    noise_w: float | None = None
+    sentence_silence: float = Field(0.3, ge=0, le=3)
+    notes: str = ""
+
+
+class TakeIn(BaseModel):
+    voice_id: str
+    text: str = Field(min_length=1)
+    node_id: str | None = None
+
+
+class PronunciationIn(BaseModel):
+    term: str = Field(min_length=1)
+    spoken: str = Field(min_length=1)
+
+
+@app.get("/api/voice/models")
+def voice_models():
+    return voice.available_models()
+
+
+@app.get("/api/projects/{pid}/voices")
+def voices_list(pid: str):
+    return voice.list_voices(pid)
+
+
+@app.post("/api/projects/{pid}/voices")
+def voices_save(pid: str, x: VoiceIn):
+    return voice.save_voice(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/voice/takes")
+def voice_take(pid: str, x: TakeIn):
+    return voice.synthesize(pid, x.voice_id, x.text, x.node_id)
+
+
+@app.get("/api/projects/{pid}/voice/takes")
+def voice_takes(pid: str, node_id: str | None = None):
+    return voice.takes(pid, node_id)
+
+
+@app.post("/api/projects/{pid}/voice/takes/{tid}/approve")
+def voice_take_approve(pid: str, tid: str):
+    return voice.approve_take(pid, tid)
+
+
+@app.post("/api/projects/{pid}/voice/narrate")
+def voice_narrate(pid: str):
+    return voice.narrate_project(pid)
+
+
+@app.get("/api/projects/{pid}/pronunciations")
+def pron_list(pid: str):
+    return voice.pronunciations(pid)
+
+
+@app.post("/api/projects/{pid}/pronunciations")
+def pron_save(pid: str, x: PronunciationIn):
+    return voice.set_pronunciation(pid, x.term, x.spoken)
+
+
+@app.post("/api/projects/{pid}/voice/export")
+def voice_export(pid: str):
+    return voice.export_program(pid)
+
+
+# =========================================================================== musica (P4)
+class MusicIn(BaseModel):
+    mode: Literal["simple", "custom"] = "simple"
+    title: str | None = None
+    prompt: str = ""
+    style: str = ""
+    lyrics: str = ""
+    generate_lyrics: bool = False
+    instrumental: bool = False
+    duration: float = 60
+    variants: int = Field(2, ge=1, le=4)
+    advanced: dict = {}
+
+
+class MusicEditIn(BaseModel):
+    start: float | None = None
+    end: float | None = None
+    fade_in: float | None = None
+    fade_out: float | None = None
+    at: float | None = None
+    lufs: float | None = None
+    two_stems: str | None = None
+
+
+class LyricsIn(BaseModel):
+    prompt: str
+    style: str = ""
+
+
+@app.get("/api/projects/{pid}/music/tracks")
+def music_tracks(pid: str):
+    return music.tracks(pid)
+
+
+@app.post("/api/projects/{pid}/music/create")
+def music_create(pid: str, x: MusicIn):
+    return music.create(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/music/lyrics")
+def music_lyrics(pid: str, x: LyricsIn):
+    return {"lyrics": writer.generate_lyrics(pid, x.prompt, x.style)}
+
+
+@app.post("/api/projects/{pid}/music/tracks/{tid}/{op}")
+def music_edit(pid: str, tid: str, op: str, x: MusicEditIn):
+    if op == "qc":
+        return music.qc(pid, tid)
+    if op.startswith("export-"):
+        return music.export(pid, tid, op.split("-", 1)[1])
+    return music.edit(pid, tid, op, {k: v for k, v in x.model_dump().items() if v is not None})
+
+
+# =========================================================================== video (P5/P6)
+class ShotIn(BaseModel):
+    prompt: str = Field(min_length=3)
+    negative_prompt: str | None = None
+    node_id: str | None = None
+    width: int = 832
+    height: int = 480
+    frames: int = 33
+    fps: int = 16
+
+
+@app.get("/api/projects/{pid}/video/shots")
+def video_shots(pid: str):
+    return video_gen.shots(pid)
+
+
+@app.post("/api/projects/{pid}/video/shots")
+def video_add_shot(pid: str, x: ShotIn):
+    return video_gen.add_shot(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/video/plan")
+def video_plan(pid: str):
+    return video_gen.plan_shots(pid)
+
+
+@app.post("/api/projects/{pid}/video/shots/{sid}/generate")
+def video_generate(pid: str, sid: str):
+    return video_gen.generate_shot(pid, sid)
+
+
+@app.post("/api/projects/{pid}/video/to-timeline")
+def video_to_timeline(pid: str):
+    return video_gen.to_timeline(pid)
+
+
+# =========================================================================== sistema (P9/P11)
+class SettingsIn(BaseModel):
+    paths: dict | None = None
+    services: dict | None = None
+    models: dict | None = None
+    workflows: dict | None = None
+    profile: Literal["auto", "basic", "balanced", "quality"] | None = None
+    author: str | None = None
+    backup: dict | None = None
+
+
+class RestoreIn(BaseModel):
+    confirm: bool = False
+    accept_full_db: bool = False
+
+
+@app.get("/api/system/info")
+def system_info():
+    return {"version": settings.app_version(), "settings": settings.public(), "database": core.db_status()}
+
+
+@app.get("/api/system/hardware")
+def system_hardware():
+    return hardware.detect()
+
+
+@app.get("/api/system/components")
+def system_components():
+    return components.status()
+
+
+@app.post("/api/system/components/{cid}/install")
+def system_component_install(cid: str):
+    return components.pull_ollama(cid)
+
+
+@app.get("/api/system/components/verify")
+def system_components_verify():
+    return components.verify_installed()
+
+
+@app.get("/api/system/settings")
+def system_settings():
+    return settings.public()
+
+
+@app.put("/api/system/settings")
+def system_settings_save(x: SettingsIn):
+    patch = {k: v for k, v in x.model_dump().items() if v is not None}
+    if "paths" in patch:
+        bad = [k for k in patch["paths"] if k not in settings.PATH_KEYS]
+        if bad:
+            from .errors import InvalidInput
+
+            raise InvalidInput("Categorie di percorso non valide: " + ", ".join(bad))
+        if "database" in patch["paths"]:
+            from .errors import InvalidInput
+
+            raise InvalidInput(
+                "Il database si sposta solo con lo strumento guidato di AGGIORNA.bat (-SpostaDati)",
+                hint="Evita di spostare il database su dischi rimovibili o NAS non verificati.",
+            )
+    return settings.save(patch)
+
+
+@app.get("/api/system/providers")
+def system_providers():
+    return {
+        n: {"engine": p.engine, "capabilities": p.capabilities(), "license": p.license, **p.health()}
+        for n, p in providers.registry().items()
+    }
+
+
+@app.get("/api/system/provider-runs")
+def system_provider_runs(project_id: str | None = None, limit: int = 100):
+    if project_id:
+        return core.rows(
+            "SELECT * FROM provider_runs WHERE project_id=? ORDER BY started_at DESC LIMIT ?", (project_id, limit)
+        )
+    return core.rows("SELECT * FROM provider_runs ORDER BY started_at DESC LIMIT ?", (limit,))
+
+
+@app.get("/api/system/workflows")
+def system_workflows():
+    return [
+        {**{k: v for k, v in d.items() if k not in ("workflow", "bindings")}} for d in workflow_library.library_files()
+    ]
+
+
+@app.get("/api/system/backups")
+def backups_list():
+    return backup.listing()
+
+
+@app.post("/api/system/backups")
+def backups_create():
+    return backup.create(kind="manual")
+
+
+@app.get("/api/system/backups/{bid}/verify")
+def backups_verify(bid: str):
+    return backup.verify(bid)
+
+
+@app.post("/api/system/backups/{bid}/restore")
+def backups_restore(bid: str, x: RestoreIn):
+    return backup.restore(bid, x.confirm, x.accept_full_db)
+
+
+@app.delete("/api/system/backups/{bid}")
+def backups_delete(bid: str):
+    return {"ok": backup.delete(bid)}
+
+
+@app.get("/api/system/diagnostics")
+def diagnostics():
+    """Diagnostica esportabile, senza token, password o contenuti dei progetti (sez. 42)."""
+    logs = {}
+    for name in ("backend.log", "worker.log", "launcher.log", "install.log", "update.log"):
+        f = settings.path("logs") / name
+        if f.exists():
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()[-200:]
+            logs[name] = [_redact(l) for l in lines]
+    return {
+        "version": settings.app_version(),
+        "hardware": hardware.detect(),
+        "database": core.db_status(),
+        "providers": {n: p.health() for n, p in providers.registry().items()},
+        "components": components.status()["components"],
+        "logs": logs,
+    }
+
+
+def _redact(line: str) -> str:
+    import re
+
+    line = re.sub(r"(?i)(token|password|secret|api[_-]?key|authorization)\S*\s*[:=]\s*\S+", r"\1=***", line)
+    return re.sub(r"(?i)C:\\Users\\[^\\]+", r"C:\\Users\\***", line)
+
+
+@app.post("/api/system/shutdown")
+def shutdown():
+    """Usato dal launcher per una chiusura ordinata."""
+    import os
+    import threading
+
+    (settings.path("logs") / "shutdown.request").write_text(core.now(), encoding="utf-8")
+    threading.Timer(0.5, lambda: os._exit(0)).start()
+    return {"ok": True}
+
+
+__all__ = ["app", "HTTPException"]

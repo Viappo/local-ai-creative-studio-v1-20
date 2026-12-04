@@ -1,0 +1,117 @@
+"""Quality Control cross-media (sez. 22): controlli misurabili, non solo presenza di campi."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections import Counter
+
+from . import core, story
+
+PASSED, WARNING, FAILED = "passed", "warning", "failed"
+
+
+def add(pid, subject_type, subject_id, typ, status, details):
+    i = core.uid()
+    core.exec(
+        "INSERT INTO quality_checks VALUES(?,?,?,?,?,?,?,?)",
+        (i, pid, subject_type, subject_id, typ, status, json.dumps(details, ensure_ascii=False), core.now()),
+    )
+    return i
+
+
+def _asset_integrity(pid, deep_limit=200 * 1024 * 1024):
+    missing, corrupted = [], []
+    for a in core.rows("SELECT * FROM assets WHERE project_id=? AND status='active'", (pid,)):
+        try:
+            f = core.resolve(a["path"])
+        except Exception:  # noqa: BLE001
+            missing.append(a["name"])
+            continue
+        if not f.exists():
+            missing.append(a["name"])
+            continue
+        if a["size"] <= deep_limit:
+            h = hashlib.sha256(f.read_bytes()).hexdigest()
+            if h != a["sha256"]:
+                corrupted.append(a["name"])
+    status = FAILED if missing or corrupted else PASSED
+    return status, {"missing": missing[:20], "corrupted": corrupted[:20]}
+
+
+def _text_units(nodes, leaf):
+    out = []
+    for n in nodes:
+        if n["type"] == leaf and n["status"] != "stale":
+            c = json.loads(n["content_json"] or "{}")
+            out.append((n, c.get("text") or ""))
+    return out
+
+
+def _repetitions(texts):
+    paras = Counter()
+    for t in texts:
+        for p in re.split(r"\n\s*\n", t):
+            p = p.strip()
+            if len(p) > 80:
+                paras[p] += 1
+    return [p[:80] + "..." for p, n in paras.items() if n > 1]
+
+
+def run(pid):
+    p = core.require_project(pid)
+    nodes = core.nodes(pid)
+    s = story.get(pid)
+    checks = [
+        ("project_fields", PASSED if all(p.get(k) for k in ["title", "concept"]) else FAILED, {}),
+        ("story_bible", PASSED if s["bible"] else WARNING, {"present": bool(s["bible"])}),
+        ("narrative_structure", PASSED if nodes else FAILED, {"nodes": len(nodes)}),
+    ]
+    st, det = _asset_integrity(pid)
+    checks.append(("asset_integrity", st, det))
+    kind = p["kind"]
+    leaf = {"book": "chapter", "film": "scene", "animation": "scene", "videogame": "quest", "audio": "scene"}.get(kind)
+    if leaf:
+        units = _text_units(nodes, leaf)
+        written = [t for _, t in units if t]
+        st = PASSED if units and len(written) == len(units) else (WARNING if written else WARNING)
+        checks.append(("text_completeness", st, {"written": len(written), "total": len(units)}))
+        reps = _repetitions(written)
+        checks.append(("text_repetition", WARNING if reps else PASSED, {"repeated_paragraphs": reps[:5]}))
+        stale = sum(1 for n in nodes if n["status"] == "stale")
+        checks.append(("continuity_stale_items", WARNING if stale else PASSED, {"stale": stale}))
+    if kind == "comic":
+        panels = core.rows(
+            "SELECT p.* FROM comic_panels p JOIN comic_pages g ON g.id=p.page_id WHERE g.project_id=?", (pid,)
+        )
+        no_img = [x for x in panels if not x["asset_id"]]
+        long_txt = [x for x in panels if len(x["caption"] or "") > 160]
+        stale = [x for x in panels if x["status"] == "stale"]
+        checks.append(
+            (
+                "comic_panels_images",
+                PASSED if panels and not no_img else WARNING,
+                {"panels": len(panels), "without_image": len(no_img)},
+            )
+        )
+        checks.append(
+            ("lettering_overflow", WARNING if long_txt else PASSED, {"captions_over_160_chars": len(long_txt)})
+        )
+        checks.append(("identity_stale_panels", WARNING if stale else PASSED, {"stale": len(stale)}))
+    if kind in ("film", "animation"):
+        shots = core.rows("SELECT status FROM video_shots WHERE project_id=?", (pid,))
+        failed = sum(1 for x in shots if x["status"] == "failed")
+        checks.append(
+            ("video_shots", PASSED if shots and not failed else WARNING, {"shots": len(shots), "failed": failed})
+        )
+    if kind == "music":
+        tr = core.rows("SELECT qc_json FROM music_tracks WHERE project_id=? AND status='ready'", (pid,))
+        clip = sum(1 for t in tr if json.loads(t["qc_json"] or "{}").get("clipping_risk"))
+        checks.append(("music_tracks", PASSED if tr else WARNING, {"tracks": len(tr), "clipping_risk": clip}))
+    for typ, status, detail in checks:
+        add(pid, "project", pid, typ, status, detail)
+    return {
+        "passed": all(s != FAILED for _, s, _ in checks),
+        "checks": [{"type": a, "status": b, "details": c} for a, b, c in checks],
+    }

@@ -1,0 +1,99 @@
+# Local AI Creative Studio 1.21.0
+
+Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
+partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
+
+## Installazione (Windows 10/11, 64 bit)
+
+1. Estrai lo zip in una cartella (anche dentro OneDrive: motori, modelli e dati vanno comunque in
+   `%LOCALAPPDATA%\LocalAICreativeStudio`, fuori dalla sincronizzazione).
+2. Esegui **INSTALLA.bat** e scegli i profili dal menu. Non servono Python, Git o privilegi di amministratore:
+   l'installer scarica tutto dalle fonti ufficiali e verifica lo SHA-256 di ogni file.
+3. Avvia dal collegamento **Local AI Creative Studio** sul Desktop (oppure **AVVIA.bat**).
+
+| Profilo | Contenuto | Spazio indicativo |
+| --- | --- | --- |
+| CORE / BOOK | App, Ollama + LLM (Qwen3), embedding, FFmpeg | ~10 GB |
+| COMIC | + ComfyUI, SDXL, IP-Adapter (identita personaggi) | +16 GB |
+| AUDIO | + Piper TTS e voci italiane | +0,2 GB |
+| MUSIC | + ComfyUI, ACE-Step (brani completi), Demucs (stems) | +14 GB |
+| VIDEO | + ComfyUI, Wan 2.1 T2V 1.3B (adatto a 8 GB VRAM) | +15 GB |
+| ANIMATION | VIDEO + Blender opzionale (winget) | +1 GB |
+| GAME | + Godot 4.7.2 | +0,2 GB |
+| COMPLETE | Tutto | ~60 GB |
+
+Opzioni utili:
+
+```
+INSTALLA.bat -Profili COMPLETE -Silenzioso
+INSTALLA.bat -Profili CORE,COMIC -CartellaModelli D:\ModelliAI -Autore "Nome Cognome"
+INSTALLA.bat -ProfiloHardware balanced
+```
+
+## Aggiornamento
+
+Come per la SV Suite: estrai la nuova release in una cartella nuova e lancia **AGGIORNA.bat** da li.
+L'aggiornamento arresta lo Studio, crea un backup verificato (database + asset), aggiorna motori e modelli
+cambiati nel manifest, applica le migrazioni del database in transazione ed esegue l'autotest.
+Se l'autotest fallisce, la nuova versione non viene attivata.
+
+```
+AGGIORNA.bat                                       aggiorna cio che e installato
+AGGIORNA.bat -Profili MUSIC,VIDEO                  aggiunge profili
+AGGIORNA.bat -SpostaDati models -Destinazione E:\Modelli   sposta i modelli su un altro disco (verifica SHA-256)
+AGGIORNA.bat -Rollback                             torna alla versione precedente
+```
+
+**DISINSTALLA.bat** distingue motori, modelli e progetti: i progetti non vengono mai cancellati senza
+digitare esplicitamente `ELIMINA`.
+
+## Hardware
+
+Il programma rileva CPU, RAM, GPU, VRAM dedicata e backend disponibili (CUDA, DirectML, CPU) e sceglie i modelli:
+
+| Profilo | Quando | LLM | Immagini | Video/Musica |
+| --- | --- | --- | --- | --- |
+| basic | senza GPU adatta | qwen3:4b | SDXL (lento) | sconsigliati |
+| balanced | NVIDIA >= 8 GB (es. RTX 5070 Laptop) | qwen3:8b | SDXL | Wan 2.1 1.3B, ACE-Step |
+| quality | NVIDIA >= 12 GB, 32 GB RAM | qwen3:14b | SDXL / FLUX | come sopra |
+
+AMD/Intel su Windows usano DirectML: funziona ma e piu lento e va validato sul banco di prova (es. Ryzen + RX 6600).
+I profili restano "non certificati" finche non vengono provati su hardware reale (sez. 38 e 44 del documento master).
+
+## Cosa produce ogni vertical in questa release
+
+| Vertical | Output reale | Motore |
+| --- | --- | --- |
+| Libro | Capitoli scritti con continuita (Story Bible, personaggi, riassunti); DOCX, PDF A5, EPUB 3 | Ollama |
+| Fumetto | Sceneggiatura tavole, vignette generate, board editor, batch, PDF/CBZ con ComicInfo | Ollama + ComfyUI/SDXL |
+| Voce/Audio | Voice Registry, take, dizionario pronunce, QC loudness, master WAV/MP3 a -16 LUFS | Piper + FFmpeg |
+| Musica | Create Simple/Custom, testi generati, varianti, crop/fade/split/master, stems, export | ACE-Step + FFmpeg + Demucs |
+| Film/Animazione | Shot list dalle scene, text-to-video, timeline con audio, master MP4 | Wan 2.1 + FFmpeg |
+| Videogioco | Visual novel Godot giocabile dalle scene scritte, validata con Godot headless | Ollama + Godot |
+
+Quando un motore non e installato o non risponde, l'app lo dice e blocca la fase: **nessuna generazione viene simulata**.
+Non ancora disponibili (roadmap P2-P7): lettering professionale e cover designer, extend/replace di sezioni musicali,
+image-to-video, lip sync, editor GDD/quest, desktop app Tauri, cloud.
+
+## Struttura
+
+```
+backend/app/        API FastAPI, Provider Layer (providers/), pipeline, writer, voice, music, video_gen, backup, hardware
+backend/static/     interfaccia web (Progetti, Studio Musica/Voce/Video, Sistema, Board, Batch, Chat, Avanzato)
+database/migrations SQLite + FTS5, migrazioni transazionali
+workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1, ACE-Step)
+installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1) e manifest componenti
+launcher/           Process Supervisor in Go -> bin/StudioLauncher.exe
+tests/              68 test pytest (cartelle temporanee, mai i dati reali)
+```
+
+## Sviluppo
+
+```
+pip install -r requirements-dev.txt
+python -m pytest -q                      # tutti i test
+python -m pytest -q -m "not engine"      # senza FFmpeg
+cd launcher && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../bin/StudioLauncher.exe .
+```
+
+I dati di sviluppo si separano con la variabile `LACS_HOME`. Licenze: vedi `LICENZE_COMPONENTI.md`.

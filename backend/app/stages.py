@@ -1,0 +1,94 @@
+"""Gestori reali delle fasi di pipeline. Una fase senza motore o non ancora implementata
+viene marcata 'blocked' con il motivo: mai 'completed' senza lavoro (sez. 43)."""
+
+from __future__ import annotations
+
+from . import comic_batch, core, exporters, quality, voice, workflow_library, writer
+from .errors import EngineNotInstalled, NotImplementedYet
+
+
+def _text(p):
+    return writer.write_units(p["id"])
+
+
+def _image(p):
+    if p["kind"] != "comic":
+        raise NotImplementedYet(f"La generazione immagini automatica per '{p['kind']}' e prevista nelle fasi P5-P7")
+    if not core.one("SELECT id FROM comic_pages WHERE project_id=? LIMIT 1", (p["id"],)):
+        from . import comics
+
+        comics.plan(p["id"], 8, 4)
+        writer.write_comic_script(p["id"])
+    wf = workflow_library.default_for("comic_panel", p["id"])
+    missing = workflow_library.missing_models(wf)
+    if missing:
+        raise EngineNotInstalled(
+            "Modelli immagine mancanti: " + ", ".join(missing), hint="Profilo COMIC in AGGIORNA.bat"
+        )
+    b = comic_batch.create(p["id"], wf["id"], {"skip_generated": True})
+    return {"batch_id": b["id"], "panels": b["total_panels"], "note": "Batch in coda: avanzamento nella pagina Batch"}
+
+
+def _video(p):
+    if p["kind"] not in ("film", "animation"):
+        raise NotImplementedYet(f"Video non previsto per '{p['kind']}'")
+    from . import video_gen
+
+    plan = video_gen.plan_shots(p["id"])
+    gen = video_gen.generate_all(p["id"])
+    tl = video_gen.to_timeline(p["id"])
+    if gen["errors"] and not gen["generated"]:
+        first = gen["errors"][0]["error"]
+        raise EngineNotInstalled("Nessuna ripresa generata: " + first)
+    return {"shots_planned": plan["created"], **gen, **tl}
+
+
+def _audio(p):
+    if p["kind"] == "music":
+        from . import music
+
+        return {
+            "tracks": len(
+                music.create(p["id"], {"mode": "simple", "prompt": p["concept"], "style": p["style"], "variants": 2})
+            )
+        }
+    if p["kind"] == "audio":
+        return voice.narrate_project(p["id"])
+    raise NotImplementedYet(f"Colonna sonora automatica per '{p['kind']}' prevista nelle fasi P3-P5")
+
+
+def _render(p):
+    if p["kind"] == "comic":
+        comic_batch.compose_all(p["id"])
+        return {"composed": True}
+    if p["kind"] in ("film", "animation"):
+        from . import media
+
+        return media.render(p["id"])
+    raise NotImplementedYet(f"Render non previsto per '{p['kind']}'")
+
+
+def _qc(p):
+    return quality.run(p["id"])
+
+
+def _export(p):
+    return {"deliverables": [d["id"] for d in exporters.run(p["id"])]}
+
+
+HANDLERS = {
+    "text-high": _text,
+    "image-gpu": _image,
+    "video-gpu": _video,
+    "audio-gpu": _audio,
+    "render-cpu": _render,
+    "quality-control": _qc,
+    "export": _export,
+}
+
+
+def handle(job: dict, project: dict):
+    h = HANDLERS.get(job["queue"])
+    if not h:
+        raise NotImplementedYet(f"Coda '{job['queue']}' senza gestore")
+    return h(project)

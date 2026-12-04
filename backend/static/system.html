@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Sistema · Local AI Creative Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header><h1>Sistema</h1><button onclick="location.href='/'">← PROGETTI</button></header>
+      <nav>
+        <button data-t="hw" onclick="tab('hw')">HARDWARE</button
+        ><button data-t="comp" onclick="tab('comp')">COMPONENTI E MODELLI</button
+        ><button data-t="prov" onclick="tab('prov')">MOTORI</button
+        ><button data-t="set" onclick="tab('set')">IMPOSTAZIONI E DISCHI</button
+        ><button data-t="bk" onclick="tab('bk')">BACKUP E RIPRISTINO</button
+        ><button data-t="diag" onclick="tab('diag')">DIAGNOSTICA</button>
+      </nav>
+      <section id="hw" class="tab card"></section>
+      <section id="comp" class="tab card hidden"></section>
+      <section id="prov" class="tab card hidden"></section>
+      <section id="set" class="tab card hidden">
+        <h2>Impostazioni</h2>
+        <div id="setinfo"></div>
+        <h3>Servizi</h3>
+        <div class="row"><label>Ollama <input id="s_ollama" /></label><label>ComfyUI <input id="s_comfy" /></label></div>
+        <h3>Modelli</h3>
+        <div class="row"><label>LLM <input id="s_llm" /></label><label>Embedding <input id="s_emb" /></label><label>Voce Piper <input id="s_voice" /></label></div>
+        <h3>Profilo e autore</h3>
+        <div class="row"><label>Profilo hardware <select id="s_prof"><option>auto</option><option>basic</option><option>balanced</option><option>quality</option></select></label>
+          <label>Autore (DOCX, EPUB, ComicInfo) <input id="s_author" /></label></div>
+        <h3>Cartelle dati (dischi interni, SSD esterni)</h3>
+        <p class="muted">Il database resta sul disco interno; asset, export, modelli, cache e backup possono stare su altri dischi. Dopo il cambio, sposta i file esistenti con AGGIORNA.bat -SpostaDati.</p>
+        <div id="s_paths"></div>
+        <button onclick="saveSettings()">SALVA IMPOSTAZIONI</button>
+      </section>
+      <section id="bk" class="tab card hidden"></section>
+      <section id="diag" class="tab card hidden"></section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/system.js"></script>
+  </body>
+</html>

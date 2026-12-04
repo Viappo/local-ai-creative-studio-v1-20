@@ -1,0 +1,193 @@
+"""Fixture comuni. Ogni test usa una cartella dati temporanea (LACS_HOME): i dati reali non vengono mai toccati.
+
+I motori AI (Ollama, ComfyUI, Piper, Demucs) sono sostituiti da simulatori SOLO nei test, per verificare
+la logica dell'app senza GPU. FFmpeg, quando presente, e usato davvero (test marcati 'engine').
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+_boot = tempfile.mkdtemp(prefix="lacs_boot_")
+os.environ["LACS_HOME"] = _boot  # prima dell'import dell'app
+
+from backend.app import core, providers, settings, workflow_library  # noqa: E402
+
+FFMPEG = shutil.which("ffmpeg")
+needs_ffmpeg = pytest.mark.skipif(not FFMPEG, reason="FFmpeg non installato")
+
+
+@pytest.fixture(autouse=True)
+def lacs_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("LACS_HOME", str(tmp_path / "home"))
+    for env in ("OLLAMA_URL", "COMFYUI_URL", "OLLAMA_MODEL", "OLLAMA_EMBED_MODEL"):
+        monkeypatch.delenv(env, raising=False)
+    settings.reset_cache()
+    core.migrate()
+    workflow_library.sync_library()
+    yield tmp_path / "home"
+    settings.reset_cache()
+
+
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+
+    from backend.app.main import app
+
+    return TestClient(app, raise_server_exceptions=False)
+
+
+@pytest.fixture
+def project():
+    def make(kind="book", title="Il faro", concept="Una guardiana del faro trova una lettera", style="noir",
+             target_length="10 pagine"):
+        return core.create_project({"kind": kind, "title": title, "concept": concept, "style": style,
+                                    "target_length": target_length})
+
+    return make
+
+
+# ----------------------------------------------------------------------------- simulatore Ollama
+class FakeLLM:
+    def __init__(self):
+        self.calls = []
+        self.n = 0
+
+    def execute(self, job):
+        self.calls.append(job)
+        self.n += 1
+        cap = job["capability"]
+        if cap == "text.embed":
+            return {"embeddings": [[1.0, 0.0] if "chiave" in t.lower() else [0.0, 1.0] for t in job["texts"]], "model": "fake"}
+        user = job["messages"][-1]["content"]
+        if cap == "text.generate":
+            return {"text": "Testo generato.", "model": "fake"}
+        props = job["schema"].get("properties", {})
+        if "deliverables" in props:
+            data = {"summary": "Piano", "deliverables": [{"name": "Manoscritto", "queue": "text-high", "type": "write"}]}
+        elif "operations" in props:
+            data = {"summary": "Taglio", "operations": []}
+        elif "panels" in props:
+            m = re.search(r"esattamente (\d+) vignette", user)
+            k = int(m.group(1)) if m else 4
+            data = {"panels": [{"visual_prompt_en": f"woman at lighthouse, panel {i}", "caption": f"Didascalia {i}",
+                                "dialogue": [{"speaker": "Ada", "text": "Chi e la?"}]} for i in range(k)]}
+        elif "shots" in props:
+            data = {"shots": [{"prompt_en": "slow dolly shot of a lighthouse at night"}]}
+        elif "lyrics" in props:
+            data = {"lyrics": "[verse]\nMare di notte\n[chorus]\nLuce lontana"}
+        elif "answer" in props:
+            data = {"answer": "Ho controllato il canone.", "actions": [{"tool": "review_note", "args": {"note": "Verifica timeline"}, "reason": "continuita"}]}
+        elif "text" in props and "summary" in props:
+            paras = "\n\n".join(f"Paragrafo {self.n}.{i}: Ada sale le scale del faro e osserva il mare in tempesta, ricordando la lettera." for i in range(4))
+            data = {"title": f"Capitolo {self.n}", "text": paras, "summary": f"Riassunto {self.n}"}
+        else:
+            data = {}
+        return {"text": json.dumps(data), "data": data, "model": "fake"}
+
+    def health(self):
+        return {"ok": True, "models": ["qwen3:8b", "nomic-embed-text"]}
+
+
+@pytest.fixture
+def fake_llm(monkeypatch):
+    f = FakeLLM()
+    o = providers.ollama()
+    monkeypatch.setattr(o, "execute", f.execute)
+    monkeypatch.setattr(o, "health", f.health)
+    return f
+
+
+# ----------------------------------------------------------------------------- simulatore ComfyUI
+def _png(color=(30, 60, 120), size=(320, 400)):
+    from PIL import Image
+
+    b = io.BytesIO()
+    Image.new("RGB", size, color).save(b, "PNG")
+    return b.getvalue()
+
+
+def _media(kind, tmp):
+    if not FFMPEG:
+        return b"fake-" + kind.encode()
+    out = Path(tmp) / ("x.mp4" if kind == "video" else "x.flac")
+    src = ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=16:duration=1"] if kind == "video" else \
+        ["-f", "lavfi", "-i", "sine=frequency=440:duration=3"]
+    subprocess.run([FFMPEG, "-y", "-loglevel", "error", *src, str(out)], check=True)
+    return out.read_bytes()
+
+
+class FakeComfy:
+    def __init__(self):
+        self.graphs = []
+
+    def execute(self, job):
+        g = job["graph"]
+        self.graphs.append(g)
+        classes = {n.get("class_type") for n in g.values()}
+        with tempfile.TemporaryDirectory() as tmp:
+            if "SaveVideo" in classes:
+                f = {"meta": {"filename": "shot_00001.mp4", "type": "output", "kind": "images"}, "data": _media("video", tmp)}
+            elif "SaveAudio" in classes:
+                f = {"meta": {"filename": "music_00001.flac", "type": "output", "kind": "audio"}, "data": _media("audio", tmp)}
+            else:
+                f = {"meta": {"filename": "comic_00001.png", "type": "output", "kind": "images"}, "data": _png()}
+        return {"prompt_id": "p-" + str(len(self.graphs)), "files": [f], "outputs_meta": [f["meta"]]}
+
+    def health(self):
+        return {"ok": True}
+
+    def upload_image(self, path):
+        return Path(path).name
+
+    def object_info(self):
+        return {c: {} for g in self.graphs for c in [n.get("class_type") for n in g.values()]}
+
+
+@pytest.fixture
+def fake_comfy(monkeypatch, lacs_home):
+    f = FakeComfy()
+    c = providers.comfyui()
+    for name in ("execute", "health", "upload_image", "object_info"):
+        monkeypatch.setattr(c, name, getattr(f, name))
+    # i workflow richiedono i file dei modelli: li creiamo vuoti nella cartella modelli temporanea
+    for d in workflow_library.library_files():
+        for rel in d.get("models", []):
+            p = settings.path("models") / "comfyui" / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"0")
+    return f
+
+
+@pytest.fixture
+def fake_piper(monkeypatch):
+    p = providers.piper()
+
+    def execute(job):
+        out = Path(job["output"])
+        if FFMPEG:
+            subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=2", str(out)], check=True)
+        else:
+            import wave
+
+            with wave.open(str(out), "wb") as w:
+                w.setnchannels(1), w.setsampwidth(2), w.setframerate(22050), w.writeframes(b"\x00\x00" * 22050)
+        return {"output": str(out), "outputs_meta": []}
+
+    monkeypatch.setattr(p, "execute", execute)
+    voices = p.voices_dir()
+    (voices / "it_IT-paola-medium.onnx").write_bytes(b"0")
+    return p

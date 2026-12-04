@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>CreativeOS</title>
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <aside>
+      <h2>CREATIVE<span>OS</span></h2>
+      <div id="health"></div>
+      <button onclick="showNew()">+ NUOVO PROGETTO</button>
+      <button onclick="location.href='/static/system.html'">SISTEMA</button>
+      <div id="projects"></div>
+    </aside>
+    <main>
+      <header>
+        <h1>Local AI Creative Studio</h1>
+        <b id="appver">LOCAL · OPEN SOURCE</b>
+      </header>
+      <section id="new" class="card">
+        <h2>Nuovo progetto</h2>
+        <select id="kind">
+          <option value="book">Libro</option>
+          <option value="comic">Fumetto</option>
+          <option value="film">Film</option>
+          <option value="animation">Cartone / Animazione</option>
+          <option value="music">Musica</option>
+          <option value="audio">Audio / Podcast / Audiolibro</option>
+          <option value="videogame">Videogioco</option></select
+        ><input id="title" placeholder="Titolo" /><input id="style" placeholder="Stile" /><input
+          id="length"
+          placeholder="Lunghezza / durata"
+        /><textarea id="concept" placeholder="Idea completa"></textarea
+        ><button onclick="createProject()">CREA</button>
+      </section>
+      <section id="studio" class="hidden">
+        <nav>
+          <button onclick="tab('overview')">PROGETTO</button
+          ><button onclick="tab('assets')">ASSET MANAGER</button
+          ><button onclick="tab('bible')">STORY BIBLE</button>
+        </nav>
+        <div id="overview" class="tab grid">
+          <div class="card">
+            <h2 id="ptitle"></h2>
+            <div id="meta"></div>
+            <button onclick="productionPlan()">PIANIFICA PRODUZIONE</button
+            ><button onclick="backupProject()">BACKUP</button
+            ><button onclick="writeUnits()">SCRIVI CON IA LOCALE</button
+            ><button onclick="startPipeline()">AVVIA PIPELINE</button
+            ><button onclick="runQuality()">QUALITY CHECK</button
+            ><button onclick="finalizeProject()">GENERA DELIVERABLE</button
+            ><button onclick="openBoardEditor()">EDITOR TAVOLE</button
+            ><button onclick="openBatch()">GENERA FUMETTO BATCH</button
+            ><button onclick="openChat()">CHAT AGENTI</button
+            ><button onclick="openAdvanced()">WORKSPACE AVANZATO</button
+            ><button onclick="openMedia()">STUDIO MUSICA · VOCE · VIDEO</button>
+            <h3>Produzione</h3>
+            <div id="production"></div>
+            <h3>Struttura</h3>
+            <div id="nodes"></div>
+          </div>
+          <div class="card">
+            <h2>Revisione testuale</h2>
+            <textarea id="revision" placeholder="Taglia la scena..., aggiungi..., modifica..."></textarea
+            ><button onclick="revisionPlan()">ANALIZZA</button>
+            <pre id="change"></pre>
+            <button id="apply" class="hidden">APPLICA</button>
+            <h3>Coda lavori</h3>
+            <div id="jobs"></div>
+          </div>
+        </div>
+        <div id="assets" class="tab hidden card">
+          <h2>Asset Manager</h2>
+          <input id="assetFiles" type="file" multiple /><select id="assetLicense">
+            <option>user-provided</option>
+            <option>CC0-1.0</option>
+            <option>CC-BY-4.0</option>
+            <option>public-domain</option></select
+          ><button onclick="uploadAssets()">CARICA E INDICIZZA</button>
+          <div id="assetList"></div>
+        </div>
+        <div id="bible" class="tab hidden">
+          <div class="grid">
+            <div class="card">
+              <h2>Story Bible</h2>
+              <input id="btitle" placeholder="Titolo Story Bible" /><textarea
+                id="canon"
+                placeholder="Canone e premessa"
+              ></textarea
+              ><input id="themes" placeholder="Temi separati da virgola" /><input
+                id="tone"
+                placeholder="Tono"
+              /><input id="genres" placeholder="Generi separati da virgola" /><textarea
+                id="rules"
+                placeholder='Regole JSON, es. {"magic":"limited"}'
+              ></textarea
+              ><button onclick="saveBible()">SALVA NUOVA VERSIONE</button>
+              <div id="bstatus"></div>
+            </div>
+            <div class="card">
+              <h2>Personaggi</h2>
+              <input id="cname" placeholder="Nome" /><input id="crole" placeholder="Ruolo" /><textarea
+                id="cdesc"
+                placeholder="Descrizione"
+              ></textarea
+              ><input id="cmotivation" placeholder="Motivazione" /><button onclick="saveCharacter()">
+                SALVA PERSONAGGIO
+              </button>
+              <div id="characters"></div>
+              <h2>Luoghi</h2>
+              <input id="lname" placeholder="Nome luogo" /><textarea
+                id="ldesc"
+                placeholder="Descrizione"
+              ></textarea
+              ><button onclick="saveLocation()">SALVA LUOGO</button>
+              <div id="locations"></div>
+              <h2>Fatti canonici</h2>
+              <input id="fcategory" placeholder="Categoria" /><input id="fkey" placeholder="Chiave" /><input
+                id="fvalue"
+                placeholder="Valore"
+              /><button onclick="saveFact()">SALVA FATTO</button>
+              <div id="facts"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script src="/static/common.js"></script>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

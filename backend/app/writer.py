@@ -1,0 +1,220 @@
+"""Scrittura reale dei contenuti con LLM locale (P1 Libro, sceneggiature, script fumetto).
+
+Il contesto inviato al modello include Story Bible, personaggi, luoghi, fatti canonici e
+il riassunto dei capitoli precedenti, per mantenere la continuita (sez. 8-10).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+from . import ai, core, dependencies, memory, story
+from .errors import InvalidInput
+
+FORMS = {
+    "book": "capitolo di romanzo in prosa",
+    "film": "scena di sceneggiatura cinematografica (intestazione INT./EST., azione, dialoghi)",
+    "animation": "scena di sceneggiatura per animazione (azione visiva, dialoghi, indicazioni di inquadratura)",
+    "videogame": "descrizione di livello/missione di videogioco con obiettivi, dialoghi NPC e scelte",
+    "audio": "copione audio/podcast con indicazioni di voce",
+    "music": "testo e struttura di un brano (strofe, ritornelli, bridge)",
+}
+
+
+def target_words(project, units: int) -> int:
+    """Parole per unita dedotte da target_length ('20 pagine', '60000 parole', '90 minuti')."""
+    t = (project.get("target_length") or "").lower()
+    m = re.search(r"(\d[\d.]*)\s*(pagin|parol|word|min|cartell)", t)
+    if not m:
+        return 1500
+    n = float(m.group(1).replace(".", ""))
+    unit = m.group(2)
+    total = (
+        n * 280 if unit.startswith("pagin") or unit.startswith("cartell") else n * 150 if unit.startswith("min") else n
+    )
+    return int(max(400, min(5000, total / max(1, units))))
+
+
+def canon_context(pid, query: str = "") -> str:
+    s = story.get(pid)
+    lines = []
+    if s["bible"]:
+        b = s["bible"]
+        lines.append(
+            f"CANONE: {b['canon_summary']}\nTONO: {b['tone']}\nTEMI: {b['themes_json']}\nREGOLE: {b['rules_json']}"
+        )
+    for c in s["characters"]:
+        lines.append(
+            f"PERSONAGGIO {c['name']} ({c['role']}): {c['description']}. Motivazione: {c['motivation']}. "
+            f"Regole di continuita: {c['continuity_rules_json']}"
+        )
+    for l in s["locations"]:
+        lines.append(f"LUOGO {l['name']}: {l['description']}")
+    for f in s["facts"]:
+        lines.append(f"FATTO [{f['category']}] {f['fact_key']} = {f['fact_value']}")
+    if query:
+        hits = memory.search(pid, query, 6)
+        if hits:
+            lines.append("MEMORIA RILEVANTE:\n" + "\n".join("- " + h["content"][:400] for h in hits))
+    return "\n".join(lines)
+
+
+def _units(pid, kind):
+    nodes = [n for n in core.nodes(pid) if n["status"] != "stale"]
+    leaf = {
+        "book": "chapter",
+        "film": "scene",
+        "animation": "scene",
+        "videogame": "quest",
+        "audio": "scene",
+        "music": "scene",
+    }[kind]
+    parents = {n["id"]: n for n in nodes}
+    units = [n for n in nodes if n["type"] == leaf]
+    units.sort(key=lambda n: (parents.get(n["parent_id"], {}).get("ordinal", 0), n["ordinal"]))
+    return units
+
+
+def write_units(pid, only_missing=True, limit=None, model=None) -> dict:
+    p = core.require_project(pid)
+    if p["kind"] == "comic":
+        return write_comic_script(pid, only_missing=only_missing, model=model)
+    units = _units(pid, p["kind"])
+    if not units:
+        raise InvalidInput("Il progetto non ha unita narrative da scrivere")
+    words = target_words(p, len(units))
+    form = FORMS[p["kind"]]
+    previous = []
+    written = 0
+    for i, n in enumerate(units):
+        c = json.loads(n["content_json"] or "{}")
+        if c.get("text") and only_missing:
+            previous.append(f"{c.get('title') or n['title']}: {c.get('summary', '')}")
+            continue
+        if limit is not None and written >= limit:
+            break
+        schema = {
+            "type": "object",
+            "properties": {"title": {"type": "string"}, "text": {"type": "string"}, "summary": {"type": "string"}},
+            "required": ["title", "text", "summary"],
+        }
+        prompt = (
+            f"OPERA: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\n"
+            f"UNITA: {i + 1} di {len(units)} - {form}\nTRACCIA DELL'UNITA: {c.get('brief') or n['title']}\n\n"
+            f"{canon_context(pid, c.get('brief') or p['concept'])}\n\n"
+            "RIASSUNTO DELLE UNITA PRECEDENTI:\n" + ("\n".join(previous[-8:]) or "(e la prima)") + "\n\n"
+            f"Scrivi l'unita completa di circa {words} parole, in italiano, rispettando rigorosamente canone, "
+            "personaggi e fatti. Non ripetere eventi gia avvenuti. Restituisci un titolo, il testo e un riassunto di 2-3 frasi."
+        )
+        data = ai.structured(
+            "Sei uno scrittore professionista e un editor attento alla continuita.",
+            prompt,
+            schema,
+            project_id=pid,
+            model=model,
+            temperature=0.8,
+            timeout=1800,
+        )
+        content = {
+            **c,
+            "title": data["title"].strip(),
+            "text": data["text"].strip(),
+            "summary": data["summary"].strip(),
+            "words": len(data["text"].split()),
+        }
+        core.exec(
+            "UPDATE narrative_nodes SET content_json=?,status='written',updated_at=? WHERE id=?",
+            (json.dumps(content, ensure_ascii=False), core.now(), n["id"]),
+        )
+        for ch in story.get(pid)["characters"]:
+            if ch["name"].lower() in content["text"].lower():
+                dependencies.link(pid, "character", ch["id"], "narrative_node", n["id"], "review")
+        previous.append(f"{content['title']}: {content['summary']}")
+        written += 1
+    memory.rebuild(pid)
+    core.audit(pid, "writer.units_written", {"count": written})
+    return {"written": written, "total_units": len(units), "words_per_unit": words}
+
+
+def write_comic_script(pid, only_missing=True, model=None) -> dict:
+    """Sceneggiatura delle tavole: per ogni vignetta descrizione visiva (prompt in inglese), didascalia, dialoghi."""
+    from . import comics
+
+    p = core.require_project(pid)
+    pages = comics.pages(pid)
+    if not pages:
+        comics.plan(pid, 8, 4)
+        pages = comics.pages(pid)
+    schema = {
+        "type": "object",
+        "properties": {
+            "panels": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "visual_prompt_en": {"type": "string"},
+                        "caption": {"type": "string"},
+                        "dialogue": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {"speaker": {"type": "string"}, "text": {"type": "string"}},
+                                "required": ["speaker", "text"],
+                            },
+                        },
+                    },
+                    "required": ["visual_prompt_en", "caption", "dialogue"],
+                },
+            }
+        },
+        "required": ["panels"],
+    }
+    done = 0
+    previous = []
+    for pg in pages:
+        need = [x for x in pg["panels"] if not only_missing or x["status"] in ("draft", "stale") and not x["caption"]]
+        if not need:
+            continue
+        prompt = (
+            f"FUMETTO: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\n{canon_context(pid, p['concept'])}\n"
+            f"TAVOLE PRECEDENTI:\n{chr(10).join(previous[-5:]) or '(prima tavola)'}\n\n"
+            f"Scrivi la tavola {pg['page_no']} di {len(pages)} con esattamente {len(pg['panels'])} vignette. "
+            "Per ogni vignetta: visual_prompt_en = descrizione visiva dettagliata IN INGLESE per un generatore di immagini "
+            "(soggetti con aspetto coerente, azione, inquadratura, ambientazione, luce; niente testo nell'immagine); "
+            "caption = didascalia breve in italiano (anche vuota); dialogue = battute in italiano (max 2 per vignetta, brevi)."
+        )
+        data = ai.structured(
+            "Sei uno sceneggiatore di fumetti professionista.", prompt, schema, project_id=pid, model=model
+        )
+        for panel, d in zip(pg["panels"], data["panels"]):
+            core.exec(
+                "UPDATE comic_panels SET prompt=?,caption=?,dialogue_json=?,status='scripted',updated_at=? WHERE id=?",
+                (
+                    d["visual_prompt_en"],
+                    d["caption"],
+                    json.dumps(d["dialogue"], ensure_ascii=False),
+                    core.now(),
+                    panel["id"],
+                ),
+            )
+            done += 1
+        previous.append(
+            f"Tavola {pg['page_no']}: " + " / ".join(d["caption"] for d in data["panels"] if d["caption"])[:400]
+        )
+    core.audit(pid, "writer.comic_script", {"panels": done})
+    return {"written": done, "pages": len(pages)}
+
+
+def generate_lyrics(pid, prompt: str, style: str = "", language: str = "italiano", model=None) -> str:
+    schema = {"type": "object", "properties": {"lyrics": {"type": "string"}}, "required": ["lyrics"]}
+    data = ai.structured(
+        "Sei un autore di testi musicali. Usa i tag di sezione [verse], [chorus], [bridge], [outro].",
+        f"Scrivi il testo di un brano in {language}. Idea: {prompt}. Stile: {style}. 2 strofe, ritornello ripetuto, bridge.",
+        schema,
+        project_id=pid,
+        model=model,
+        temperature=0.9,
+    )
+    return data["lyrics"].strip()

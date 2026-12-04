@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Studio Musica · Voce · Video</title>
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header><h1 id="ptitle">Studio</h1><button onclick="location.href='/'">← PROGETTI</button></header>
+      <nav>
+        <button data-t="music" onclick="tab('music')">MUSICA</button
+        ><button data-t="voice" onclick="tab('voice')">VOCE</button
+        ><button data-t="video" onclick="tab('video')">VIDEO</button>
+      </nav>
+
+      <section id="music" class="tab">
+        <div class="grid">
+          <div class="card">
+            <h2>Crea brano</h2>
+            <div class="row"><label><input type="radio" name="mmode" value="simple" checked onchange="mmode()" /> Simple</label>
+              <label><input type="radio" name="mmode" value="custom" onchange="mmode()" /> Custom</label>
+              <label><input type="checkbox" id="minstr" /> Strumentale</label></div>
+            <textarea id="mprompt" placeholder="Descrivi il brano (es. ballata pop malinconica con pianoforte e voce femminile)"></textarea>
+            <div id="mcustom" class="hidden">
+              <input id="mtitle" placeholder="Titolo" />
+              <input id="mstyle" placeholder="Stile / tag (es. pop, piano, female vocal, 90 bpm)" />
+              <textarea id="mlyrics" placeholder="Testo con sezioni [verse] [chorus]... (vuoto = generato)"></textarea>
+              <button onclick="genLyrics()">GENERA TESTO</button>
+              <div class="row"><input id="msteps" type="number" placeholder="Step (50)" /><input id="mcfg" type="number" step="0.5" placeholder="CFG (5)" /><input id="mseed" type="number" placeholder="Seed" /></div>
+            </div>
+            <div class="row"><label>Durata (s) <input id="mdur" type="number" value="60" min="10" max="240" /></label>
+              <label>Varianti <input id="mvar" type="number" value="2" min="1" max="4" /></label></div>
+            <button onclick="createMusic()">CREATE</button>
+            <p class="muted">Motore: ACE-Step v1 (Apache-2.0) tramite ComfyUI. Profilo MUSIC richiesto.</p>
+          </div>
+          <div class="card"><h2>Libreria</h2><div id="mlib"></div></div>
+        </div>
+      </section>
+
+      <section id="voice" class="tab hidden">
+        <div class="grid">
+          <div class="card">
+            <h2>Voci del progetto</h2>
+            <div id="vlist"></div>
+            <div class="row"><input id="vname" placeholder="Nome voce (es. Narratore)" /><select id="vmodel"></select></div>
+            <div class="row"><label>Velocita <input id="vspeed" type="number" step="0.05" value="1.0" min="0.5" max="2" /></label>
+              <label>Pausa frasi (s) <input id="vsil" type="number" step="0.1" value="0.3" /></label></div>
+            <button onclick="saveVoice()">SALVA VOCE</button>
+            <h3>Dizionario pronunce</h3>
+            <div id="plist"></div>
+            <div class="row"><input id="pterm" placeholder="Termine" /><input id="pspoken" placeholder="Si legge" /><button onclick="savePron()">AGGIUNGI</button></div>
+          </div>
+          <div class="card">
+            <h2>Take</h2>
+            <select id="tvoice"></select>
+            <textarea id="ttext" placeholder="Testo da leggere"></textarea>
+            <button onclick="newTake()">GENERA TAKE</button>
+            <button onclick="narrate()">NARRA TUTTE LE UNITA SCRITTE</button>
+            <button onclick="exportVoice()">EXPORT MASTER (-16 LUFS)</button>
+            <div id="tlist"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="video" class="tab hidden">
+        <div class="grid">
+          <div class="card">
+            <h2>Shot list</h2>
+            <button onclick="planShots()">PIANIFICA DALLE SCENE SCRITTE</button>
+            <textarea id="sprompt" placeholder="Prompt inquadratura in inglese (soggetto, azione, camera, luce)"></textarea>
+            <div class="row"><input id="sw" type="number" value="832" /><input id="sh" type="number" value="480" /><input id="sf" type="number" value="33" title="frame (4k+1)" /><input id="sfps" type="number" value="16" /></div>
+            <button onclick="addShot()">AGGIUNGI INQUADRATURA</button>
+            <div id="slist"></div>
+            <p class="muted">Motore: Wan 2.1 T2V 1.3B (Apache-2.0) via ComfyUI, adatto a 8 GB VRAM. Profilo VIDEO richiesto.</p>
+          </div>
+          <div class="card">
+            <h2>Timeline</h2>
+            <button onclick="toTimeline()">AGGIUNGI RIPRESE GENERATE</button>
+            <div id="clist"></div>
+            <div class="row"><select id="caudio"></select><select id="ctrack"><option value="music">musica</option><option value="voice">voce</option><option value="audio">effetti</option></select><button onclick="addAudio()">AGGIUNGI AUDIO</button></div>
+            <button onclick="render()">RENDER MASTER MP4</button>
+            <div id="rout"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/media.js"></script>
+  </body>
+</html>
