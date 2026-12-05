@@ -92,8 +92,14 @@ def save_meta(pid, x):
     if "isbn" in vals and vals["isbn"] and not valid_isbn(vals["isbn"]):
         raise InvalidInput("ISBN non valido (cifra di controllo errata)")
     if vals:
+        before = meta(pid)
         sets = ",".join(f"{k}=?" for k in vals)
         core.exec(f"UPDATE book_meta SET {sets},updated_at=? WHERE project_id=?", (*vals.values(), core.now(), pid))
+        on_cover = [k for k in ("subtitle", "author") if k in vals and before.get(k) != vals[k]]
+        if on_cover:  # la copertina stampa sottotitolo e autore
+            dependencies.invalidate(
+                pid, "book_meta", [pid], ["text"], "dati di copertina cambiati: " + ", ".join(on_cover)
+            )
     return meta(pid)
 
 
@@ -812,7 +818,7 @@ def write_chapter(pid, node_id, model=None, extra_instructions=""):
             )
     for c in story.get(pid)["characters"]:
         if c["name"].lower() in text.lower():
-            dependencies.link(pid, "character", c["id"], "narrative_node", node_id, "review")
+            dependencies.link(pid, "character", c["id"], "narrative_node", node_id, "review", "text")
     return {
         "node_id": node_id,
         "version": v,

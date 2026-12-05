@@ -442,6 +442,8 @@ def generate(pid, shot_id, timeout=3600):
         if not key:
             raise InvalidInput("Per l'image-to-video serve un fotogramma: genera lo storyboard o scegli un'immagine")
         values["start_image"] = _upload_asset(key)
+        if key == s["storyboard_asset_id"]:  # il video nasce dal fotogramma: se lo storyboard cambia, va rifatto
+            dependencies.link(pid, "storyboard_frame", shot_id, "video_shot", shot_id, aspect="visual")
         if (s["width"], s["height"]) == (832, 480):  # risoluzione nativa del 5B
             values["width"], values["height"] = 1280, 704
         wf = workflow_library.default_for("video_i2v", pid)
@@ -455,6 +457,10 @@ def generate(pid, shot_id, timeout=3600):
         wf = workflow_library.default_for("video_reference", pid)
     else:
         wf = workflow_library.default_for("video_shot", pid)
+    text = f"{s['prompt']} {s['description']} {s['dialogue']}".lower()
+    for c in core.rows("SELECT id,name FROM story_characters WHERE project_id=?", (pid,)):
+        if c["name"].lower() in text:  # l'aspetto dei personaggi citati entra nella ripresa
+            dependencies.link(pid, "character", c["id"], "video_shot", shot_id, aspect="visual")
     core.exec(
         "UPDATE video_shots SET status='running',error=NULL,frames=?,fps=?,updated_at=? WHERE id=?",
         (frames, fps, core.now(), shot_id),
@@ -485,4 +491,5 @@ def generate(pid, shot_id, timeout=3600):
         proxies.ensure(pid, a["id"])
     except Exception:  # noqa: BLE001 - il proxy si rifa in montaggio
         pass
+    dependencies.refreshed(pid, "video_shot", shot_id)
     return get_shot(pid, shot_id)

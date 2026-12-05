@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.28.0 - 5 dicembre 2026 - Fase P8 Dependency Engine e QC cross-media
+
+### Nuovo
+- **Pagina Dipendenze e QC** (pulsante nella dashboard): elementi da aggiornare, analisi d'impatto, grafo e storico,
+  QC cross-media.
+- **Invalidazione per aspetto**: ogni legame dice se dipende dall'aspetto visivo, dal testo o dall'audio. Cambiare il
+  carattere di un personaggio rende da rivedere i capitoli in cui compare ma non le sue vignette; cambiarne l'aspetto
+  tocca vignette, storyboard, riprese e disegni del model sheet, non i capitoli. Lo stesso per i luoghi (sfondi
+  dell'animazione), le voci (solo se cambia il suono: motore, modello, velocita, campione...), le pronunce (solo le
+  take che contengono il termine) e i dati del libro (la copertina solo se cambiano autore o sottotitolo).
+- **Motivi e storico**: ogni elemento da aggiornare dice cosa e cambiato e quando; lo storico delle invalidazioni
+  mostra ogni modifica con i suoi effetti per tipo.
+- **Analisi d'impatto prima di salvare**: cosa diventerebbe da aggiornare (diretto o a catena) e quanti elementi non
+  verrebbero toccati; disponibile anche per la modifica di un personaggio prima del salvataggio.
+- **Rigenerazione mirata**: rigenera solo gli elementi marcati (vignette, fotogrammi di storyboard, riprese, take,
+  disegni e sfondi dell'animazione, keyframe), nell'ordine delle dipendenze, fermandosi se manca il motore; testi,
+  identita visive, copertine ed export si rivedono e si confermano tornando allo stato precedente.
+- Nuovi elementi seguiti: fotogrammi di storyboard, identita visive (Character Bible), copertine, scene della
+  sceneggiatura, ritratti di gioco (pronto per la P7). **Ogni export** registra le fonti da cui e fatto (capitoli,
+  vignette, riprese della timeline, scene, take approvate...): se una fonte cambia o viene rigenerata l'export
+  diventa da rifare.
+- **QC cross-media** organizzato per mezzo con metrica, valore e soglia: video con fotogrammi al secondo, durata
+  rispetto alla timeline e clip mancanti; giochi con risorse mancanti, caricamento delle scene, navigazione della
+  storia (collegamenti e scene irraggiungibili), salvataggio/caricamento e runtime (script di QA in Godot headless
+  che percorre tutte le scene e prova il salvataggio); coerenza tra media (personaggi della sceneggiatura assenti
+  dalla Story Bible, personaggi parlanti senza voce, personaggi disegnati senza identita approvata, durata delle
+  inquadrature rispetto alla stima della sceneggiatura, elementi da aggiornare).
+- **Storico dei controlli** con l'esito per mezzo nel tempo e **rapporto QC in PDF**.
+- Visual novel Godot con salvataggio e caricamento (user://).
+
 ## 1.27.0 - 5 dicembre 2026 - Fase P6 Animazione
 
 ### Nuovo

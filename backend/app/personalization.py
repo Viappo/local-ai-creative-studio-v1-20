@@ -50,4 +50,8 @@ def visual_identity(pid, x):
             t,
         ),
     )
+    if x.get("character_id"):
+        from . import dependencies
+
+        dependencies.link(pid, "character", x["character_id"], "visual_identity", i, "review", "visual")
     return core.one("SELECT * FROM visual_identities WHERE id=?", (i,))

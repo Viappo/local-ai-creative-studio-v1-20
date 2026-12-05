@@ -295,16 +295,16 @@ def story_save(pid: str, x: Bible):
 def character_save(pid: str, x: Character):
     before = core.one("SELECT * FROM story_characters WHERE project_id=? AND name=?", (pid, x.name))
     out = story.upsert_character(pid, x.model_dump())
-    if before and (
-        before["description"] != out["description"] or before["visual_identity_json"] != out["visual_identity_json"]
-    ):
-        out = {**out, "invalidated": dependencies.invalidate(pid, "character", [out["id"]])}
-    return out
+    inv = dependencies.character_changed(pid, before, out)
+    return {**out, "invalidated": inv} if inv else out
 
 
 @app.post("/api/projects/{pid}/locations")
 def location_save(pid: str, x: Location):
-    return story.upsert_location(pid, x.model_dump())
+    before = core.one("SELECT * FROM story_locations WHERE project_id=? AND name=?", (pid, x.name))
+    out = story.upsert_location(pid, x.model_dump())
+    inv = dependencies.location_changed(pid, before, out)
+    return {**out, "invalidated": inv} if inv else out
 
 
 @app.post("/api/projects/{pid}/facts")
@@ -359,6 +359,93 @@ def godot_check(pid: str):
 @app.get("/api/projects/{pid}/dependencies")
 def dependency_graph(pid: str):
     return dependencies.graph(pid)
+
+
+# =========================================================================== dipendenze e QC (P8)
+class ImpactIn(BaseModel):
+    source_type: str
+    source_ids: list[str] = Field(min_length=1)
+    aspects: list[Literal["visual", "text", "audio", "any"]] | None = None
+
+
+class RegenIn(BaseModel):
+    types: list[str] | None = None
+    ids: list[str] | None = None
+    limit: int = Field(20, ge=1, le=200)
+
+
+@app.get("/api/projects/{pid}/dependencies/summary")
+def dependency_summary(pid: str):
+    return {**dependencies.graph_summary(pid), "events": dependencies.events(pid, 20)}
+
+
+@app.get("/api/projects/{pid}/stale")
+def stale_list(pid: str):
+    return dependencies.stale_items(pid)
+
+
+@app.post("/api/projects/{pid}/impact")
+def impact(pid: str, x: ImpactIn):
+    return dependencies.preview(pid, x.source_type, x.source_ids, x.aspects)
+
+
+@app.post("/api/projects/{pid}/characters/impact")
+def character_impact(pid: str, x: Character):
+    """Anteprima d'impatto di una modifica a un personaggio, prima di salvarla."""
+    before = core.one("SELECT * FROM story_characters WHERE project_id=? AND name=?", (pid, x.name))
+    if not before:
+        return {"aspects": [], "items": [], "by_type": [], "untouched": 0, "new": True}
+    after = {
+        **before,
+        "role": x.role,
+        "description": x.description,
+        "motivation": x.motivation,
+        "personality_json": json.dumps(x.personality, ensure_ascii=False),
+        "visual_identity_json": json.dumps(x.visual_identity, ensure_ascii=False),
+        "continuity_rules_json": json.dumps(x.continuity_rules, ensure_ascii=False),
+    }
+    asp = dependencies.changed_aspects(before, after, dependencies.CHARACTER_FIELDS)
+    if not asp:
+        return {"aspects": [], "items": [], "by_type": [], "untouched": 0}
+    return dependencies.preview(pid, "character", [before["id"]], asp)
+
+
+@app.post("/api/projects/{pid}/regenerate-stale")
+def regenerate_stale(pid: str, x: RegenIn):
+    return dependencies.regenerate(pid, x.types, x.ids, x.limit)
+
+
+@app.post("/api/projects/{pid}/stale/{typ}/{iid}/resolve")
+def stale_resolve(pid: str, typ: str, iid: str):
+    return dependencies.resolve(pid, typ, iid)
+
+
+@app.get("/api/projects/{pid}/quality/history")
+def quality_history(pid: str):
+    return quality.history(pid)
+
+
+@app.get("/api/projects/{pid}/quality/last")
+def quality_last(pid: str):
+    return quality.last_run(pid)
+
+
+@app.post("/api/projects/{pid}/quality/report")
+def quality_report(pid: str):
+    return quality.report_pdf(pid)
+
+
+@app.post("/api/projects/{pid}/game/qa")
+def game_qa_run(pid: str):
+    from . import game_qa
+
+    r = game_qa.run(pid)
+    return {
+        **r,
+        "checks": [
+            {"type": a, "status": b, "details": c, "label": quality.LABELS.get(a, a)} for a, b, c in r["checks"]
+        ],
+    }
 
 
 # =========================================================================== scrittura (P1)

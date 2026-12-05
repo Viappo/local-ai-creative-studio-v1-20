@@ -126,6 +126,21 @@ def save_voice(pid, x):
             (*vals.values(), t, ex["id"]),
         )
         vid = ex["id"]
+        sound = (
+            "engine",
+            "voice_model",
+            "speaker",
+            "length_scale",
+            "noise_scale",
+            "noise_w",
+            "sentence_silence",
+            "language",
+            "reference_asset_id",
+            "style_json",
+        )
+        changed = [k for k in sound if str(ex.get(k)) != str(vals.get(k))]
+        if changed:  # le take gia registrate non suonano piu come la voce attuale
+            dependencies.invalidate(pid, "voice", [vid], ["audio"], f"voce {ex['name']}: cambiati {', '.join(changed)}")
     else:
         vid = core.uid()
         cols = {"id": vid, "project_id": pid, "name": x["name"], **vals, "created_at": t, "updated_at": t}
@@ -134,16 +149,33 @@ def save_voice(pid, x):
 
 
 def set_pronunciation(pid, term, spoken):
+    old = core.one("SELECT spoken FROM pronunciations WHERE project_id=? AND term=?", (pid, term.strip()))
     core.exec(
         "INSERT INTO pronunciations VALUES(?,?,?,?,?) ON CONFLICT(project_id,term) DO UPDATE SET spoken=excluded.spoken",
         (core.uid(), pid, term.strip(), spoken.strip(), core.now()),
     )
+    if not old or old["spoken"] != spoken.strip():
+        _takes_with_term(pid, term.strip(), f"pronuncia di '{term.strip()}' cambiata")
     return pronunciations(pid)
 
 
 def delete_pronunciation(pid, term):
     core.exec("DELETE FROM pronunciations WHERE project_id=? AND term=?", (pid, term))
+    _takes_with_term(pid, term, f"pronuncia di '{term}' tolta")
     return pronunciations(pid)
+
+
+def _takes_with_term(pid, term, reason):
+    """Solo le take che contengono il termine vanno rifatte: le altre restano valide."""
+    rx = re.compile(r"\b" + re.escape(term) + r"\b", re.I)
+    hit = [
+        ("voice_take", t["id"])
+        for t in core.rows(
+            "SELECT id,text FROM voice_takes WHERE project_id=? AND status NOT IN ('stale','superseded')", (pid,)
+        )
+        if rx.search(t["text"])
+    ]
+    return dependencies.mark_items(pid, hit, "pronunciation", term, reason) if hit else []
 
 
 def pronunciations(pid):
@@ -263,7 +295,8 @@ def _store_take(pid, v, text, wav: Path, node_id=None, line_no=None):
         (tid, pid, v["id"], node_id, n, text, a["id"], json.dumps(qc), "draft", core.now()),
     )
     if node_id:
-        dependencies.link(pid, "narrative_node", node_id, "voice_take", tid)
+        dependencies.link(pid, "narrative_node", node_id, "voice_take", tid, aspect="text")
+    dependencies.link(pid, "voice", v["id"], "voice_take", tid, aspect="audio")
     t = core.one("SELECT * FROM voice_takes WHERE id=?", (tid,))
     t["qc"] = qc
     return t

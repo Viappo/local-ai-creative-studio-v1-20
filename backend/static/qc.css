@@ -1,0 +1,103 @@
+/* Dipendenze e QC (P8) */
+.ehead {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ehead h2,
+.ehead h3 {
+  margin: 0;
+}
+.ehead .grow {
+  flex: 1;
+}
+.chk {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex: 0 0 auto !important;
+}
+.chk input {
+  width: auto;
+}
+td.cb {
+  width: 28px;
+}
+td.cb input {
+  width: auto;
+}
+.primary {
+  background: #38d9ff;
+  color: #04111f;
+}
+.report .bad,
+p.bad {
+  color: #ff8a8a;
+}
+.report .ok,
+p.ok {
+  color: #6be39a;
+}
+.report a {
+  color: #38d9ff;
+}
+.small {
+  font-size: 12px;
+}
+.mgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.mcard {
+  background: #0b1320;
+  border: 1px solid #1d2c40;
+  border-left: 4px solid #3a8a5c;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mcard.w {
+  border-left-color: #c8962a;
+}
+.mcard.f {
+  border-left-color: #c0392b;
+}
+.mcard b {
+  font-size: 18px;
+}
+.graph {
+  width: 100%;
+  max-height: 520px;
+  background: #08101c;
+  border-radius: 8px;
+}
+.legend span {
+  margin-right: 14px;
+  font-size: 12px;
+  color: #8aa0ba;
+}
+.legend i {
+  display: inline-block;
+  width: 14px;
+  height: 4px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.ev {
+  padding: 6px 0;
+  border-bottom: 1px solid #1d2c40;
+}
+.okc {
+  color: #6be39a;
+}
+.wc {
+  color: #f7c531;
+}
+.fc {
+  color: #ff8a8a;
+}

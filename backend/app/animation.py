@@ -101,7 +101,9 @@ def save_style(pid, x: dict) -> dict:
     )
     out = style(pid)
     if changed_style or changed_pal:  # tutto cio che e stato disegnato con lo stile precedente va rivisto
-        out["invalidated"] = dependencies.invalidate(pid, "anim_style", [pid])
+        out["invalidated"] = dependencies.invalidate(
+            pid, "anim_style", [pid], reason="stile o palette dell'animazione cambiati"
+        )
     return out
 
 
@@ -344,7 +346,8 @@ def generate_item(pid, cid, kind, item, seed=None, timeout=900) -> dict:
         approved=0,
         meta_json=json.dumps(meta),
     )
-    dependencies.link(pid, "character", cid, "anim_sheet", row["id"])
+    dependencies.link(pid, "character", cid, "anim_sheet", row["id"], aspect="visual")
+    dependencies.refreshed(pid, "anim_sheet", row["id"])
     dependencies.link(pid, "anim_style", pid, "anim_sheet", row["id"])
     return row
 
@@ -523,6 +526,11 @@ def save_background(pid, x: dict, bid=None) -> dict:
         "VALUES(?,?,?,?,?,?,?,?,?)",
         (bid, pid, name, *vals.values(), now, now),
     )
+    loc = core.one(
+        "SELECT id FROM story_locations WHERE project_id=? AND lower(name)=lower(?)", (pid, vals["location"])
+    )
+    if loc:  # il luogo canonico della Story Bible: se cambia, lo sfondo va rifatto
+        dependencies.link(pid, "location", loc["id"], "anim_background", bid, aspect="visual")
     return get_background(pid, bid)
 
 
@@ -615,6 +623,7 @@ def generate_background(pid, bid, timeout=900) -> dict:
         (fin["asset"]["id"], r["seed"], json.dumps(meta), core.now(), bid),
     )
     dependencies.link(pid, "anim_style", pid, "anim_background", bid)
+    dependencies.refreshed(pid, "anim_background", bid)
     return get_background(pid, bid)
 
 
@@ -780,7 +789,7 @@ def add_layer(pid, shot_id, x: dict) -> dict:
         ),
     )
     if x.get("character_id"):
-        dependencies.link(pid, "character", x["character_id"], "video_shot", shot_id)
+        dependencies.link(pid, "character", x["character_id"], "video_shot", shot_id, aspect="visual")
     if x.get("background_id"):
         dependencies.link(pid, "anim_background", x["background_id"], "video_shot", shot_id)
     _mark_shot(pid, shot_id)

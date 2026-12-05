@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Dipendenze e controllo qualita</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <link rel="stylesheet" href="/static/qc.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1 id="ptitle">Dipendenze e QC</h1>
+        <div class="row" style="flex: 0 0 auto"><button onclick="location.href='/'">← PROGETTI</button></div>
+      </header>
+      <nav>
+        <button data-t="stale" onclick="tab('stale')">DA AGGIORNARE</button
+        ><button data-t="impact" onclick="tab('impact')">ANALISI D'IMPATTO</button
+        ><button data-t="graph" onclick="tab('graph')">GRAFO E STORICO</button
+        ><button data-t="qc" onclick="tab('qc')">QC CROSS-MEDIA</button>
+      </nav>
+
+      <section id="stale" class="tab hidden">
+        <div class="card">
+          <div class="ehead"><h2>Elementi da aggiornare</h2><span id="scount" class="muted"></span></div>
+          <p class="muted">Solo cio che dipende da una modifica: tutto il resto non viene toccato. Le immagini, le riprese e le take si rigenerano; testi ed export si rivedono e si confermano.</p>
+          <div class="row">
+            <button class="primary" onclick="regen(true)">RIGENERA I SELEZIONATI</button>
+            <button onclick="regen(false)">RIGENERA TUTTO IL RIGENERABILE</button>
+            <button onclick="resolveSel()">CONFERMA I SELEZIONATI (RIVISTI)</button>
+          </div>
+          <div id="sout" class="report"></div>
+        </div>
+        <div id="slist"></div>
+      </section>
+
+      <section id="impact" class="tab hidden">
+        <div class="card">
+          <h2>Cosa succede se cambio...</h2>
+          <div class="row">
+            <select id="itype" onchange="fillSources()"><option value="character">Personaggio</option><option value="location">Luogo</option><option value="voice">Voce</option></select>
+            <select id="isrc"></select>
+          </div>
+          <div class="row aspects">
+            <label class="chk"><input type="checkbox" value="visual" checked /> Aspetto visivo</label>
+            <label class="chk"><input type="checkbox" value="text" checked /> Testo e carattere</label>
+            <label class="chk"><input type="checkbox" value="audio" checked /> Voce e audio</label>
+          </div>
+          <button class="primary" onclick="analyze()">ANALIZZA L'IMPATTO</button>
+          <div id="iout"></div>
+        </div>
+      </section>
+
+      <section id="graph" class="tab hidden">
+        <div class="card"><h2>Grafo delle dipendenze</h2><div id="gsvg"></div><div id="gtable"></div></div>
+        <div class="card"><h2>Storico delle invalidazioni</h2><div id="events"></div></div>
+      </section>
+
+      <section id="qc" class="tab hidden">
+        <div class="card">
+          <div class="row">
+            <button class="primary" onclick="runQC()">ESEGUI TUTTI I CONTROLLI</button>
+            <button onclick="report()">RAPPORTO QC IN PDF</button>
+          </div>
+          <div id="qout" class="report"></div>
+          <div id="media" class="mgrid"></div>
+        </div>
+        <div id="qchecks"></div>
+        <div class="card"><h2>Storico dei controlli</h2><div id="qhist"></div></div>
+      </section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/qc.js"></script>
+  </body>
+</html>

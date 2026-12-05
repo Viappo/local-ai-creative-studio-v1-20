@@ -112,7 +112,7 @@ class GodotProvider(Provider):
     name = "godot"
     engine = "Godot"
     license = "MIT"
-    caps = ("game.validate",)
+    caps = ("game.validate", "game.qa")
 
     def exe(self):
         return find_executable("godot", ["Godot*_console.exe", "godot.exe", "godot4", "godot", "Godot*.exe"])
@@ -128,6 +128,19 @@ class GodotProvider(Provider):
         exe = self.exe()
         if not exe:
             raise EngineNotInstalled("Godot non installato", hint="Profilo GAME in INSTALLA/AGGIORNA")
+        if job.get("capability") == "game.qa":  # percorso automatico delle scene + salvataggio/caricamento
+            p = _run(
+                [exe, "--headless", "--path", str(job["project_dir"]), "--script", "res://qa_runner.gd"], timeout=180
+            )
+            out = p.stdout + p.stderr
+            errors = [l for l in out.splitlines() if "ERROR" in l or "SCRIPT ERROR" in l]
+            return {
+                "ok": p.returncode == 0 and "QA_OK" in out and not errors,
+                "returncode": p.returncode,
+                "errors": errors[:50],
+                "stdout": p.stdout[-2000:],
+                "outputs_meta": [{"errors": len(errors)}],
+            }
         p = _run([exe, "--headless", "--path", str(job["project_dir"]), "--quit-after", "3"], timeout=120)
         errors = [l for l in (p.stdout + p.stderr).splitlines() if "ERROR" in l or "SCRIPT ERROR" in l]
         return {

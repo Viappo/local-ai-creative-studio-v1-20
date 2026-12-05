@@ -91,10 +91,11 @@ def analyze(path: Path) -> dict:
     return out
 
 
-def check(a: dict, preset: str = "web1080") -> dict:
+def check(a: dict, preset: str = "web1080", expected: dict | None = None) -> dict:
     from .media import PRESETS
 
     p = PRESETS.get(preset)
+    expected = expected or {}
     problems, warnings = [], []
     v, au = a.get("video"), a.get("audio")
     if not v:
@@ -102,6 +103,17 @@ def check(a: dict, preset: str = "web1080") -> dict:
     else:
         if p and (v["width"], v["height"]) != p["size"]:
             problems.append(f"Risoluzione {v['width']}x{v['height']} diversa dal preset {p['size'][0]}x{p['size'][1]}")
+        want_fps = expected.get("fps") or (p or {}).get("fps")
+        if want_fps and v.get("fps") and abs(v["fps"] - want_fps) > 0.05:
+            problems.append(f"Fotogrammi al secondo {v['fps']} invece di {want_fps}")
+        if expected.get("duration_s"):
+            diff = abs(a.get("duration_s", 0) - expected["duration_s"])
+            if diff > 0.5:
+                problems.append(
+                    f"Durata {a.get('duration_s', 0):.2f} s, attesa {expected['duration_s']:.2f} s dalla timeline"
+                )
+            elif diff > 0.15:
+                warnings.append(f"Durata diversa di {diff:.2f} s da quella della timeline")
         if v.get("pix_fmt") not in ("yuv420p", None):
             warnings.append(f"Formato pixel {v['pix_fmt']}: alcuni lettori vogliono yuv420p")
     dur = a.get("duration_s", 0)
@@ -139,9 +151,9 @@ def check(a: dict, preset: str = "web1080") -> dict:
     return {"status": status, "preset": preset, "problems": problems, "warnings": warnings}
 
 
-def run(pid, path: Path, preset="web1080", deliverable_id=None) -> dict:
+def run(pid, path: Path, preset="web1080", deliverable_id=None, expected: dict | None = None) -> dict:
     a = analyze(Path(path))
-    c = check(a, preset)
+    c = check(a, preset, expected)
     core.exec(
         "INSERT INTO video_qc VALUES(?,?,?,?,?,?,?)",
         (core.uid(), pid, deliverable_id, preset, c["status"], json.dumps({**a, **c}), core.now()),

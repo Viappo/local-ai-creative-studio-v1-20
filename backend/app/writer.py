@@ -134,7 +134,7 @@ def write_units(pid, only_missing=True, limit=None, model=None) -> dict:
         )
         for ch in story.get(pid)["characters"]:
             if ch["name"].lower() in content["text"].lower():
-                dependencies.link(pid, "character", ch["id"], "narrative_node", n["id"], "review")
+                dependencies.link(pid, "character", ch["id"], "narrative_node", n["id"], "review", "text")
         previous.append(f"{content['title']}: {content['summary']}")
         written += 1
     memory.rebuild(pid)

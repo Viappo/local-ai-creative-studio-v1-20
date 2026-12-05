@@ -12,14 +12,60 @@ from . import core, quality, settings, story
 from .errors import InvalidInput, NotImplementedYet
 
 
-def register(pid, typ, title, path, meta=None):
+def register(pid, typ, title, path, meta=None, sources=None):
     i = core.uid()
     t = core.now()
     core.exec(
         "INSERT INTO deliverables VALUES(?,?,?,?,?,?,?,?,?,?)",
         (i, pid, typ, title, "ready", core.relpath(Path(path)), 1, json.dumps(meta or {}, ensure_ascii=False), t, t),
     )
+    from . import dependencies
+
+    try:
+        for st, sid in sources if sources is not None else _auto_sources(pid, typ, meta or {}):
+            dependencies.link(pid, st, sid, "deliverable", i, "review")
+    except Exception:  # noqa: BLE001 - le dipendenze non devono mai bloccare un export
+        pass
     return core.one("SELECT * FROM deliverables WHERE id=?", (i,))
+
+
+def _auto_sources(pid, typ, meta) -> list[tuple[str, str]]:
+    """Da cosa e fatto un export: se una di queste fonti cambia o viene rigenerata, l'export va rifatto (sez. 21)."""
+    q = None
+    if typ.startswith("book_") or typ == "godot_project":
+        q = (
+            "narrative_node",
+            "SELECT id FROM narrative_nodes WHERE project_id=? AND status NOT IN ('archived')"
+            + (" AND type='chapter'" if typ.startswith("book_") else ""),
+        )
+    elif typ.startswith("comic_"):
+        q = ("comic_panel", "SELECT p.id FROM comic_panels p JOIN comic_pages g ON g.id=p.page_id WHERE g.project_id=?")
+    elif typ in ("video_master", "video_preview"):
+        q = (
+            "video_shot",
+            "SELECT s.id FROM video_shots s JOIN media_clips c ON c.asset_id=s.asset_id JOIN "
+            "media_timelines t ON t.id=c.timeline_id WHERE s.project_id=? AND t.project_id=s.project_id",
+        )
+    elif typ == "animatic":
+        q = ("video_shot", "SELECT id FROM video_shots WHERE project_id=?")
+    elif typ.startswith("screenplay_"):
+        q = ("screenplay_scene", "SELECT id FROM screenplay_scenes WHERE project_id=?")
+    elif typ == "storyboard_pdf":
+        q = ("storyboard_frame", "SELECT id FROM video_shots WHERE project_id=? AND storyboard_asset_id IS NOT NULL")
+    elif typ == "background_bible":
+        q = ("anim_background", "SELECT id FROM anim_backgrounds WHERE project_id=? AND asset_id IS NOT NULL")
+    elif typ == "character_model_sheet" and meta.get("character_id"):
+        return [
+            ("anim_sheet", r["id"])
+            for r in core.rows(
+                "SELECT id FROM anim_sheets WHERE project_id=? AND character_id=?", (pid, meta["character_id"])
+            )
+        ]
+    elif typ in ("audio_master_wav", "audio_master_mp3"):
+        q = ("voice_take", "SELECT id FROM voice_takes WHERE project_id=? AND status='approved'")
+    if not q:
+        return []
+    return [(q[0], r["id"]) for r in core.rows(q[1], (pid,))]
 
 
 def safe(s):
@@ -378,23 +424,27 @@ def game(pid):
         encoding="utf-8",
     )
     (d / "main.gd").write_text(GODOT_VN, encoding="utf-8")
+    (d / "qa_runner.gd").write_text(GODOT_QA, encoding="utf-8")
     z = _out(pid) / "godot_project.zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as a:
         for f in d.rglob("*"):
             if f.is_file():
                 a.write(f, f.relative_to(d))
-    from . import providers
+    from . import game_qa
 
-    check = {"ok": None, "note": "Godot non installato: progetto non validato"}
-    if providers.godot().exe():
-        check = providers.godot().run({"capability": "game.validate", "project_dir": str(d)}, project_id=pid)
+    qa = game_qa.run(pid, d)
     return [
         register(
             pid,
             "godot_project",
             "Progetto Godot (visual novel)",
             z,
-            {"scenes": len(scenes), "validated": check.get("ok"), "errors": check.get("errors", [])},
+            {
+                "scenes": len(scenes),
+                "validated": qa["runtime"]["ok"],
+                "errors": qa["runtime"].get("errors", []),
+                "qa": qa["status"],
+            },
         )
     ]
 
@@ -439,7 +489,31 @@ func _ready() -> void:
 	row.add_child(next_btn)
 	back_btn.pressed.connect(func(): _show(index - 1))
 	next_btn.pressed.connect(func(): _show(index + 1))
-	_show(0)
+	var save_btn := Button.new()
+	save_btn.text = "Salva"
+	save_btn.pressed.connect(save_game)
+	row.add_child(save_btn)
+	_show(load_game())
+
+const SAVE_PATH := "user://salvataggio.json"
+
+func save_game() -> bool:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		push_error("Salvataggio non riuscito")
+		return false
+	f.store_string(JSON.stringify({"scene": index, "version": 1}))
+	return true
+
+func load_game() -> int:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return 0
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text()) if f else null
+	if typeof(data) != TYPE_DICTIONARY:
+		push_error("Salvataggio illeggibile")
+		return 0
+	return int(data.get("scene", 0))
 
 func _show(i: int) -> void:
 	if scenes.is_empty():
@@ -452,6 +526,42 @@ func _show(i: int) -> void:
 	bg.texture = load(path) if path else null
 	back_btn.disabled = index == 0
 	next_btn.text = "Fine" if index == scenes.size() - 1 else "Avanti"
+"""
+
+
+GODOT_QA = """extends SceneTree
+# QA automatico (sez. 22): carica la scena principale, percorre tutte le scene, prova salvataggio e caricamento.
+func _initialize() -> void:
+	var packed = load("res://main.tscn")
+	if packed == null:
+		push_error("QA: main.tscn non caricabile")
+		quit(2)
+		return
+	var main = packed.instantiate()
+	root.add_child(main)
+	await process_frame
+	var n: int = main.scenes.size()
+	if n == 0:
+		push_error("QA: nessuna scena")
+		quit(3)
+		return
+	for i in range(n):
+		main._show(i)
+		if main.index != i:
+			push_error("QA: navigazione bloccata alla scena %d" % i)
+			quit(4)
+			return
+	main._show(n - 1)
+	if not main.save_game():
+		quit(5)
+		return
+	main._show(0)
+	if main.load_game() != n - 1:
+		push_error("QA: il salvataggio non ripristina la scena")
+		quit(6)
+		return
+	print("QA_OK scenes=%d" % n)
+	quit(0)
 """
 
 

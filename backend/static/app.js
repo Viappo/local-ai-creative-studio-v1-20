@@ -107,6 +107,9 @@ function openBook() {
 function openMusic() {
   if (pid) location.href = "/static/music.html?project=" + encodeURIComponent(pid);
 }
+function openQC() {
+  if (pid) location.href = "/static/qc.html?project=" + encodeURIComponent(pid);
+}
 function openAnim() {
   if (pid) location.href = "/static/anim.html?project=" + encodeURIComponent(pid);
 }

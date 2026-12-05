@@ -206,12 +206,35 @@ def run(pid):
         tr = core.rows("SELECT qc_json FROM music_tracks WHERE project_id=? AND status='ready'", (pid,))
         clip = sum(1 for t in tr if json.loads(t["qc_json"] or "{}").get("clipping_risk"))
         checks.append(("music_tracks", PASSED if tr else WARNING, {"tracks": len(tr), "clipping_risk": clip}))
+    if kind in ("film", "animation"):
+        checks.extend(video_media_checks(pid))
+    if kind == "videogame":
+        from . import game_qa
+
+        g = game_qa.run(pid)
+        checks.extend(g["checks"] or [("game_project", WARNING, {"motivo": "progetto Godot non ancora esportato"})])
+    checks.extend(cross_media_checks(pid, kind))
     for typ, status, detail in checks:
         add(pid, "project", pid, typ, status, detail)
-    return {
-        "passed": all(s != FAILED for _, s, _ in checks),
-        "checks": [{"type": a, "status": b, "details": c} for a, b, c in checks],
-    }
+    out = [{"type": a, "status": b, "details": c, "medium": medium(a), "label": LABELS.get(a, a)} for a, b, c in checks]
+    passed = all(s != FAILED for _, s, _ in checks)
+    by = {}
+    for c in out:
+        m = by.setdefault(c["medium"], {"medium": c["medium"], "passed": 0, "warning": 0, "failed": 0})
+        m[c["status"]] = m.get(c["status"], 0) + 1
+    rid = core.uid()
+    core.exec(
+        "INSERT INTO quality_runs VALUES(?,?,?,?,?,?)",
+        (
+            rid,
+            pid,
+            int(passed),
+            json.dumps(list(by.values())),
+            json.dumps(out, ensure_ascii=False, default=str),
+            core.now(),
+        ),
+    )
+    return {"passed": passed, "checks": out, "by_medium": list(by.values()), "run_id": rid}
 
 
 def animation_checks(pid) -> list:
@@ -282,3 +305,359 @@ def animation_checks(pid) -> list:
     has_animatic = core.one("SELECT id FROM deliverables WHERE project_id=? AND type='animatic'", (pid,))
     out.append(("anim_animatic", PASSED if has_animatic else WARNING, {"animatic": bool(has_animatic)}))
     return out
+
+
+# ------------------------------------------------------------------------------------------- cross-media (P8)
+MEDIA = [
+    ("game_", "gioco"),
+    ("anim_", "animazione"),
+    ("video_", "video"),
+    ("audio_", "audio"),
+    ("voice_", "audio"),
+    ("music_", "musica"),
+    ("comic_", "fumetto"),
+    ("lettering", "fumetto"),
+    ("identity_", "fumetto"),
+    ("visual_qa", "fumetto"),
+    ("cross_", "cross-media"),
+    ("asset_", "progetto"),
+    ("project_", "progetto"),
+    ("story_", "testo"),
+    ("narrative_", "testo"),
+    ("text_", "testo"),
+    ("continuity", "testo"),
+    ("pov", "testo"),
+    ("chapter", "testo"),
+    ("book_", "testo"),
+    ("unresolved", "testo"),
+    ("isbn", "testo"),
+]
+LABELS = {
+    "project_fields": "Dati del progetto",
+    "story_bible": "Story Bible",
+    "narrative_structure": "Struttura narrativa",
+    "asset_integrity": "Integrita dei file (SHA-256)",
+    "text_completeness": "Testi scritti",
+    "text_repetition": "Ripetizioni",
+    "continuity_stale_items": "Testi da rivedere",
+    "pov_declared": "Punto di vista",
+    "chapter_length": "Lunghezza dei capitoli",
+    "book_length": "Lunghezza del libro",
+    "unresolved_subplots": "Sottotrame irrisolte",
+    "continuity_high_issues": "Continuita (problemi gravi)",
+    "isbn": "ISBN",
+    "comic_panels_images": "Vignette disegnate",
+    "lettering_overflow": "Testo fuori dai balloon",
+    "identity_stale_panels": "Vignette con identita da aggiornare",
+    "visual_qa": "QA visivo del fumetto",
+    "video_shots": "Riprese",
+    "video_master_qc": "QC del master video",
+    "video_shots_pending": "Inquadrature da generare",
+    "video_missing_clips": "Clip mancanti in timeline",
+    "voice_takes": "Take vocali",
+    "voice_consistency": "Coerenza delle voci",
+    "audio_master_qc": "QC del master audio",
+    "music_tracks": "Brani",
+    "anim_model_sheets": "Model sheet",
+    "anim_style_lock": "Stile e palette bloccati",
+    "anim_palette": "Aderenza alla palette",
+    "anim_backgrounds": "Sfondi",
+    "anim_lipsync": "Lip sync delle battute",
+    "anim_animatic": "Animatic",
+    "game_project": "Progetto Godot",
+    "game_missing_resources": "Risorse mancanti",
+    "game_scene_load": "Caricamento scene",
+    "game_navigation": "Navigazione della storia",
+    "game_save_load": "Salvataggio e caricamento",
+    "game_runtime": "Errori a runtime",
+    "cross_dependencies": "Elementi da aggiornare (dipendenze)",
+    "cross_characters_screenplay": "Personaggi della sceneggiatura nella Story Bible",
+    "cross_voice_casting": "Personaggi parlanti con voce assegnata",
+    "cross_visual_identity": "Personaggi in immagini con identita approvata",
+    "cross_duration": "Durata: sceneggiatura e inquadrature",
+}
+
+
+def medium(check_type: str) -> str:
+    for prefix, m in MEDIA:
+        if check_type.startswith(prefix):
+            return m
+    return "progetto"
+
+
+def video_media_checks(pid) -> list:
+    """Clip mancanti (sez. 22): clip in timeline senza file e riprese generate il cui file non esiste piu."""
+    missing = []
+    for c in core.rows(
+        "SELECT c.id,c.track,c.ordinal,a.path,a.status,a.name FROM media_clips c JOIN media_timelines t ON t.id=c.timeline_id "
+        "LEFT JOIN assets a ON a.id=c.asset_id WHERE t.project_id=?",
+        (pid,),
+    ):
+        ok = c["path"] and c["status"] == "active"
+        if ok:
+            try:
+                ok = core.resolve(c["path"]).exists()
+            except Exception:  # noqa: BLE001
+                ok = False
+        if not ok:
+            missing.append(f"{c['track']} #{c['ordinal']} {c['name'] or '(asset eliminato)'}")
+    for s in core.rows(
+        "SELECT s.ordinal,a.path FROM video_shots s LEFT JOIN assets a ON a.id=s.asset_id WHERE "
+        "s.project_id=? AND s.status='generated'",
+        (pid,),
+    ):
+        if not s["path"] or not core.resolve(s["path"]).exists():
+            missing.append(f"inquadratura {s['ordinal']}")
+    return [
+        (
+            "video_missing_clips",
+            FAILED if missing else PASSED,
+            {"metric": "clip mancanti", "value": len(missing), "threshold": 0, "clip": missing[:20]},
+        )
+    ]
+
+
+def _screenplay_cues(pid) -> set:
+    names = set()
+    for s in core.rows("SELECT elements_json FROM screenplay_scenes WHERE project_id=?", (pid,)):
+        for e in json.loads(s["elements_json"] or "[]"):
+            if e.get("type") == "character":
+                n = re.sub(r"\(.*?\)", "", e.get("text", "")).strip().upper()
+                if n:
+                    names.add(n)
+    return names
+
+
+def cross_media_checks(pid, kind) -> list:
+    from . import dependencies
+
+    out = []
+    stale = dependencies.stale_items(pid)
+    by = Counter(i["medium"] for i in stale)
+    regen = sum(1 for i in stale if i["regenerable"])
+    out.append(
+        (
+            "cross_dependencies",
+            WARNING if stale else PASSED,
+            {
+                "metric": "elementi da aggiornare",
+                "value": len(stale),
+                "threshold": 0,
+                "per_mezzo": dict(by),
+                "rigenerabili": regen,
+                "da_rivedere": len(stale) - regen,
+            },
+        )
+    )
+    chars = core.rows("SELECT id,name FROM story_characters WHERE project_id=?", (pid,))
+    known = {c["name"].upper() for c in chars}
+    cues = _screenplay_cues(pid)
+    if cues:
+        unknown = sorted(c for c in cues if c not in known and not any(c.startswith(k) for k in known))
+        out.append(
+            (
+                "cross_characters_screenplay",
+                WARNING if unknown else PASSED,
+                {
+                    "metric": "personaggi non in Story Bible",
+                    "value": len(unknown),
+                    "threshold": 0,
+                    "personaggi": unknown[:20],
+                },
+            )
+        )
+    voiced = {
+        r["character_id"]
+        for r in core.rows("SELECT character_id FROM voices WHERE project_id=? AND character_id IS NOT NULL", (pid,))
+    }
+    if kind in ("audio", "film", "animation") and cues and (voiced or kind == "audio"):
+        speaking = [c for c in chars if c["name"].upper() in cues]
+        mute = [c["name"] for c in speaking if c["id"] not in voiced]
+        out.append(
+            (
+                "cross_voice_casting",
+                WARNING if mute else PASSED,
+                {"metric": "personaggi parlanti senza voce", "value": len(mute), "threshold": 0, "personaggi": mute},
+            )
+        )
+    pictured = {
+        r["source_id"]
+        for r in core.rows(
+            "SELECT DISTINCT source_id FROM dependencies WHERE project_id=? AND source_type='character' AND target_type IN "
+            "('comic_panel','video_shot','storyboard_frame','anim_sheet')",
+            (pid,),
+        )
+    }
+    if pictured:
+        approved = {
+            r["character_id"]
+            for r in core.rows(
+                "SELECT character_id FROM visual_identities WHERE project_id=? AND approved=1 AND character_id IS NOT NULL",
+                (pid,),
+            )
+        }
+        approved |= {
+            r["character_id"]
+            for r in core.rows(
+                "SELECT character_id FROM anim_sheets WHERE project_id=? AND kind='view' AND item='front' AND approved=1",
+                (pid,),
+            )
+        }
+        no_id = [c["name"] for c in chars if c["id"] in pictured and c["id"] not in approved]
+        out.append(
+            (
+                "cross_visual_identity",
+                WARNING if no_id else PASSED,
+                {
+                    "metric": "personaggi disegnati senza identita approvata",
+                    "value": len(no_id),
+                    "threshold": 0,
+                    "personaggi": no_id,
+                },
+            )
+        )
+    if kind in ("film", "animation"):
+        from . import screenplay
+
+        est = (
+            screenplay.page_estimate(pid)
+            if core.one("SELECT 1 FROM screenplay_scenes WHERE project_id=?", (pid,))
+            else None
+        )
+        shots = core.one("SELECT COALESCE(SUM(duration_s),0) d, COUNT(*) n FROM video_shots WHERE project_id=?", (pid,))
+        if est and est["minutes"] and shots["n"]:
+            ratio = shots["d"] / 60 / est["minutes"]
+            out.append(
+                (
+                    "cross_duration",
+                    PASSED if 0.5 <= ratio <= 2 else WARNING,
+                    {
+                        "metric": "rapporto durata inquadrature / stima sceneggiatura",
+                        "value": round(ratio, 2),
+                        "threshold": "0,5 - 2",
+                        "minuti_sceneggiatura": est["minutes"],
+                        "minuti_inquadrature": round(shots["d"] / 60, 2),
+                    },
+                )
+            )
+    return out
+
+
+def history(pid, limit=30) -> list[dict]:
+    out = core.rows(
+        "SELECT id,passed,summary_json,created_at FROM quality_runs WHERE project_id=? ORDER BY created_at DESC "
+        "LIMIT ?",
+        (pid, limit),
+    )
+    for r in out:
+        r["by_medium"] = json.loads(r.pop("summary_json") or "[]")
+        r["passed"] = bool(r["passed"])
+    return out
+
+
+def last_run(pid) -> dict | None:
+    r = core.one("SELECT * FROM quality_runs WHERE project_id=? ORDER BY created_at DESC LIMIT 1", (pid,))
+    if r:
+        r["checks"] = json.loads(r.pop("checks_json") or "[]")
+        r["by_medium"] = json.loads(r.pop("summary_json") or "[]")
+        r["passed"] = bool(r["passed"])
+    return r
+
+
+def report_pdf(pid) -> dict:
+    """Rapporto QC in PDF: esito per mezzo, ogni controllo con metrica e soglia, elementi da aggiornare."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    from . import dependencies, exporters, typeset
+
+    r = last_run(pid) or {**run(pid), "created_at": core.now()}
+    p = core.project(pid)
+    typeset.register_fonts()
+    out = exporters._out(pid) / f"{exporters.safe(p['title'])}_rapporto_QC.pdf"
+    st = ParagraphStyle("b", fontName="Montserrat", fontSize=8.5, leading=11)
+    h = ParagraphStyle("h", fontName="Montserrat-Bold", fontSize=15, leading=19, spaceAfter=4)
+    h2 = ParagraphStyle("h2", fontName="Montserrat-Bold", fontSize=11, leading=14, spaceBefore=8, spaceAfter=3)
+    col = {
+        "passed": colors.HexColor("#1e7a46"),
+        "warning": colors.HexColor("#a6740a"),
+        "failed": colors.HexColor("#b3261e"),
+    }
+    lab = {"passed": "OK", "warning": "DA VEDERE", "failed": "BLOCCANTE"}
+    story_ = [
+        Paragraph(f"Rapporto di controllo qualita - {_x(p['title'])}", h),
+        Paragraph(
+            f"{r['created_at'][:16].replace('T', ' ')} - esito: "
+            f"{'superato' if r['passed'] else 'non superato (ci sono controlli bloccanti)'}",
+            st,
+        ),
+    ]
+    groups = {}
+    for c in r["checks"]:
+        groups.setdefault(c["medium"], []).append(c)
+    for m, cs in groups.items():
+        story_.append(Paragraph(m.capitalize(), h2))
+        rows = [[Paragraph("<b>Controllo</b>", st), Paragraph("<b>Esito</b>", st), Paragraph("<b>Misura</b>", st)]]
+        styles = []
+        for i, c in enumerate(cs, 1):
+            d = c["details"] or {}
+            meas = (
+                f"{d.get('metric')}: {d.get('value')} (soglia {d.get('threshold')})"
+                if "metric" in d
+                else "; ".join(f"{k}: {v}" for k, v in d.items() if not isinstance(v, (list, dict)))[:160]
+            )
+            rows.append(
+                [
+                    Paragraph(_x(c["label"]), st),
+                    Paragraph(lab.get(c["status"], c["status"]), st),
+                    Paragraph(_x(meas), st),
+                ]
+            )
+            styles.append(("TEXTCOLOR", (1, i), (1, i), col.get(c["status"], colors.black)))
+        t = Table(rows, colWidths=[62 * mm, 24 * mm, 94 * mm], repeatRows=1)
+        t.setStyle(
+            TableStyle(
+                [
+                    ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#c9ced6")),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef1f5")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    *styles,
+                ]
+            )
+        )
+        story_.append(t)
+    stale = dependencies.stale_items(pid)
+    if stale:
+        story_.append(Paragraph(f"Elementi da aggiornare ({len(stale)})", h2))
+        for it in stale[:80]:
+            why = it["reasons"][0]["reason"] if it["reasons"] else ""
+            story_.append(
+                Paragraph(f"- {_x(it['type_label'])}: {_x(it['label'])}" + (f" - {_x(why)}" if why else ""), st)
+            )
+    story_.append(Spacer(1, 6))
+    SimpleDocTemplate(
+        str(out),
+        pagesize=A4,
+        leftMargin=15 * mm,
+        rightMargin=15 * mm,
+        topMargin=15 * mm,
+        bottomMargin=15 * mm,
+        title="Rapporto QC",
+    ).build(story_)
+    return exporters.register(
+        pid,
+        "qc_report",
+        "Rapporto di controllo qualita",
+        out,
+        {"run_id": r.get("id") or r.get("run_id"), "passed": r["passed"]},
+        sources=[],
+    )
+
+
+def _x(s):
+    import html
+
+    return html.escape(str(s or ""))

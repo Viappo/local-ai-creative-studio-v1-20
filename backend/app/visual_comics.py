@@ -137,7 +137,8 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900):
     )
     dependencies.clear_target(pid, "comic_panel", panel_id)
     for c in chars:
-        dependencies.link(pid, "character", c["id"], "comic_panel", panel_id)
+        dependencies.link(pid, "character", c["id"], "comic_panel", panel_id, aspect="visual")
+    dependencies.refreshed(pid, "comic_panel", panel_id)
     return {"generation_id": gid, "asset": a, "prompt_id": r["prompt_id"], "seed": r["seed"]}
 
 

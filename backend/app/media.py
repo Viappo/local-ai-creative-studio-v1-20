@@ -488,7 +488,7 @@ def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final
     try:
         from . import video_qc
 
-        d["qc"] = video_qc.run(pid, f, preset or "web1080", d["id"])
+        d["qc"] = video_qc.run(pid, f, preset or "web1080", d["id"], {"duration_s": length, "fps": fps})
     except Exception as e:  # noqa: BLE001 - il master resta valido anche se il QC non gira
         d["qc"] = {"status": "skipped", "error": getattr(e, "message", str(e))}
     return d

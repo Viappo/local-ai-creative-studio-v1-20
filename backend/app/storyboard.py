@@ -67,7 +67,8 @@ def generate_frame(pid, shot_id, aspect="16:9", timeout=900) -> dict:
     a = r["assets"][0]
     core.exec("UPDATE video_shots SET storyboard_asset_id=?,updated_at=? WHERE id=?", (a["id"], core.now(), shot_id))
     for c in chars:
-        dependencies.link(pid, "character", c["id"], "storyboard_frame", shot_id)
+        dependencies.link(pid, "character", c["id"], "storyboard_frame", shot_id, aspect="visual")
+    dependencies.refreshed(pid, "storyboard_frame", shot_id)
     return {"shot": video_gen.get_shot(pid, shot_id), "asset": a}
 
 

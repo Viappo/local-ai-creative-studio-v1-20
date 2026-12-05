@@ -319,6 +319,9 @@ def render_shot(pid, shot_id, size=(1280, 720), fps=24) -> dict:
         proxies.ensure(pid, a["id"])
     except Exception:  # noqa: BLE001
         pass
+    from . import dependencies
+
+    dependencies.refreshed(pid, "video_shot", shot_id)
     return video_gen.get_shot(pid, shot_id)
 
 

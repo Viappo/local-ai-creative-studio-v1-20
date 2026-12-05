@@ -249,10 +249,16 @@ def _esc(s):
 
 
 def _record(pid, kind, settings_, art, path, pre):
+    from . import dependencies
+
+    cid = core.uid()
+    dependencies.link(pid, "book_meta", pid, "cover", cid, aspect="text")
+    if art:
+        dependencies.link(pid, "cover_art", art, "cover", cid, aspect="visual")
     core.exec(
         "INSERT INTO covers VALUES(?,?,?,?,?,?,?,?)",
         (
-            core.uid(),
+            cid,
             pid,
             kind,
             json.dumps(settings_, ensure_ascii=False),
