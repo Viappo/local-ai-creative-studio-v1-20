@@ -42,10 +42,13 @@ def test_script_generate_compose_export(project, fake_llm, fake_comfy):
     run = core.one("SELECT * FROM provider_runs WHERE project_id=? AND provider='comfyui'", (p["id"],))
     assert run["status"] == "completed" and run["seed"] == r["seed"] and "CreativeML" in run["license"]
     f = comics.compose(p["id"], comics.pages(p["id"])[0]["id"])
-    assert Image.open(f).size == (1600, 2200)
-    out = comic_export.export_all(p["id"], 150)
+    # formato comic USA 168,3 x 260,4 mm + 3 mm di abbondanza per lato, a 300 dpi
+    W, H = round(168.3 / 25.4 * 300), round(260.4 / 25.4 * 300)
+    b = round(3 / 25.4 * 300)
+    assert Image.open(f).size == (W + 2 * b, H + 2 * b)
+    out = comic_export.export_all(p["id"], print_pdf=False)
     with zipfile.ZipFile(core.resolve(out["cbz"]["path"])) as z:
-        assert "ComicInfo.xml" in z.namelist() and "0002.jpg" in z.namelist()
+        assert "ComicInfo.xml" in z.namelist() and "0001.jpg" in z.namelist()
 
 
 def test_batch_runs_through_real_pipeline(project, fake_llm, fake_comfy):
@@ -88,7 +91,7 @@ def test_board_editor_revisions(project):
     revs = board_editor.revisions(page["id"])
     assert len(revs) >= 3
     restored = board_editor.restore(p["id"], page["id"], revs[-1]["id"])
-    assert restored["layout"]["grid"] == "2x2"
+    assert restored["layout"]["preset"] == "grid_2x2" and len(restored["geometry"]["panels"]) == 4
 
 
 def test_watermark_and_review_notes(project):
@@ -98,7 +101,7 @@ def test_watermark_and_review_notes(project):
     f.parent.mkdir(parents=True, exist_ok=True)
     Image.new("RGB", (500, 700), "white").save(f)
     watermarks.save(p["id"], {"name": "PDF", "text_value": "BOZZA", "apply_pdf": True, "apply_preview": False, "position": "center", "opacity": 0.5})
-    d = comic_export.export_pdf(p["id"], 150)
+    d = comic_export.export_pdf(p["id"])
     assert core.resolve(d["path"]).exists()
     n = review_notes.add(p["id"], {"subject_type": "project", "subject_id": p["id"], "note": "Correggere volto", "category": "visual", "priority": 20})
     assert n["author"] == "Autore"

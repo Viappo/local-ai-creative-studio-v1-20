@@ -37,6 +37,7 @@ DEFAULTS: dict = {
         "llm": "qwen3:8b",
         "llm_fast": "qwen3:4b",
         "embedding": "nomic-embed-text",
+        "vision": "qwen2.5vl:7b",
         "piper_voice": "it_IT-paola-medium",
     },
     "workflows": {

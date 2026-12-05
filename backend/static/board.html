@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <title>Comic Board Editor</title>
+    <title>Board Editor fumetto</title>
     <link rel="stylesheet" href="/static/app.css" />
     <link rel="stylesheet" href="/static/board.css" />
   </head>
@@ -11,32 +11,51 @@
     <aside class="tools">
       <h2>BOARD<span>EDITOR</span></h2>
       <button id="back">← Dashboard</button>
-      <h3>Pagine</h3>
+      <h3>Tavole</h3>
       <div id="pageList"></div>
-      <h3>Layout</h3>
-      <button onclick="layoutGrid('2x2')">2 × 2</button><button onclick="layoutGrid('hero3')">Hero + 3</button
-      ><button onclick="addText('speech')">+ Balloon</button
-      ><button onclick="addText('caption')">+ Didascalia</button
-      ><button onclick="saveAll()">SALVA LAYOUT</button>
+      <h3>Formato e stampa</h3>
+      <div id="metaForm" class="metaForm"></div>
+      <h3>Gabbia della tavola</h3>
+      <label class="row">Doppia pagina
+        <select id="spread"><option value="">No</option><option value="left">Sinistra</option><option value="right">Destra</option></select>
+      </label>
+      <div id="presets" class="presets"></div>
+      <h3>Lettering</h3>
+      <div class="btnGrid">
+        <button onclick="addText('speech')">+ Balloon</button>
+        <button onclick="addText('thought')">+ Pensiero</button>
+        <button onclick="addText('caption')">+ Didascalia</button>
+        <button onclick="addText('narration')">+ Narrazione</button>
+        <button onclick="addText('sfx')">+ SFX</button>
+        <button onclick="autoLetter()">Auto-lettering</button>
+      </div>
       <h3>Versioni</h3>
       <div id="versions"></div>
     </aside>
     <main class="workspace">
       <header>
         <h1 id="pageTitle">Tavola</h1>
-        <div>
-          <button onclick="zoom(-0.1)">−</button><button onclick="zoom(0.1)">+</button
-          ><button onclick="compose()">RENDER JPG</button>
+        <div class="actions">
+          <label class="chk"><input type="checkbox" id="guides" checked onchange="render()" /> Guide</label>
+          <button onclick="zoom(-0.1)">−</button><button onclick="zoom(0.1)">+</button>
+          <button onclick="preview()">ANTEPRIMA RENDER</button>
+          <button onclick="runQA()">QA TAVOLA</button>
+          <button onclick="exportPrint()">PDF STAMPA</button>
+          <button onclick="exportDigital()">PDF + CBZ</button>
+          <button onclick="makeCover()">COPERTINA</button>
         </div>
       </header>
       <section class="editorShell">
-        <div id="board"></div>
+        <div id="boardWrap"><div id="board"></div></div>
         <div class="inspector">
           <h3>Inspector</h3>
-          <div id="inspector">Seleziona un elemento.</div>
+          <div id="inspector">Seleziona una vignetta o un elemento.</div>
+          <h3>Esito</h3>
+          <div id="report" class="report">—</div>
         </div>
       </section>
     </main>
+    <div id="modal" class="modal" hidden onclick="this.hidden = true"><img id="modalImg" alt="Anteprima" /></div>
     <script src="/static/common.js"></script>
     <script src="/static/board.js"></script>
   </body>

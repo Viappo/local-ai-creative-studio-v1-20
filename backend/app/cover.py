@@ -147,8 +147,14 @@ def print_cover(pid, pages: int, art_asset_id=None, text_color="#FFFFFF", back_c
     typeset.register_fonts()
     p = core.require_project(pid)
     m = book.meta(pid)
-    tw, th = book.TRIM_SIZES[m["trim_size"]]
-    paper = paper or m["paper"]
+    if p["kind"] == "comic":  # fumetto: formato dalla gabbia, carta patinata
+        from . import comic_layout
+
+        tw, th = comic_layout.page_size(pid)
+        paper = paper or "coated"
+    else:
+        tw, th = book.TRIM_SIZES[m["trim_size"]]
+        paper = paper or m["paper"]
     sp = spine_mm(pages, paper)
     W = (2 * tw + sp + 2 * BLEED) * mm
     H = (th + 2 * BLEED) * mm

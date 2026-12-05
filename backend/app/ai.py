@@ -22,6 +22,27 @@ def structured(system, user, schema, project_id=None, model=None, temperature=No
     return r["data"]
 
 
+def vision(system, user, images: list[bytes], schema, project_id=None, model=None, timeout=600):
+    """Domanda strutturata a un modello vision locale (Ollama), con immagini allegate al messaggio."""
+    import base64
+
+    r = providers.ollama().run(
+        {
+            "capability": "vision.structured",
+            "model": model or settings.get("models", "vision"),
+            "schema": schema,
+            "temperature": 0,
+            "timeout": timeout,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user, "images": [base64.b64encode(b).decode() for b in images]},
+            ],
+        },
+        project_id=project_id,
+    )
+    return r["data"]
+
+
 def text(system, user, project_id=None, model=None, temperature=0.8, timeout=1200, num_ctx=16384):
     r = providers.ollama().run(
         {

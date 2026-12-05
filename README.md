@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.22.0
+# Local AI Creative Studio 1.23.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -65,14 +65,14 @@ I profili restano "non certificati" finche non vengono provati su hardware reale
 | Vertical | Output reale | Motore |
 | --- | --- | --- |
 | Libro | Book Editor, Story Architect, scrittura per beat, versioni, revisione (continuita, struttura, stile, redazione, bozze), PDF di stampa impaginato con preflight, DOCX, EPUB, copertine ebook e stampa | Ollama + ComfyUI (illustrazione) |
-| Fumetto | Sceneggiatura tavole, vignette generate, board editor, batch, PDF/CBZ con ComicInfo | Ollama + ComfyUI/SDXL |
+| Fumetto | 8 formati editoriali (comic USA, BD, manga B6/A5, graphic novel...), 12 gabbie con tagli obliqui, splash a vivo, doppie pagine, lettura manga; lettering professionale (balloon, pensiero, urlo, sussurro, didascalie, SFX) con auto-lettering dalla sceneggiatura; QA visivo; PDF di stampa 300 dpi con abbondanza, crocini e TrimBox; PDF digitale e CBZ con ComicInfo; copertine | Ollama (+ Qwen2.5-VL per il QA identita) + ComfyUI/SDXL |
 | Voce/Audio | Voice Registry, take, dizionario pronunce, QC loudness, master WAV/MP3 a -16 LUFS | Piper + FFmpeg |
 | Musica | Create Simple/Custom, testi generati, varianti, crop/fade/split/master, stems, export | ACE-Step + FFmpeg + Demucs |
 | Film/Animazione | Shot list dalle scene, text-to-video, timeline con audio, master MP4 | Wan 2.1 + FFmpeg |
 | Videogioco | Visual novel Godot giocabile dalle scene scritte, validata con Godot headless | Ollama + Godot |
 
 Quando un motore non e installato o non risponde, l'app lo dice e blocca la fase: **nessuna generazione viene simulata**.
-Non ancora disponibili (roadmap P2-P7): lettering professionale e cover designer, extend/replace di sezioni musicali,
+Non ancora disponibili (roadmap P3-P7): extend/replace di sezioni musicali,
 image-to-video, lip sync, editor GDD/quest, desktop app Tauri, cloud.
 
 ## Struttura

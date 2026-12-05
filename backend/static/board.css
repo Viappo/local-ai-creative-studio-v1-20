@@ -1,3 +1,16 @@
+@font-face {
+  font-family: "Comic Neue";
+  src: url("/fonts/ComicNeue_400Regular.ttf");
+}
+@font-face {
+  font-family: "Comic Neue";
+  font-weight: bold;
+  src: url("/fonts/ComicNeue_700Bold.ttf");
+}
+@font-face {
+  font-family: Bangers;
+  src: url("/fonts/Bangers_400Regular.ttf");
+}
 .boardBody {
   overflow: hidden;
 }
@@ -23,66 +36,234 @@
   position: sticky;
   top: 10px;
 }
+#boardWrap {
+  padding: 10px 10px 150px;
+}
 #board {
   position: relative;
-  width: 800px;
-  height: 1100px;
   background: white;
   box-shadow: 0 20px 60px #000;
-  border-radius: 3px;
   transform-origin: top left;
-  margin-bottom: 150px;
 }
-.panelBox {
+#board.placing {
+  cursor: crosshair;
+}
+#board svg.panels {
   position: absolute;
-  border: 4px solid #111;
-  background: #dfe5ed;
-  overflow: hidden;
-  user-select: none;
-}
-.panelBox img {
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  pointer-events: none;
 }
-.panelCaption {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 6px;
-  background: #fffd;
-  color: #111;
-  padding: 5px;
-  font-size: 12px;
+.pfill {
+  fill: #e6e9ee;
+}
+.pborder {
+  fill: none;
+  stroke: #111;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.panel {
+  cursor: pointer;
+}
+.panel.selected .pborder,
+.panel.selected .pfill {
+  stroke: #35cfff;
+  stroke-width: 4;
+}
+.ptext {
+  font: 11px Montserrat, sans-serif;
+  fill: #6b7280;
+}
+.pnum {
+  font: bold 11px Montserrat, sans-serif;
+  fill: #35cfff;
+  text-anchor: end;
+}
+.safe {
+  fill: none;
+  stroke: #e0007a;
+  stroke-dasharray: 5 4;
+  stroke-width: 1;
+}
+.trim {
+  fill: none;
+  stroke: #35cfff;
+  stroke-width: 1;
+}
+.tail {
+  stroke: #111;
+  stroke-width: 2;
+}
+.tail.thought {
+  stroke-dasharray: 3 4;
+}
+.tailpt {
+  fill: #35cfff;
 }
 .el {
   position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   background: white;
   color: #111;
   border: 2px solid #111;
-  padding: 8px;
-  border-radius: 45%;
+  border-radius: 50%;
+  padding: 4px 10px;
   cursor: move;
-  min-width: 50px;
-  min-height: 30px;
+  font: 11px/1.15 "Comic Neue", "Comic Sans MS", sans-serif;
+  overflow: hidden;
+  user-select: none;
 }
-.el.caption {
+.el .txt {
+  pointer-events: none;
+}
+.el.t-thought {
+  border-style: dotted;
+  border-width: 3px;
+  border-radius: 45%;
+}
+.el.t-caption {
   border-radius: 2px;
-  background: #fff7cc;
+  background: #fff3c4;
+  justify-content: flex-start;
+  text-align: left;
 }
-.selected {
-  outline: 4px solid #35cfff !important;
+.el.t-narration {
+  border-radius: 2px;
+  background: #e8eef6;
+  font-style: italic;
+  justify-content: flex-start;
+  text-align: left;
+}
+.el.t-sfx {
+  background: transparent !important;
+  border: 1px dashed #f7c53188;
+  color: #f7c531;
+  font: 26px/1 Bangers, Impact, sans-serif;
+  -webkit-text-stroke: 1px #1a1a1a;
+  border-radius: 0;
+}
+.el.v-shout {
+  clip-path: polygon(50% 0, 60% 12%, 75% 3%, 77% 18%, 96% 15%, 88% 32%, 100% 50%, 88% 66%, 97% 85%, 76% 82%, 70% 100%, 55% 88%, 40% 100%, 32% 84%, 10% 92%, 14% 70%, 0 52%, 13% 36%, 4% 15%, 25% 17%, 30% 2%, 42% 13%);
+  border-radius: 0;
+  border: none;
+  font-weight: bold;
+  outline: 2px solid #111;
+}
+.el.v-whisper {
+  border-style: dashed;
+}
+.el.selected {
+  outline: 3px solid #35cfff !important;
 }
 .handle {
   position: absolute;
-  width: 13px;
-  height: 13px;
-  right: -7px;
-  bottom: -7px;
+  width: 11px;
+  height: 11px;
+  right: 0;
+  bottom: 0;
   background: #35cfff;
   border: 2px solid #001;
   cursor: nwse-resize;
+}
+.metaForm label,
+.tools label {
+  display: block;
+  font-size: 12px;
+  margin: 4px 0;
+}
+.metaForm select,
+.metaForm input,
+.tools select {
+  width: 100%;
+}
+.row3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.chk {
+  display: inline-flex !important;
+  gap: 6px;
+  align-items: center;
+}
+.presets,
+.btnGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.tools .presets button.preset {
+  margin: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 1.1;
+}
+.preset svg {
+  width: 40px;
+  background: #fff;
+}
+.preset polygon {
+  fill: #c9d3e0;
+  stroke: #111;
+  stroke-width: 0.6;
+}
+.preset.on,
+#pageList button.on {
+  outline: 2px solid #35cfff;
+}
+.report {
+  font-size: 13px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.report .ok,
+.report li.ok {
+  color: #5fd38d;
+}
+.report .bad,
+.report li.bad {
+  color: #ff7a7a;
+}
+.report li.warn {
+  color: #f7c531;
+}
+.muted {
+  color: #8aa0b8;
+}
+button.danger {
+  background: #5a1d24;
+}
+.modal {
+  position: fixed;
+  inset: 0;
+  background: #000c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  cursor: zoom-out;
+}
+.modal[hidden] {
+  display: none;
+}
+.modal img {
+  max-width: 92vw;
+  max-height: 92vh;
+  box-shadow: 0 0 40px #000;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
 }
 #pageList button,
 .tools button {
@@ -97,4 +278,12 @@
 .inspector textarea,
 .inspector select {
   width: 100%;
+}
+.inspector label {
+  display: block;
+  font-size: 12px;
+  margin: 6px 0;
+}
+.inspector button {
+  margin: 4px 4px 0 0;
 }

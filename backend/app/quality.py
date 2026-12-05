@@ -135,6 +135,13 @@ def run(pid):
             ("lettering_overflow", WARNING if long_txt else PASSED, {"captions_over_160_chars": len(long_txt)})
         )
         checks.append(("identity_stale_panels", WARNING if stale else PASSED, {"stale": len(stale)}))
+        if panels:
+            from . import visual_qa
+
+            vq = visual_qa.run(pid)
+            s_ = vq["summary"]
+            worst = [r for r in vq["results"] if r["status"] in ("failed", "warning")][:12]
+            checks.append(("visual_qa", FAILED if s_["failed"] else WARNING if s_["warning"] else PASSED, {**s_, "problemi": worst}))
     if kind in ("film", "animation"):
         shots = core.rows("SELECT status FROM video_shots WHERE project_id=?", (pid,))
         failed = sum(1 for x in shots if x["status"] == "failed")

@@ -326,7 +326,7 @@ def comic(pid):
         raise InvalidInput("Il fumetto non ha ancora tavole: usa 'Pianifica tavole' e genera le vignette")
     comic_batch.compose_all(pid)
     r = comic_export.export_all(pid)
-    return [r["pdf"], r["cbz"]]
+    return [r["pdf"], r["cbz"], r["print_pdf"]]
 
 
 # --------------------------------------------------------------------------- videogioco (Godot visual novel)

@@ -15,7 +15,7 @@ class OllamaProvider(Provider):
     name = "ollama"
     engine = "Ollama"
     license = "MIT (runtime); licenza del modello registrata per modello"
-    caps = ("text.generate", "text.structured", "text.embed")
+    caps = ("text.generate", "text.structured", "text.embed", "vision.structured")
 
     @property
     def url(self) -> str:
@@ -39,7 +39,7 @@ class OllamaProvider(Provider):
 
     def estimate_resources(self, job):
         model = job.get("model") or settings.get("models", "llm")
-        size = {"qwen3:4b": 3.0, "qwen3:8b": 6.0, "qwen3:14b": 10.0}.get(model, 6.0)
+        size = {"qwen3:4b": 3.0, "qwen3:8b": 6.0, "qwen3:14b": 10.0, "qwen2.5vl:7b": 8.0}.get(model, 6.0)
         return {"gpu": True, "vram_gb": size, "ram_gb": size + 2, "disk_gb": 0}
 
     def _post(self, path, payload, timeout):
@@ -88,7 +88,7 @@ class OllamaProvider(Provider):
                 if v is not None
             },
         }
-        if cap == "text.structured":
+        if cap in ("text.structured", "vision.structured"):
             payload["format"] = job["schema"]
         data = self._post("/api/chat", payload, job.get("timeout", 900))
         content = data.get("message", {}).get("content", "")
@@ -97,7 +97,7 @@ class OllamaProvider(Provider):
             "model": model,
             "outputs_meta": [{"chars": len(content), "eval_count": data.get("eval_count")}],
         }
-        if cap == "text.structured":
+        if cap in ("text.structured", "vision.structured"):
             try:
                 out["data"] = json.loads(content)
             except ValueError as e:

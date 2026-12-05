@@ -32,7 +32,7 @@ def test_upgrade_from_v120_schema(tmp_path, monkeypatch):
         c.executescript(f.read_text(encoding="utf-8"))
     c.close()
     done = core.migrate()
-    assert done == [14, 15]
+    assert done == [14, 15, 16]
     assert core.db_status()["integrity"] == "ok"
     assert list(settings.path("backups").glob("*pre-migrazione*")), "backup automatico prima dell'upgrade"
 

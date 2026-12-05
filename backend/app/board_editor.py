@@ -9,6 +9,11 @@ def get(pid, page_id):
     p["layout"] = json.loads(p["layout_json"])
     p["panels"] = core.rows("SELECT * FROM comic_panels WHERE page_id=? ORDER BY panel_no", (page_id,))
     p["elements"] = core.rows("SELECT * FROM board_elements WHERE page_id=? ORDER BY z_index", (page_id,))
+    from . import comic_layout
+
+    p["geometry"] = comic_layout.page_layout(pid, p)  # poligoni normalizzati anche per i layout v1.20
+    p["meta"] = comic_layout.meta(pid)
+    p["size_mm"] = list(comic_layout.page_size(pid))
     return p
 
 

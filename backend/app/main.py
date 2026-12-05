@@ -27,6 +27,7 @@ from . import (
     board_editor,
     comic_batch,
     comic_export,
+    comic_layout,
     comics,
     components,
     core,
@@ -46,6 +47,8 @@ from . import (
     story,
     video_gen,
     visual_comics,
+    visual_qa,
+    lettering,
     voice,
     watermarks,
     workflow_library,
@@ -77,6 +80,7 @@ core.migrate()
 workflow_library.sync_library()
 app = FastAPI(title="Local AI Creative Studio", version=settings.app_version(), dependencies=[Depends(project_guard)])
 app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+app.mount("/fonts", StaticFiles(directory=str(core.ROOT / "assets" / "fonts")), name="fonts")  # font OFL per il board editor
 log = logging.getLogger("lacs.api")
 
 
@@ -433,9 +437,114 @@ def comic_pages(pid: str):
 
 
 @app.post("/api/projects/{pid}/comic/pages/{page_id}/compose")
-def comic_compose(pid: str, page_id: str):
-    f = comics.compose(pid, page_id)
-    return {"path": core.relpath(f)}
+def comic_compose(pid: str, page_id: str, mode: Literal["print", "screen"] = "print", preview: bool = False):
+    r = comics.compose_report(pid, page_id, mode, None, preview)
+    return {**r, "path": core.relpath(r["path"])}
+
+
+# --- fumetto professionale (P2): formato, gabbie, lettering, QA, uscite di stampa
+class ComicMetaIn(BaseModel):
+    format: str | None = None
+    reading_direction: Literal["ltr", "rtl"] | None = None
+    bleed_mm: float | None = Field(None, ge=0, le=10)
+    safe_mm: float | None = Field(None, ge=0, le=25)
+    gutter_mm: float | None = Field(None, ge=0, le=20)
+    border_mm: float | None = Field(None, ge=0, le=3)
+    dpi: int | None = None
+    lettering_font: str | None = None
+    uppercase: bool | None = None
+    page_numbers: bool | None = None
+    color_mode: Literal["rgb", "cmyk", "grayscale"] | None = None
+
+
+class PresetIn(BaseModel):
+    preset: str
+    margin_mm: float | None = Field(None, ge=0, le=40)
+    spread: Literal["left", "right"] | None = None
+
+
+class ComicQAIn(BaseModel):
+    page_id: str | None = None
+    identity: bool = False
+
+
+class ComicPrintIn(BaseModel):
+    crop_marks: bool = True
+    color_mode: Literal["rgb", "cmyk", "grayscale"] | None = None
+
+
+class ComicCoverIn(BaseModel):
+    kind: Literal["ebook", "print"] = "ebook"
+    art_asset_id: str | None = None
+    text_color: str = "#FFFFFF"
+    back_color: str = "#1d2b44"
+
+
+@app.get("/api/comic/formats")
+def comic_formats():
+    return [{"id": k, "width_mm": v[0], "height_mm": v[1], "label": v[2]} for k, v in comic_layout.FORMATS.items()]
+
+
+@app.get("/api/projects/{pid}/comic/meta")
+def comic_meta_get(pid: str):
+    return comic_layout.meta(pid)
+
+
+@app.put("/api/projects/{pid}/comic/meta")
+def comic_meta_put(pid: str, x: ComicMetaIn):
+    d = x.model_dump(exclude_none=True)
+    for k in ("uppercase", "page_numbers"):
+        if k in d:
+            d[k] = int(d[k])
+    if "lettering_font" in d and d["lettering_font"] not in lettering.FONT_FILES:
+        from .errors import InvalidInput
+
+        raise InvalidInput("Font di lettering: " + ", ".join(lettering.FONT_FILES))
+    return comic_layout.save_meta(pid, d)
+
+
+@app.get("/api/projects/{pid}/comic/presets")
+def comic_presets(pid: str):
+    return comic_layout.presets_info(pid)
+
+
+@app.post("/api/projects/{pid}/comic/pages/{page_id}/preset")
+def comic_apply_preset(pid: str, page_id: str, x: PresetIn):
+    if x.preset not in comic_layout.PRESETS:
+        from .errors import InvalidInput
+
+        raise InvalidInput("Layout sconosciuto: " + ", ".join(comic_layout.PRESETS))
+    return comic_layout.apply_preset(pid, page_id, x.preset, x.margin_mm, x.spread)
+
+
+@app.post("/api/projects/{pid}/comic/pages/{page_id}/auto-letter")
+def comic_auto_letter(pid: str, page_id: str, replace: bool = True):
+    return lettering.auto_letter(pid, page_id, replace)
+
+
+@app.post("/api/projects/{pid}/comic/qa")
+def comic_qa(pid: str, x: ComicQAIn):
+    return visual_qa.run(pid, x.page_id, x.identity)
+
+
+@app.get("/api/projects/{pid}/comic/qa")
+def comic_qa_latest(pid: str, page_id: str | None = None):
+    return visual_qa.latest(pid, page_id)
+
+
+@app.post("/api/projects/{pid}/comic/export/print")
+def comic_export_print(pid: str, x: ComicPrintIn):
+    return comic_export.export_print_pdf(pid, x.crop_marks, x.color_mode)
+
+
+@app.post("/api/projects/{pid}/comic/export/digital")
+def comic_export_digital(pid: str):
+    return {"pdf": comic_export.export_pdf(pid), "cbz": comic_export.export_cbz(pid)}
+
+
+@app.post("/api/projects/{pid}/comic/cover")
+def comic_cover(pid: str, x: ComicCoverIn):
+    return comic_export.make_cover(pid, x.kind, x.art_asset_id, x.text_color, x.back_color)
 
 
 @app.post("/api/projects/{pid}/timeline/clips")

@@ -23,6 +23,7 @@ FFmpeg (build GPL), ComfyUI, Piper e Blender sono GPL-3.0: vengono eseguiti come
 | Blender (opzionale, via winget) | winget |  | GPL-3.0 |
 | LLM principale (secondo il profilo hardware) | ollama | qwen3:4b, qwen3:8b, qwen3:14b | Apache-2.0 |
 | Embedding per la memoria semantica | ollama | nomic-embed-text | Apache-2.0 |
+| Modello vision per il QA del fumetto (profilo COMIC) | ollama | qwen2.5vl:7b | Apache-2.0 |
 | Stable Diffusion XL base 1.0 | hf |  | CreativeML Open RAIL++-M (uso commerciale consentito con restrizioni d'uso) |
 | IP-Adapter Plus SDXL (ViT-H) | hf |  | Apache-2.0 |
 | CLIP Vision ViT-H/14 | hf |  | MIT |
@@ -43,5 +44,7 @@ Versioni e hash SHA-256 in `requirements.lock` (licenze permissive: MIT, BSD, Ap
 | --- | --- | --- |
 | EB Garamond (Regular, Italic, SemiBold, Bold, Bold Italic) | testo e titoli dei libri impaginati, copertine | SIL Open Font License 1.1 (`assets/fonts/OFL_EBGaramond.txt`) |
 | Montserrat (Regular, SemiBold, Bold) | titoli di copertina e dorso | SIL Open Font License 1.1 (`assets/fonts/OFL_Montserrat.txt`) |
+| Comic Neue (Regular, Italic, Bold, Bold Italic) | lettering di balloon e didascalie del fumetto | SIL Open Font License 1.1 (`assets/fonts/OFL_ComicNeue.txt`) |
+| Bangers | onomatopee (SFX) del fumetto | SIL Open Font License 1.1 (`assets/fonts/OFL_Bangers.txt`) |
 
 I font vengono incorporati (subset) nei PDF generati, come consentito dalla OFL.

@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.23.0 - 5 dicembre 2026 - Fase P2 Fumetto
+
+### Nuovo
+- **Formati editoriali**: comic book USA, bande dessinee, A4, 17x24, graphic novel 6x9 in, manga B6 e A5, quadrato;
+  abbondanza, area di sicurezza, canalino, spessore del bordo e dpi di stampa per progetto; lettura occidentale o manga
+  (destra verso sinistra, gabbie specchiate).
+- **Gabbie professionali**: 12 layout (griglie, tre righe classiche, vignetta grande sopra/sotto, panoramiche, azione con
+  tagli obliqui, manga dinamico, dialogo, splash a vivo, splash con riquadro), vignette poligonali, doppie pagine; i layout
+  della v1.20 vengono convertiti al volo; cambiare gabbia non cancella vignette gia lavorate.
+- **Lettering**: balloon ovali con coda, urlo (esplosione), sussurro (tratteggiato), pensiero (nuvola con bollicine),
+  didascalie, narrazione, onomatopee ruotate e contornate; corpo adattato tra minimo e massimo in punti tipografici,
+  maiuscolo opzionale, segnalazione del testo che non entra; font OFL Comic Neue e Bangers inclusi.
+- **Auto-lettering** dalla sceneggiatura (didascalie e battute) dentro l'area utile di ogni vignetta, anche manga.
+- **Composizione di stampa**: tavole a 300 dpi con abbondanza, vignette a vivo estese fino al taglio, doppie pagine da una
+  sola illustrazione, numeri di pagina, scala di grigi; versione schermo per CBZ ed ebook.
+- **PDF di stampa** con TrimBox/BleedBox, crocini di taglio, RGB/CMYK/scala di grigi e preflight dedicato (immagini
+  mancanti o ingrandite, testo che non entra o fuori dall'area di sicurezza, abbondanza, segnature).
+- **PDF digitale e CBZ** con copertina in testa, ComicInfo.xml con formato, doppie pagine e lettura manga.
+- **Copertine del fumetto** ebook e stampa (dorso su carta patinata) nel formato del fumetto.
+- **QA visivo**: risoluzione effettiva, ritaglio, immagini vuote, vignette quasi duplicate, testo che non entra, balloon
+  sovrapposti; controllo d'identita dei personaggi con un modello vision locale (Qwen2.5-VL 7B via Ollama, profilo COMIC),
+  mai bloccante se il modello non c'e. Integrato nel quality gate del progetto.
+- **Board editor rinnovato**: gabbie in SVG con illustrazioni ritagliate, guide di rifilo e sicurezza, selettore di formato e
+  gabbia con anteprime, elementi per tipo e variante, posizionamento della coda, inspector di stile, auto-lettering,
+  anteprima del render con esito, QA, export di stampa e digitale, copertina.
+- API: formati, impostazioni di stampa, gabbie, auto-lettering, render con esito, QA, export di stampa/digitale, copertina.
+
+### Correzioni
+- La filigrana di anteprima non finisce piu nei file finali (solo sulle anteprime).
+
 ## 1.22.0 - 4 dicembre 2026 - Fase P1 Libro
 
 ### Nuovo

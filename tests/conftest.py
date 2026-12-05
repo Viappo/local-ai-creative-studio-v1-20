@@ -117,6 +117,9 @@ class FakeLLM:
             data = {"shots": [{"prompt_en": "slow dolly shot of a lighthouse at night"}]}
         elif "lyrics" in props:
             data = {"lyrics": "[verse]\nMare di notte\n[chorus]\nLuce lontana"}
+        elif "matches" in props:  # QA visivo (modello vision): il prompt indica se simulare un'incoerenza
+            ok = "Ada" in user and "images" in job["messages"][-1] and "capelli blu" not in user
+            data = {"matches": ok, "score": 0.9 if ok else 0.3, "differences": [] if ok else ["capelli di colore diverso"]}
         elif "answer" in props:
             data = {"answer": "Ho controllato il canone.", "actions": [{"tool": "review_note", "args": {"note": "Verifica timeline"}, "reason": "continuita"}]}
         elif "text" in props and "summary" in props:
