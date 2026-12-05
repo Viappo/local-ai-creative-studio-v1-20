@@ -109,6 +109,45 @@ class OllamaProvider(Provider):
     def pull(self, model: str, timeout=3600) -> dict:
         return self._post("/api/pull", {"model": model, "stream": False}, timeout)
 
+    def delete_model(self, model: str) -> dict:
+        """Rimuove un modello da Ollama (Model Manager)."""
+        with self._client(60) as c:
+            r = c.request("DELETE", self.url + "/api/delete", json={"model": model})
+            if r.status_code not in (200, 404):
+                raise ProviderError(f"Ollama non ha rimosso {model}: {r.text[:200]}")
+        return {"ok": True}
+
+    def generate_stats(self, model: str, prompt: str, num_predict=96) -> dict:
+        """Generazione breve per il collaudo: velocita in token/s misurata da Ollama stesso."""
+        d = self._post(
+            "/api/generate",
+            {
+                "model": model,
+                "prompt": prompt,
+                "stream": False,
+                "think": False,
+                "options": {"num_predict": num_predict, "seed": 1},
+            },
+            600,
+        )
+        n, dur = d.get("eval_count") or 0, (d.get("eval_duration") or 0) / 1e9
+        return {"tokens": n, "tokens_per_s": n / dur if dur else 0, "load_s": (d.get("load_duration") or 0) / 1e9}
+
+    def loaded_models(self) -> list[str]:
+        try:
+            with self._client(5) as c:
+                return [m["name"] for m in c.get(self.url + "/api/ps").json().get("models", [])]
+        except Exception:  # noqa: BLE001 - informativo
+            return []
+
+    def unload_all(self) -> list[str]:
+        """Scarica dalla memoria (VRAM) i modelli caricati: keep_alive 0."""
+        out = []
+        for m in self.loaded_models():
+            self._post("/api/generate", {"model": m, "keep_alive": 0}, 60)
+            out.append(m)
+        return out
+
 
 def _short(e: Exception) -> str:
     s = str(e)

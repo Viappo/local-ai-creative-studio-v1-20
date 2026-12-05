@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.30.0 - 6 dicembre 2026 - Fase P9 Model Manager e Hardware Compatibility Manager
+
+### Nuovo
+- **Modelli e hardware**: nuova pagina con quattro schede (Modelli, Hardware e profili, Compatibilita, Risorse),
+  raggiungibile dalla dashboard, da Sistema e dalla nuova barra di navigazione.
+- **Model Manager** (sez. 23 e 42): elenco dei modelli con motore, stato (installato, non installato, da aggiornare,
+  corrotto, in corso), versione, dimensione, VRAM e RAM stimate, licenza, SHA-256, percorso, workflow e profili che
+  lo usano. Installazione e aggiornamento dall'app con avanzamento: i pesi di Hugging Face si scaricano in un file
+  temporaneo, si confrontano con lo SHA-256 pubblicato e solo allora sostituiscono il file; i modelli Ollama con
+  `pull`. Verifica dei file installati (rileva file corrotti o modificati; registra il riferimento per i file messi a
+  mano), rimozione con avviso se un workflow predefinito li usa (Ollama: `DELETE /api/delete`). Le operazioni sono
+  registrate e il lock file resta nel formato dell'installer.
+- **Requisiti nel manifest** (`components.json`, schema 2): motore, VRAM minima e consigliata, RAM, precisione,
+  backend supportati e ripiego su CPU per ogni modello e motore; per l'LLM i valori dipendono dal modello del profilo.
+- **Hardware Compatibility Manager** (sez. 38 e 44): ogni modello, workflow e profilo viene valutato sull'hardware
+  rilevato (compatibile, al limite, insufficiente, non supportato) con i motivi; i workflow sommano gli add-on
+  (encoder, adapter, VAE) al modello principale. Matrice di riferimento per 8 classi di hardware in
+  `installer/compatibility.json`, generata dagli stessi requisiti.
+- **Collaudo dei profili**: prove reali di CPU, disco, FFmpeg (720p H.264), LLM (token/s misurati da Ollama) e
+  immagine SDXL, registrate con l'impronta hardware; un profilo diventa "collaudato su questa macchina" solo quando
+  le sue prove sono passate su quell'hardware.
+- **Gestione delle risorse GPU**: verifica preventiva prima di ogni workflow ComfyUI, che blocca con una spiegazione
+  (errore 507 "risorse insufficienti") cio che non puo girare o, a scelta, avvisa soltanto e annota l'avviso
+  nell'asset; coda dei lavori GPU (1 alla volta per default, fino a 4) con attesa massima; rilascio della VRAM
+  (ComfyUI `/free`, Ollama `keep_alive 0`) a richiesta o dopo ogni lavoro.
+- **Barra di navigazione comune** a tutte le pagine: progetti, studi del progetto aperto, sistema, modelli e
+  hardware, con lo stato della coda GPU.
+
+### Test
+- 11 nuovi test (176 in totale, tutti superati anche con Godot reale): requisiti e matrice allineati, livelli di
+  compatibilita, collaudo e impronta, installazione con SHA-256 corretto e sbagliato, verifica di file manomessi,
+  aggiornamento, rimozione con avviso, installazione in background, modelli Ollama, verifica preventiva che blocca
+  il video su una macchina senza CUDA, coda GPU, API e pagina.
+
 ## 1.29.0 - 6 dicembre 2026 - Fase P7 Videogioco e chiusura della P8
 
 ### Nuovo

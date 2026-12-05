@@ -10,7 +10,7 @@ import json
 import random
 from pathlib import Path
 
-from . import assets, core, providers, settings
+from . import assets, core, providers, resources, settings
 from .errors import EngineNotInstalled, InvalidInput, NotFound
 
 LIB = core.ROOT / "workflows" / "library"
@@ -117,7 +117,16 @@ def run(
             vals[k[:-6]] = v
     g = providers.apply_bindings(graph, {k: v for k, v in bindings.items() if not k.startswith("_")}, vals)
     lic = asset_license or meta.get("license") or "generated-local"
-    r = providers.comfyui().run(
+    pre = resources.preflight(wf["name"], required_models(wf))
+    with resources.gpu_slot(wf["name"], project_id):
+        r = _run_comfy(project_id, wf, g, timeout, vals, lic)
+    if pre["warnings"]:
+        extra_meta = {**(extra_meta or {}), "resource_warnings": pre["warnings"]}
+    return _save_outputs(project_id, wf, r, vals, lic, meta, asset_name, extra_meta)
+
+
+def _run_comfy(project_id, wf, g, timeout, vals, lic):
+    return providers.comfyui().run(
         {
             "capability": "workflow.run",
             "graph": g,
@@ -129,6 +138,9 @@ def run(
         },
         project_id=project_id,
     )
+
+
+def _save_outputs(project_id, wf, r, vals, lic, meta, asset_name, extra_meta):
     saved = []
     for i, f in enumerate(r["files"]):
         m = f["meta"]

@@ -1,88 +1,701 @@
 {
-  "schema": 1,
-  "release": "1.29.0",
+  "schema": 2,
+  "release": "1.30.0",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali.",
   "profiles": {
-    "CORE":      {"label": "Core: app, chat, Story Bible, memoria, export base", "components": ["uv", "python", "app-venv", "ollama", "ffmpeg", "llm-main", "embed"]},
-    "BOOK":      {"label": "Libro: scrittura capitoli, DOCX/PDF/EPUB", "components": ["@CORE"]},
-    "COMIC":     {"label": "Fumetto: ComfyUI + SDXL + IP-Adapter", "components": ["@CORE", "comfyui", "comfyui-ipadapter", "sdxl-base", "ipadapter-sdxl", "clip-vision-h", "vision-qa"]},
-    "AUDIO":     {"label": "Voce e audio: Piper + Chatterbox (casting e clonazione), effetti e ambienze Stable Audio 3", "components": ["@CORE", "piper", "voice-it-paola", "voice-it-riccardo", "chatterbox", "comfyui", "sa3-small-sfx", "sa3-text-encoder"]},
-    "MUSIC":     {"label": "Musica: ACE-Step + Demucs (stems)", "components": ["@CORE", "comfyui", "ace-step", "demucs"]},
-    "VIDEO":     {"label": "Film/Video: Wan 2.1 T2V 1.3B, Wan 2.2 TI2V 5B (image-to-video), Wan 2.1 VACE 1.3B (riferimento), SDXL per lo storyboard", "components": ["@CORE", "comfyui", "comfyui-ipadapter", "sdxl-base", "ipadapter-sdxl", "clip-vision-h", "wan21-t2v-1.3b", "wan21-umt5", "wan21-vae", "wan22-ti2v-5b", "wan22-vae", "wan21-vace-1.3b"]},
-    "ANIMATION": {"label": "Animazione: video + ControlNet OpenPose (model sheet e pose), Rhubarb Lip Sync, Blender (opzionale)", "components": ["@VIDEO", "controlnet-openpose-sdxl", "rhubarb", "blender"]},
-    "GAME":      {"label": "Videogiochi: Godot", "components": ["@CORE", "godot"]},
-    "COMPLETE":  {"label": "Completo (tutti i profili)", "components": ["@CORE", "@COMIC", "@AUDIO", "@MUSIC", "@VIDEO", "@ANIMATION", "@GAME"]}
+    "CORE": {
+      "label": "Core: app, chat, Story Bible, memoria, export base",
+      "components": [
+        "uv",
+        "python",
+        "app-venv",
+        "ollama",
+        "ffmpeg",
+        "llm-main",
+        "embed"
+      ]
+    },
+    "BOOK": {
+      "label": "Libro: scrittura capitoli, DOCX/PDF/EPUB",
+      "components": [
+        "@CORE"
+      ]
+    },
+    "COMIC": {
+      "label": "Fumetto: ComfyUI + SDXL + IP-Adapter",
+      "components": [
+        "@CORE",
+        "comfyui",
+        "comfyui-ipadapter",
+        "sdxl-base",
+        "ipadapter-sdxl",
+        "clip-vision-h",
+        "vision-qa"
+      ]
+    },
+    "AUDIO": {
+      "label": "Voce e audio: Piper + Chatterbox (casting e clonazione), effetti e ambienze Stable Audio 3",
+      "components": [
+        "@CORE",
+        "piper",
+        "voice-it-paola",
+        "voice-it-riccardo",
+        "chatterbox",
+        "comfyui",
+        "sa3-small-sfx",
+        "sa3-text-encoder"
+      ]
+    },
+    "MUSIC": {
+      "label": "Musica: ACE-Step + Demucs (stems)",
+      "components": [
+        "@CORE",
+        "comfyui",
+        "ace-step",
+        "demucs"
+      ]
+    },
+    "VIDEO": {
+      "label": "Film/Video: Wan 2.1 T2V 1.3B, Wan 2.2 TI2V 5B (image-to-video), Wan 2.1 VACE 1.3B (riferimento), SDXL per lo storyboard",
+      "components": [
+        "@CORE",
+        "comfyui",
+        "comfyui-ipadapter",
+        "sdxl-base",
+        "ipadapter-sdxl",
+        "clip-vision-h",
+        "wan21-t2v-1.3b",
+        "wan21-umt5",
+        "wan21-vae",
+        "wan22-ti2v-5b",
+        "wan22-vae",
+        "wan21-vace-1.3b"
+      ]
+    },
+    "ANIMATION": {
+      "label": "Animazione: video + ControlNet OpenPose (model sheet e pose), Rhubarb Lip Sync, Blender (opzionale)",
+      "components": [
+        "@VIDEO",
+        "controlnet-openpose-sdxl",
+        "rhubarb",
+        "blender"
+      ]
+    },
+    "GAME": {
+      "label": "Videogiochi: Godot",
+      "components": [
+        "@CORE",
+        "godot"
+      ]
+    },
+    "COMPLETE": {
+      "label": "Completo (tutti i profili)",
+      "components": [
+        "@CORE",
+        "@COMIC",
+        "@AUDIO",
+        "@MUSIC",
+        "@VIDEO",
+        "@ANIMATION",
+        "@GAME"
+      ]
+    }
   },
   "components": {
-    "uv": {"label": "uv (gestore Python e pacchetti)", "type": "github", "repo": "astral-sh/uv", "tag": "0.13.13",
-           "asset": "^uv-x86_64-pc-windows-msvc\\.zip$", "dest": "uv", "exe": "uv.exe", "license": "MIT OR Apache-2.0", "size_mb": 40},
-    "python": {"label": "Python 3.12 (gestito da uv)", "type": "uv-python", "version": "3.12", "license": "PSF-2.0", "size_mb": 110},
-    "app-venv": {"label": "Ambiente Python dell'app", "type": "venv", "name": "app", "lock": "requirements.lock", "license": "vari (vedi LICENZE_COMPONENTI.md)", "size_mb": 250},
-    "ollama": {"label": "Ollama (LLM locali)", "type": "github", "repo": "ollama/ollama", "tag": "v0.40.21",
-               "asset": "^ollama-windows-amd64\\.zip$", "dest": "ollama", "exe": "ollama.exe", "license": "MIT", "size_mb": 1900},
-    "ffmpeg": {"label": "FFmpeg (montaggio, audio, QC)", "type": "github", "repo": "BtbN/FFmpeg-Builds", "tag": "autobuild-2026-12-04-12-45",
-               "asset": "^ffmpeg-n\\d+\\.\\d+.*-win64-gpl-\\d+\\.\\d+\\.zip$", "dest": "ffmpeg", "exe": "ffmpeg.exe", "license": "GPL-3.0", "size_mb": 200},
-    "godot": {"label": "Godot Engine 4.7.2", "type": "github", "repo": "godotengine/godot", "tag": "4.7.2-stable",
-              "asset": "^Godot_v4\\.7\\.2-stable_win64\\.exe\\.zip$", "dest": "godot", "exe": "Godot_v4.7.2-stable_win64_console.exe", "license": "MIT", "size_mb": 160},
-    "comfyui": {"label": "ComfyUI 0.47.2 (immagini, video, musica)", "type": "git-archive", "repo": "comfyanonymous/ComfyUI", "ref": "v0.47.2",
-                "dest": "comfyui", "venv": "comfyui", "requirements_in_archive": "requirements.txt", "torch": "auto", "license": "GPL-3.0", "size_mb": 5500},
-    "comfyui-ipadapter": {"label": "Nodi IP-Adapter per ComfyUI", "type": "git-archive", "repo": "cubiq/ComfyUI_IPAdapter_plus",
-                          "ref": "a0f451a5113cf9becb0847b92884cb10cbdec0ef", "dest": "comfyui/custom_nodes/ComfyUI_IPAdapter_plus", "license": "GPL-3.0", "size_mb": 1},
-    "piper": {"label": "Piper TTS 1.9.0", "type": "pip", "venv": "app", "lock": "requirements-audio.lock", "license": "GPL-3.0", "size_mb": 90},
-    "chatterbox": {"label": "Chatterbox Multilingual 0.1.7 (TTS espressivo e clonazione della voce)", "type": "pip", "venv": "tts",
-                   "create_venv": {"python": "3.14", "torch": "auto"}, "packages": ["chatterbox-tts==0.1.7"], "post": "chatterbox-weights",
-                   "license": "MIT (audio con filigrana Perth)", "size_mb": 6500},
-    "demucs": {"label": "Demucs (separazione stems)", "type": "pip", "venv": "comfyui", "packages": ["demucs==4.1.0"],
-               "post": "demucs-weights", "license": "MIT", "size_mb": 400},
-    "rhubarb": {"label": "Rhubarb Lip Sync (forme di bocca dalla voce)", "type": "github", "repo": "DanielSWolf/rhubarb-lip-sync", "tag": "v1.14.0",
-                "asset": "^Rhubarb-Lip-Sync-1\\.14\\.0-Windows\\.zip$", "dest": "rhubarb", "exe": "rhubarb.exe", "license": "MIT", "size_mb": 60},
-    "controlnet-openpose-sdxl": {"label": "ControlNet OpenPose SDXL (xinsir, pose del model sheet)", "type": "hf",
-                "repo": "xinsir/controlnet-openpose-sdxl-1.0", "rev": "main", "file": "diffusion_pytorch_model.safetensors",
-                "dest": "controlnet/openpose_sdxl_xinsir.safetensors", "license": "Apache-2.0", "size_mb": 2500},
-    "blender": {"label": "Blender (opzionale, via winget)", "type": "winget", "id": "BlenderFoundation.Blender", "optional": true, "license": "GPL-3.0", "size_mb": 900},
-
-    "llm-main": {"label": "LLM principale (secondo il profilo hardware)", "type": "ollama", "model": "@profile.llm",
-                 "choices": {"basic": "qwen3:4b", "balanced": "qwen3:8b", "quality": "qwen3:14b"}, "license": "Apache-2.0", "size_mb": 5200},
-    "vision-qa": {"label": "Modello vision per il QA visivo del fumetto (Qwen2.5-VL 7B)", "type": "ollama", "model": "qwen2.5vl:7b", "license": "Apache-2.0", "size_mb": 6000},
-    "embed": {"label": "Embedding per la memoria semantica", "type": "ollama", "model": "nomic-embed-text", "license": "Apache-2.0", "size_mb": 280},
-
-    "sdxl-base": {"label": "Stable Diffusion XL base 1.0", "type": "hf", "repo": "stabilityai/stable-diffusion-xl-base-1.0", "rev": "main",
-                  "file": "sd_xl_base_1.0.safetensors", "dest": "checkpoints/sd_xl_base_1.0.safetensors",
-                  "license": "CreativeML Open RAIL++-M (uso commerciale consentito con restrizioni d'uso)", "size_mb": 6940},
-    "ipadapter-sdxl": {"label": "IP-Adapter Plus SDXL (ViT-H)", "type": "hf", "repo": "h94/IP-Adapter", "rev": "main",
-                       "file": "sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors", "dest": "ipadapter/ip-adapter-plus_sdxl_vit-h.safetensors",
-                       "license": "Apache-2.0", "size_mb": 850},
-    "clip-vision-h": {"label": "CLIP Vision ViT-H/14", "type": "hf", "repo": "h94/IP-Adapter", "rev": "main",
-                      "file": "models/image_encoder/model.safetensors", "dest": "clip_vision/CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors",
-                      "license": "MIT", "size_mb": 2530},
-    "ace-step": {"label": "ACE-Step v1 3.5B (musica)", "type": "hf", "repo": "Comfy-Org/ACE-Step_ComfyUI_repackaged", "rev": "main",
-                 "file": "all_in_one/ace_step_v1_3.5b.safetensors", "dest": "checkpoints/ace_step_v1_3.5b.safetensors",
-                 "license": "Apache-2.0", "size_mb": 7700},
-    "sa3-small-sfx": {"label": "Stable Audio 3 Small SFX (effetti, Foley, ambienze)", "type": "hf", "repo": "Comfy-Org/stable-audio-3", "rev": "main",
-                      "file": "checkpoints/stable_audio_3_small_sfx.safetensors", "dest": "checkpoints/stable_audio_3_small_sfx.safetensors",
-                      "license": "Stability AI Community License (commerciale gratuito sotto 1 M$ di ricavi annui)", "size_mb": 2270},
-    "sa3-text-encoder": {"label": "Encoder testo T5Gemma per Stable Audio 3", "type": "hf", "repo": "Comfy-Org/stable-audio-3", "rev": "main",
-                         "file": "text_encoders/t5gemma_b_b_ul2.safetensors", "dest": "text_encoders/t5gemma_b_b_ul2.safetensors",
-                         "license": "Gemma Terms of Use (tramite Stable Audio 3)", "size_mb": 1190},
-    "wan21-t2v-1.3b": {"label": "Wan 2.1 T2V 1.3B", "type": "hf", "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "rev": "main",
-                       "file": "split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors", "dest": "diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors",
-                       "license": "Apache-2.0", "size_mb": 2840},
-    "wan21-umt5": {"label": "Encoder testo UMT5-XXL fp8 (Wan)", "type": "hf", "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "rev": "main",
-                   "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors", "dest": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
-                   "license": "Apache-2.0", "size_mb": 6740},
-    "wan22-ti2v-5b": {"label": "Wan 2.2 TI2V 5B (image-to-video, 8 GB VRAM con offload)", "type": "hf", "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged", "rev": "main",
-                      "file": "split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors", "dest": "diffusion_models/wan2.2_ti2v_5B_fp16.safetensors", "license": "Apache-2.0", "size_mb": 10000},
-    "wan22-vae": {"label": "VAE Wan 2.2", "type": "hf", "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged", "rev": "main",
-                  "file": "split_files/vae/wan2.2_vae.safetensors", "dest": "vae/wan2.2_vae.safetensors", "license": "Apache-2.0", "size_mb": 1410},
-    "wan21-vace-1.3b": {"label": "Wan 2.1 VACE 1.3B (video da immagine di riferimento)", "type": "hf", "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "rev": "main",
-                        "file": "split_files/diffusion_models/wan2.1_vace_1.3B_fp16.safetensors", "dest": "diffusion_models/wan2.1_vace_1.3B_fp16.safetensors", "license": "Apache-2.0", "size_mb": 4310},
-    "wan21-vae": {"label": "VAE Wan 2.1", "type": "hf", "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "rev": "main",
-                  "file": "split_files/vae/wan_2.1_vae.safetensors", "dest": "vae/wan_2.1_vae.safetensors", "license": "Apache-2.0", "size_mb": 255},
-    "voice-it-paola": {"label": "Voce italiana 'Paola' (medium)", "type": "hf", "repo": "rhasspy/piper-voices", "rev": "main",
-                       "file": "it/it_IT/paola/medium/it_IT-paola-medium.onnx", "extra_files": ["it/it_IT/paola/medium/it_IT-paola-medium.onnx.json"],
-                       "dest_root": "piper", "license": "vedi MODEL_CARD della voce", "size_mb": 64},
-    "voice-it-riccardo": {"label": "Voce italiana 'Riccardo' (x_low)", "type": "hf", "repo": "rhasspy/piper-voices", "rev": "main",
-                          "file": "it/it_IT/riccardo/x_low/it_IT-riccardo-x_low.onnx", "extra_files": ["it/it_IT/riccardo/x_low/it_IT-riccardo-x_low.onnx.json"],
-                          "dest_root": "piper", "license": "vedi MODEL_CARD della voce", "size_mb": 28}
+    "uv": {
+      "label": "uv (gestore Python e pacchetti)",
+      "type": "github",
+      "repo": "astral-sh/uv",
+      "tag": "0.13.13",
+      "asset": "^uv-x86_64-pc-windows-msvc\\.zip$",
+      "dest": "uv",
+      "exe": "uv.exe",
+      "license": "MIT OR Apache-2.0",
+      "size_mb": 40
+    },
+    "python": {
+      "label": "Python 3.12 (gestito da uv)",
+      "type": "uv-python",
+      "version": "3.12",
+      "license": "PSF-2.0",
+      "size_mb": 110
+    },
+    "app-venv": {
+      "label": "Ambiente Python dell'app",
+      "type": "venv",
+      "name": "app",
+      "lock": "requirements.lock",
+      "license": "vari (vedi LICENZE_COMPONENTI.md)",
+      "size_mb": 250
+    },
+    "ollama": {
+      "label": "Ollama (LLM locali)",
+      "type": "github",
+      "repo": "ollama/ollama",
+      "tag": "v0.40.21",
+      "asset": "^ollama-windows-amd64\\.zip$",
+      "dest": "ollama",
+      "exe": "ollama.exe",
+      "license": "MIT",
+      "size_mb": 1900
+    },
+    "ffmpeg": {
+      "label": "FFmpeg (montaggio, audio, QC)",
+      "type": "github",
+      "repo": "BtbN/FFmpeg-Builds",
+      "tag": "autobuild-2026-12-04-12-45",
+      "asset": "^ffmpeg-n\\d+\\.\\d+.*-win64-gpl-\\d+\\.\\d+\\.zip$",
+      "dest": "ffmpeg",
+      "exe": "ffmpeg.exe",
+      "license": "GPL-3.0",
+      "size_mb": 200
+    },
+    "godot": {
+      "label": "Godot Engine 4.7.2",
+      "type": "github",
+      "repo": "godotengine/godot",
+      "tag": "4.7.2-stable",
+      "asset": "^Godot_v4\\.7\\.2-stable_win64\\.exe\\.zip$",
+      "dest": "godot",
+      "exe": "Godot_v4.7.2-stable_win64_console.exe",
+      "license": "MIT",
+      "size_mb": 160
+    },
+    "comfyui": {
+      "label": "ComfyUI 0.47.2 (immagini, video, musica)",
+      "type": "git-archive",
+      "repo": "comfyanonymous/ComfyUI",
+      "ref": "v0.47.2",
+      "dest": "comfyui",
+      "venv": "comfyui",
+      "requirements_in_archive": "requirements.txt",
+      "torch": "auto",
+      "license": "GPL-3.0",
+      "size_mb": 5500
+    },
+    "comfyui-ipadapter": {
+      "label": "Nodi IP-Adapter per ComfyUI",
+      "type": "git-archive",
+      "repo": "cubiq/ComfyUI_IPAdapter_plus",
+      "ref": "a0f451a5113cf9becb0847b92884cb10cbdec0ef",
+      "dest": "comfyui/custom_nodes/ComfyUI_IPAdapter_plus",
+      "license": "GPL-3.0",
+      "size_mb": 1
+    },
+    "piper": {
+      "label": "Piper TTS 1.9.0",
+      "type": "pip",
+      "venv": "app",
+      "lock": "requirements-audio.lock",
+      "license": "GPL-3.0",
+      "size_mb": 90,
+      "requirements": {
+        "engine": "Piper",
+        "vram_gb": 0,
+        "vram_rec_gb": 0,
+        "ram_gb": 2,
+        "backends": [
+          "cpu"
+        ],
+        "cpu_fallback": "nativo",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "chatterbox": {
+      "label": "Chatterbox Multilingual 0.1.7 (TTS espressivo e clonazione della voce)",
+      "type": "pip",
+      "venv": "tts",
+      "create_venv": {
+        "python": "3.14",
+        "torch": "auto"
+      },
+      "packages": [
+        "chatterbox-tts==0.1.7"
+      ],
+      "post": "chatterbox-weights",
+      "license": "MIT (audio con filigrana Perth)",
+      "size_mb": 6500,
+      "requirements": {
+        "engine": "Chatterbox",
+        "vram_gb": 4,
+        "vram_rec_gb": 6,
+        "ram_gb": 16,
+        "backends": [
+          "cuda",
+          "cpu"
+        ],
+        "cpu_fallback": "circa 5-10 volte piu lento del tempo reale",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "demucs": {
+      "label": "Demucs (separazione stems)",
+      "type": "pip",
+      "venv": "comfyui",
+      "packages": [
+        "demucs==4.1.0"
+      ],
+      "post": "demucs-weights",
+      "license": "MIT",
+      "size_mb": 400,
+      "requirements": {
+        "engine": "Demucs",
+        "vram_gb": 2,
+        "vram_rec_gb": 4,
+        "ram_gb": 8,
+        "backends": [
+          "cuda",
+          "cpu"
+        ],
+        "cpu_fallback": "adatto (piu lento)",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "rhubarb": {
+      "label": "Rhubarb Lip Sync (forme di bocca dalla voce)",
+      "type": "github",
+      "repo": "DanielSWolf/rhubarb-lip-sync",
+      "tag": "v1.14.0",
+      "asset": "^Rhubarb-Lip-Sync-1\\.14\\.0-Windows\\.zip$",
+      "dest": "rhubarb",
+      "exe": "rhubarb.exe",
+      "license": "MIT",
+      "size_mb": 60
+    },
+    "controlnet-openpose-sdxl": {
+      "label": "ControlNet OpenPose SDXL (xinsir, pose del model sheet)",
+      "type": "hf",
+      "repo": "xinsir/controlnet-openpose-sdxl-1.0",
+      "rev": "main",
+      "file": "diffusion_pytorch_model.safetensors",
+      "dest": "controlnet/openpose_sdxl_xinsir.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 2500,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 2.5,
+        "vram_rec_gb": 2.5,
+        "ram_gb": 4,
+        "precision": "fp16",
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "addon": true,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "blender": {
+      "label": "Blender (opzionale, via winget)",
+      "type": "winget",
+      "id": "BlenderFoundation.Blender",
+      "optional": true,
+      "license": "GPL-3.0",
+      "size_mb": 900
+    },
+    "llm-main": {
+      "label": "LLM principale (secondo il profilo hardware)",
+      "type": "ollama",
+      "model": "@profile.llm",
+      "choices": {
+        "basic": "qwen3:4b",
+        "balanced": "qwen3:8b",
+        "quality": "qwen3:14b"
+      },
+      "license": "Apache-2.0",
+      "size_mb": 5200,
+      "requirements": {
+        "engine": "Ollama",
+        "by_model": {
+          "qwen3:4b": [
+            3.5,
+            4.5,
+            8
+          ],
+          "qwen3:8b": [
+            6,
+            8,
+            16
+          ],
+          "qwen3:14b": [
+            10,
+            12,
+            32
+          ]
+        },
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "cpu_fallback": "lento: circa 3-8 token/s",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "vision-qa": {
+      "label": "Modello vision per il QA visivo del fumetto (Qwen2.5-VL 7B)",
+      "type": "ollama",
+      "model": "qwen2.5vl:7b",
+      "license": "Apache-2.0",
+      "size_mb": 6000,
+      "requirements": {
+        "engine": "Ollama",
+        "vram_gb": 6,
+        "vram_rec_gb": 8,
+        "ram_gb": 16,
+        "backends": [
+          "cuda",
+          "rocm",
+          "cpu"
+        ],
+        "cpu_fallback": "molto lento",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "embed": {
+      "label": "Embedding per la memoria semantica",
+      "type": "ollama",
+      "model": "nomic-embed-text",
+      "license": "Apache-2.0",
+      "size_mb": 280,
+      "requirements": {
+        "engine": "Ollama",
+        "vram_gb": 0.5,
+        "vram_rec_gb": 1,
+        "ram_gb": 4,
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "cpu_fallback": "adatto",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "sdxl-base": {
+      "label": "Stable Diffusion XL base 1.0",
+      "type": "hf",
+      "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+      "rev": "main",
+      "file": "sd_xl_base_1.0.safetensors",
+      "dest": "checkpoints/sd_xl_base_1.0.safetensors",
+      "license": "CreativeML Open RAIL++-M (uso commerciale consentito con restrizioni d'uso)",
+      "size_mb": 6940,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 6,
+        "vram_rec_gb": 8,
+        "ram_gb": 16,
+        "precision": "fp16",
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "cpu_fallback": "minuti per immagine",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "ipadapter-sdxl": {
+      "label": "IP-Adapter Plus SDXL (ViT-H)",
+      "type": "hf",
+      "repo": "h94/IP-Adapter",
+      "rev": "main",
+      "file": "sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors",
+      "dest": "ipadapter/ip-adapter-plus_sdxl_vit-h.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 850,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 1,
+        "vram_rec_gb": 1,
+        "ram_gb": 2,
+        "precision": "fp16",
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "addon": true,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "clip-vision-h": {
+      "label": "CLIP Vision ViT-H/14",
+      "type": "hf",
+      "repo": "h94/IP-Adapter",
+      "rev": "main",
+      "file": "models/image_encoder/model.safetensors",
+      "dest": "clip_vision/CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors",
+      "license": "MIT",
+      "size_mb": 2530,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 1.5,
+        "vram_rec_gb": 2,
+        "ram_gb": 4,
+        "precision": "fp16",
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "addon": true,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "ace-step": {
+      "label": "ACE-Step v1 3.5B (musica)",
+      "type": "hf",
+      "repo": "Comfy-Org/ACE-Step_ComfyUI_repackaged",
+      "rev": "main",
+      "file": "all_in_one/ace_step_v1_3.5b.safetensors",
+      "dest": "checkpoints/ace_step_v1_3.5b.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 7700,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 8,
+        "vram_rec_gb": 12,
+        "ram_gb": 32,
+        "precision": "fp16",
+        "backends": [
+          "cuda",
+          "rocm"
+        ],
+        "cpu_fallback": null,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "sa3-small-sfx": {
+      "label": "Stable Audio 3 Small SFX (effetti, Foley, ambienze)",
+      "type": "hf",
+      "repo": "Comfy-Org/stable-audio-3",
+      "rev": "main",
+      "file": "checkpoints/stable_audio_3_small_sfx.safetensors",
+      "dest": "checkpoints/stable_audio_3_small_sfx.safetensors",
+      "license": "Stability AI Community License (commerciale gratuito sotto 1 M$ di ricavi annui)",
+      "size_mb": 2270,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 4,
+        "vram_rec_gb": 6,
+        "ram_gb": 16,
+        "precision": "fp16",
+        "backends": [
+          "cuda",
+          "rocm"
+        ],
+        "cpu_fallback": null,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "sa3-text-encoder": {
+      "label": "Encoder testo T5Gemma per Stable Audio 3",
+      "type": "hf",
+      "repo": "Comfy-Org/stable-audio-3",
+      "rev": "main",
+      "file": "text_encoders/t5gemma_b_b_ul2.safetensors",
+      "dest": "text_encoders/t5gemma_b_b_ul2.safetensors",
+      "license": "Gemma Terms of Use (tramite Stable Audio 3)",
+      "size_mb": 1190,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 1.2,
+        "vram_rec_gb": 1.5,
+        "ram_gb": 4,
+        "backends": [
+          "cuda",
+          "rocm",
+          "cpu"
+        ],
+        "addon": true,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "wan21-t2v-1.3b": {
+      "label": "Wan 2.1 T2V 1.3B",
+      "type": "hf",
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "rev": "main",
+      "file": "split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors",
+      "dest": "diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 2840,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 8,
+        "vram_rec_gb": 8,
+        "ram_gb": 32,
+        "precision": "fp16",
+        "backends": [
+          "cuda"
+        ],
+        "cpu_fallback": null,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "wan21-umt5": {
+      "label": "Encoder testo UMT5-XXL fp8 (Wan)",
+      "type": "hf",
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "rev": "main",
+      "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "dest": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 6740,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 0,
+        "vram_rec_gb": 7,
+        "ram_gb": 16,
+        "precision": "fp8",
+        "backends": [
+          "cuda",
+          "cpu"
+        ],
+        "addon": true,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "wan22-ti2v-5b": {
+      "label": "Wan 2.2 TI2V 5B (image-to-video, 8 GB VRAM con offload)",
+      "type": "hf",
+      "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+      "rev": "main",
+      "file": "split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+      "dest": "diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 10000,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 8,
+        "vram_rec_gb": 12,
+        "ram_gb": 32,
+        "precision": "fp16",
+        "backends": [
+          "cuda"
+        ],
+        "cpu_fallback": null,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "wan22-vae": {
+      "label": "VAE Wan 2.2",
+      "type": "hf",
+      "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+      "rev": "main",
+      "file": "split_files/vae/wan2.2_vae.safetensors",
+      "dest": "vae/wan2.2_vae.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 1410,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 1.5,
+        "vram_rec_gb": 2,
+        "ram_gb": 4,
+        "backends": [
+          "cuda"
+        ],
+        "addon": true,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "wan21-vace-1.3b": {
+      "label": "Wan 2.1 VACE 1.3B (video da immagine di riferimento)",
+      "type": "hf",
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "rev": "main",
+      "file": "split_files/diffusion_models/wan2.1_vace_1.3B_fp16.safetensors",
+      "dest": "diffusion_models/wan2.1_vace_1.3B_fp16.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 4310,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 8,
+        "vram_rec_gb": 10,
+        "ram_gb": 32,
+        "precision": "fp16",
+        "backends": [
+          "cuda"
+        ],
+        "cpu_fallback": null,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "wan21-vae": {
+      "label": "VAE Wan 2.1",
+      "type": "hf",
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "rev": "main",
+      "file": "split_files/vae/wan_2.1_vae.safetensors",
+      "dest": "vae/wan_2.1_vae.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 255,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 0.5,
+        "vram_rec_gb": 1,
+        "ram_gb": 2,
+        "backends": [
+          "cuda"
+        ],
+        "addon": true,
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "voice-it-paola": {
+      "label": "Voce italiana 'Paola' (medium)",
+      "type": "hf",
+      "repo": "rhasspy/piper-voices",
+      "rev": "main",
+      "file": "it/it_IT/paola/medium/it_IT-paola-medium.onnx",
+      "extra_files": [
+        "it/it_IT/paola/medium/it_IT-paola-medium.onnx.json"
+      ],
+      "dest_root": "piper",
+      "license": "vedi MODEL_CARD della voce",
+      "size_mb": 64,
+      "requirements": {
+        "engine": "Piper",
+        "vram_gb": 0,
+        "vram_rec_gb": 0,
+        "ram_gb": 1,
+        "backends": [
+          "cpu"
+        ],
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "voice-it-riccardo": {
+      "label": "Voce italiana 'Riccardo' (x_low)",
+      "type": "hf",
+      "repo": "rhasspy/piper-voices",
+      "rev": "main",
+      "file": "it/it_IT/riccardo/x_low/it_IT-riccardo-x_low.onnx",
+      "extra_files": [
+        "it/it_IT/riccardo/x_low/it_IT-riccardo-x_low.onnx.json"
+      ],
+      "dest_root": "piper",
+      "license": "vedi MODEL_CARD della voce",
+      "size_mb": 28,
+      "requirements": {
+        "engine": "Piper",
+        "vram_gb": 0,
+        "vram_rec_gb": 0,
+        "ram_gb": 1,
+        "backends": [
+          "cpu"
+        ],
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    }
   }
 }

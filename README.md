@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.29.0
+# Local AI Creative Studio 1.30.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -58,7 +58,23 @@ Il programma rileva CPU, RAM, GPU, VRAM dedicata e backend disponibili (CUDA, Di
 | quality | NVIDIA >= 12 GB, 32 GB RAM | qwen3:14b | SDXL / FLUX | come sopra |
 
 AMD/Intel su Windows usano DirectML: funziona ma e piu lento e va validato sul banco di prova (es. Ryzen + RX 6600).
-I profili restano "non certificati" finche non vengono provati su hardware reale (sez. 38 e 44 del documento master).
+
+Dalla pagina **Modelli e hardware** (barra in alto o dashboard):
+
+- **Modelli**: per ogni modello nome, motore, stato, versione, dimensione, VRAM e RAM stimate, licenza, SHA-256,
+  percorso, workflow e profili che lo usano. Installa, aggiorna, verifica (file corrotti o modificati) e rimuovi
+  senza toccare cartelle: i pesi di Hugging Face si scaricano con lo SHA-256 pubblicato verificato, i modelli
+  Ollama con `pull`. La rimozione di un modello usato da un workflow predefinito chiede conferma.
+- **Hardware e profili**: macchina rilevata, profili Basic/Balanced/Quality con esito e motivi, e **collaudo**
+  (CPU, disco, FFmpeg, token/s dell'LLM, tempo di un'immagine SDXL). Un profilo e "collaudato su questa macchina"
+  solo dopo che le prove richieste sono passate su questo hardware (impronta di CPU, RAM, GPU e driver).
+- **Compatibilita**: esito di ogni workflow e modello su questa macchina (compatibile, al limite, insufficiente,
+  non supportato, con il ripiego su CPU) e matrice per classi di hardware (`installer/compatibility.json`).
+- **Risorse**: prima di ogni generazione ComfyUI una verifica preventiva blocca con una spiegazione cio che non puo
+  girare (o avvisa soltanto, se preferisci); i lavori GPU passano da una coda (uno alla volta per default) e la
+  VRAM si libera con un clic o dopo ogni lavoro.
+
+I requisiti dei modelli sono stime del manifest finche il collaudo non li conferma (sez. 38 e 44 del documento master).
 
 ## Cosa produce ogni vertical in questa release
 
@@ -72,19 +88,20 @@ I profili restano "non certificati" finche non vengono provati su hardware reale
 | Animazione | Animation Studio: Character Model Sheet (fronte, tre quarti, profilo, retro) con ControlNet OpenPose e identita IP-Adapter, expression sheet, pose sheet, bocche Preston Blair; ritaglio trasparente automatico; style lock (descrizione e seme) e palette lock (estrazione, conformazione, aderenza); background bible dalla sceneggiatura con PDF; scene a livelli (sfondo, personaggi, testi) animate per chiavi con curve; lip sync con Rhubarb o dall'energia della voce; keyframe; in-betweening AI tra keyframe (Wan 2.1 VACE) o immagine → video; animatic con timecode e voci; render delle inquadrature, montaggio e master riusando il Film Studio; QC dell'animazione | SDXL + ControlNet + IP-Adapter, Wan 2.1 VACE / Wan 2.2 (ComfyUI) + Rhubarb + FFmpeg |
 | Videogioco | Game Studio: GDD (anche proposto dall'LLM), NPC, oggetti, nemici, missioni, alberi di dialogo con scelte e azioni, editor di livelli a griglia con generatori procedurali, ritratti per i dialoghi; progetti Godot 4 giocabili per 6 template (visual novel, point & click, RPG top-down, platform 2D, puzzle a casse risolvibile per costruzione, adventure) con HUD, inventario, missioni, dialoghi e salvataggio; QA statico (collisioni, raggiungibilita, risolvibilita, dialoghi, missioni, comandi) e in Godot headless (comandi, dialoghi, salvataggio) | Ollama + ComfyUI + Godot |
 | Dipendenze e QC | Dependency Engine con invalidazione per aspetto (visivo, testo, audio), motivi e storico, analisi d'impatto prima della modifica, rigenerazione solo degli elementi da aggiornare, export legati alle fonti; QC cross-media per mezzo con metriche e soglie (testo, fumetto, audio, video con fps/durata/clip mancanti, animazione, gioco, coerenza tra media), storico dei controlli e rapporto PDF | motore interno + FFmpeg + Godot |
+| Modelli e hardware | Model Manager (installazione, aggiornamento, verifica SHA-256, rimozione con avviso), compatibilita di modelli, workflow e profili con l'hardware rilevato, matrice di riferimento, collaudo dei profili su questa macchina, verifica preventiva delle risorse, coda GPU e rilascio della VRAM; barra di navigazione comune a tutte le pagine | motore interno + Hugging Face + Ollama + ComfyUI |
 
 Quando un motore non e installato o non risponde, l'app lo dice e blocca la fase: **nessuna generazione viene simulata**.
-Non ancora disponibili (roadmap P7-P10): template di gioco oltre la visual novel, editor GDD/quest, desktop app Tauri, cloud.
+Non ancora disponibili (roadmap P10-P12): desktop app Tauri, integrazioni e cloud opzionale.
 
 ## Struttura
 
 ```
-backend/app/        API FastAPI, Provider Layer (providers/), pipeline, writer, voice, music, video_gen, screenplay, storyboard, media, proxies, video_qc, animation, anim_art, anim_render, dependencies, quality, game_design, game_builder, game_qa, backup, hardware
+backend/app/        API FastAPI, Provider Layer (providers/), pipeline, writer, voice, music, video_gen, screenplay, storyboard, media, proxies, video_qc, animation, anim_art, anim_render, dependencies, quality, game_design, game_builder, game_qa, model_manager, compat, resources, backup, hardware
 backend/godot_runtime/ runtime GDScript dei giochi (stato, dialoghi, HUD, livelli, QA)
-backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio, Music Studio, Film Studio, Animation Studio, Game Studio, Dipendenze e QC, Studio Video, Sistema, Batch, Chat, Avanzato)
+backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio, Music Studio, Film Studio, Animation Studio, Game Studio, Dipendenze e QC, Studio Video, Sistema, Modelli e hardware, Batch, Chat, Avanzato)
 database/migrations SQLite + FTS5, migrazioni transazionali
 workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1 T2V, Wan 2.2 I2V, Wan 2.1 VACE, model sheet OpenPose, in-betweening VACE, ACE-Step e ACE-Step repaint, Stable Audio 3 SFX)
-installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1) e manifest componenti
+installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1), manifest componenti con requisiti e matrice di compatibilita
 launcher/           Process Supervisor in Go -> bin/StudioLauncher.exe
 tests/              pytest (cartelle temporanee, mai i dati reali)
 assets/fonts/       EB Garamond, Montserrat, Comic Neue, Bangers, Courier Prime (OFL) per libri, fumetti e sceneggiature

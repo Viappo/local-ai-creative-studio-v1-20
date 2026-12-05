@@ -64,3 +64,10 @@ class ProviderError(StudioError):
 class MigrationError(StudioError):
     status = 500
     code = "migrazione_fallita"
+
+
+class InsufficientResources(StudioError):
+    """Il lavoro richiede piu memoria (VRAM/RAM) di quella disponibile su questa macchina (sez. 38)."""
+
+    status = 507
+    code = "risorse_insufficienti"

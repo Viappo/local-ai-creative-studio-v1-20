@@ -63,6 +63,11 @@ class ComfyUIProvider(Provider):
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "url": self.url, "error": str(e)[:200]}
 
+    def free(self) -> dict:
+        """Chiede a ComfyUI di scaricare i modelli e liberare la VRAM (endpoint /free)."""
+        r = self._req("POST", "/free", timeout=30, json={"unload_models": True, "free_memory": True})
+        return {"ok": r.status_code < 400, "status": r.status_code}
+
     def object_info(self) -> dict:
         r = self._req("GET", "/object_info", timeout=30)
         r.raise_for_status()

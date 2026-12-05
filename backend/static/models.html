@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Modelli e hardware · Local AI Creative Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <link rel="stylesheet" href="/static/models.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>Modelli e hardware</h1>
+        <div class="row" style="flex: 0 0 auto"><button onclick="location.href='/'">← PROGETTI</button></div>
+      </header>
+      <nav>
+        <button data-t="models" onclick="tab('models')">MODELLI</button
+        ><button data-t="hw" onclick="tab('hw')">HARDWARE E PROFILI</button
+        ><button data-t="compat" onclick="tab('compat')">COMPATIBILITA</button
+        ><button data-t="res" onclick="tab('res')">RISORSE</button>
+      </nav>
+
+      <section id="models" class="tab hidden">
+        <div class="card">
+          <div class="ehead"><h2>Modelli</h2><span class="grow"></span><span id="disk" class="muted"></span></div>
+          <p class="muted">Installa, verifica, aggiorna e rimuovi i modelli senza toccare cartelle o file. I pesi di Hugging Face si scaricano con lo SHA-256 verificato; i motori (Piper, Chatterbox, Demucs) si aggiornano con AGGIORNA.bat.</p>
+          <div class="row filters">
+            <input id="mq" placeholder="Cerca per nome o motore" oninput="drawModels()" />
+            <select id="mstate" onchange="drawModels()"><option value="">Tutti gli stati</option><option>installato</option><option>non installato</option><option>da aggiornare</option><option>corrotto</option><option>in corso</option></select>
+            <select id="mtype" onchange="drawModels()"><option value="">Tutti i tipi</option><option value="hf">Pesi (Hugging Face)</option><option value="ollama">LLM (Ollama)</option><option value="pip">Motori</option></select>
+          </div>
+          <div id="mlist"></div>
+        </div>
+        <div class="card"><h2>Operazioni recenti</h2><div id="tasks"></div></div>
+      </section>
+
+      <section id="hw" class="tab hidden">
+        <div class="card"><div class="ehead"><h2>Questa macchina</h2><span class="grow"></span><button onclick="loadHW(true)">RILEVA DI NUOVO</button></div><div id="machine"></div></div>
+        <div class="card"><h2>Profili</h2><p class="muted">Un profilo e "collaudato su questa macchina" solo dopo che le prove reali sono passate su questo hardware; altrimenti la compatibilita e una stima dai requisiti dei modelli.</p><div id="profiles" class="pgrid"></div></div>
+        <div class="card">
+          <h2>Collaudo</h2>
+          <p class="muted">Prove reali: CPU, disco, FFmpeg (video 720p), LLM (token al secondo, se Ollama e avviato), immagine SDXL (se ComfyUI e il modello sono presenti). La prova immagine puo richiedere qualche minuto.</p>
+          <div class="row tests">
+            <label class="chk"><input type="checkbox" value="cpu" checked /> CPU</label>
+            <label class="chk"><input type="checkbox" value="disk" checked /> Disco</label>
+            <label class="chk"><input type="checkbox" value="ffmpeg" checked /> FFmpeg</label>
+            <label class="chk"><input type="checkbox" value="llm" checked /> LLM</label>
+            <label class="chk"><input type="checkbox" value="image" /> Immagine SDXL</label>
+            <button class="primary" onclick="bench()">AVVIA IL COLLAUDO</button>
+          </div>
+          <div id="bout" class="report"></div>
+          <h3>Storico</h3>
+          <div id="bhist"></div>
+        </div>
+      </section>
+
+      <section id="compat" class="tab hidden">
+        <div class="card"><h2>Workflow su questa macchina</h2><p class="muted">Stima di VRAM e RAM dai modelli che ogni workflow carica. Prima di ogni generazione la stessa verifica blocca cio che non puo girare.</p><div id="cwf"></div></div>
+        <div class="card"><h2>Modelli su questa macchina</h2><div id="cmod"></div></div>
+        <div class="card"><h2>Matrice di riferimento</h2><p class="muted">Cosa aspettarsi su altre classi di hardware (stime dai requisiti del manifest; il collaudo le conferma).</p><div id="matrix" class="scroll"></div></div>
+      </section>
+
+      <section id="res" class="tab hidden">
+        <div class="card">
+          <h2>Coda GPU e limiti</h2>
+          <div class="row">
+            <label>Lavori GPU contemporanei <select id="l_jobs"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+            <label>Se le risorse non bastano <select id="l_policy"><option value="block">Blocca con spiegazione</option><option value="warn">Solo avviso</option></select></label>
+            <label>Attesa massima in coda (minuti) <input id="l_wait" type="number" min="1" max="1440" /></label>
+            <label class="chk"><input id="l_free" type="checkbox" /> Libera la VRAM dopo ogni lavoro</label>
+          </div>
+          <div class="row"><button class="primary" onclick="saveLimits()">SALVA I LIMITI</button><button onclick="releaseVRAM()">LIBERA ORA LA VRAM</button></div>
+          <div id="rout" class="report"></div>
+        </div>
+        <div class="card"><h2>Lavori in corso e in coda</h2><div id="ractive"></div></div>
+        <div class="card"><h2>Ultime verifiche preventive</h2><div id="rpre"></div></div>
+      </section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/models.js"></script>
+  </body>
+</html>

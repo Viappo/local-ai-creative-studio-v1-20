@@ -456,7 +456,31 @@ def fake_comfy(monkeypatch, lacs_home):
             p = settings.path("models") / "comfyui" / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(b"0")
+    # macchina simulata con GPU NVIDIA da 12 GB: la verifica preventiva delle risorse non dipende dal PC dei test
+    from backend.app import compat
+
+    monkeypatch.setattr(compat, "machine", lambda force=False: FAKE_HW)
     return f
+
+
+FAKE_HW = {
+    "os": "Windows 11 (test)",
+    "cpu": {"name": "CPU di test", "cores": 8, "threads": 16},
+    "ram": {"total_gb": 32.0, "available_gb": 20.0},
+    "gpus": [
+        {
+            "vendor": "NVIDIA",
+            "name": "GeForce RTX di test",
+            "vram_total_gb": 12.0,
+            "vram_free_gb": 11.0,
+            "driver": "580.00",
+            "dedicated": True,
+        }
+    ],
+    "backends": ["cuda", "cpu"],
+    "best_dedicated_vram_gb": 12.0,
+    "suggested_profile": "balanced",
+}
 
 
 @pytest.fixture

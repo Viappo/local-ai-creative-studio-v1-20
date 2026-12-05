@@ -40,6 +40,7 @@ from . import (
     comic_export,
     comic_layout,
     comics,
+    compat,
     components,
     core,
     dependencies,
@@ -48,11 +49,13 @@ from . import (
     integrations,
     media,
     memory,
+    model_manager,
     music,
     personalization,
     pipelines,
     providers,
     quality,
+    resources,
     review_notes,
     settings,
     story,
@@ -2724,6 +2727,108 @@ def _redact(line: str) -> str:
 
     line = re.sub(r"(?i)(token|password|secret|api[_-]?key|authorization)\S*\s*[:=]\s*\S+", r"\1=***", line)
     return re.sub(r"(?i)C:\\Users\\[^\\]+", r"C:\\Users\\***", line)
+
+
+# ------------------------------------------------------------------------------------------------- P9: modelli e hardware
+class RemoveModelIn(BaseModel):
+    force: bool = False
+
+
+class BenchIn(BaseModel):
+    tests: list[str] | None = None
+
+
+class LimitsIn(BaseModel):
+    gpu_jobs: int | None = None
+    vram_policy: Literal["block", "warn"] | None = None
+    free_after_job: bool | None = None
+    queue_timeout_s: int | None = None
+
+
+@app.get("/api/system/models")
+def system_models():
+    return {"models": model_manager.models(), "disk": model_manager.disk(), "tasks": model_manager.tasks(10)}
+
+
+@app.get("/api/system/models/tasks")
+def system_model_tasks(limit: int = 30):
+    return model_manager.tasks(limit)
+
+
+@app.get("/api/system/models/tasks/{tid}")
+def system_model_task(tid: str):
+    return model_manager.task(tid)
+
+
+@app.get("/api/system/models/{cid}")
+def system_model(cid: str):
+    return model_manager.get(cid)
+
+
+@app.post("/api/system/models/{cid}/install")
+def system_model_install(cid: str):
+    return model_manager.install(cid)
+
+
+@app.post("/api/system/models/{cid}/update")
+def system_model_update(cid: str):
+    return model_manager.update(cid)
+
+
+@app.post("/api/system/models/{cid}/verify")
+def system_model_verify(cid: str):
+    return model_manager.verify(cid)
+
+
+@app.post("/api/system/models/{cid}/remove")
+def system_model_remove(cid: str, x: RemoveModelIn):
+    return model_manager.remove(cid, x.force)
+
+
+@app.get("/api/system/compat")
+def system_compat(refresh: bool = False):
+    return compat.report(compat.machine(force=refresh))
+
+
+@app.get("/api/system/compat/matrix")
+def system_compat_matrix():
+    return compat.matrix()
+
+
+@app.get("/api/system/compat/workflow/{name}")
+def system_compat_workflow(name: str):
+    wf = workflow_library.get(name)
+    return resources.preflight(wf["name"], workflow_library.required_models(wf), policy="warn")
+
+
+@app.get("/api/system/benchmarks")
+def system_benchmarks(limit: int = 200):
+    return compat.benchmarks(limit)
+
+
+@app.post("/api/system/benchmarks")
+def system_benchmark_run(x: BenchIn):
+    return compat.run_benchmark(x.tests)
+
+
+@app.get("/api/system/benchmarks/{run_id}")
+def system_benchmark_get(run_id: str):
+    return compat.benchmark_run(run_id)
+
+
+@app.get("/api/system/resources")
+def system_resources():
+    return resources.status()
+
+
+@app.put("/api/system/resources/limits")
+def system_resources_limits(x: LimitsIn):
+    return resources.set_limits({k: v for k, v in x.model_dump().items() if v is not None})
+
+
+@app.post("/api/system/resources/release")
+def system_resources_release():
+    return resources.release()
 
 
 @app.post("/api/system/shutdown")
