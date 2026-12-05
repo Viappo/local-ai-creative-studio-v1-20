@@ -11,15 +11,14 @@ from __future__ import annotations
 import io
 import json
 import textwrap
-from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from reportlab.lib.colors import Color, HexColor
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas as rl_canvas
 
-from . import assets, book, core, settings, typeset
+from . import book, core, settings, typeset
 from .errors import InvalidInput
 
 FONTS = typeset.FONTS

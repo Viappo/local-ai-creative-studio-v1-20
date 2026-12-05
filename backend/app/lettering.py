@@ -24,11 +24,47 @@ FONT_FILES = {
     "Garamond": ("EBGaramond_400Regular.ttf", "EBGaramond_700Bold.ttf", "EBGaramond_400Regular_Italic.ttf"),
 }
 DEFAULTS = {
-    "speech": {"font_min": 6.5, "font_max": 9.5, "fill": "#FFFFFF", "stroke": "#000000", "text": "#111111", "align": "center"},
-    "thought": {"font_min": 6.5, "font_max": 9.0, "fill": "#FFFFFF", "stroke": "#000000", "text": "#111111", "align": "center"},
-    "caption": {"font_min": 6.0, "font_max": 8.5, "fill": "#FFF3C4", "stroke": "#000000", "text": "#111111", "align": "left"},
-    "narration": {"font_min": 6.0, "font_max": 8.5, "fill": "#E8EEF6", "stroke": "#000000", "text": "#111111", "align": "left", "italic": True},
-    "sfx": {"font_min": 10, "font_max": 60, "fill": "#F7C531", "stroke": "#1A1A1A", "text": "#F7C531", "align": "center"},
+    "speech": {
+        "font_min": 6.5,
+        "font_max": 9.5,
+        "fill": "#FFFFFF",
+        "stroke": "#000000",
+        "text": "#111111",
+        "align": "center",
+    },
+    "thought": {
+        "font_min": 6.5,
+        "font_max": 9.0,
+        "fill": "#FFFFFF",
+        "stroke": "#000000",
+        "text": "#111111",
+        "align": "center",
+    },
+    "caption": {
+        "font_min": 6.0,
+        "font_max": 8.5,
+        "fill": "#FFF3C4",
+        "stroke": "#000000",
+        "text": "#111111",
+        "align": "left",
+    },
+    "narration": {
+        "font_min": 6.0,
+        "font_max": 8.5,
+        "fill": "#E8EEF6",
+        "stroke": "#000000",
+        "text": "#111111",
+        "align": "left",
+        "italic": True,
+    },
+    "sfx": {
+        "font_min": 10,
+        "font_max": 60,
+        "fill": "#F7C531",
+        "stroke": "#1A1A1A",
+        "text": "#F7C531",
+        "align": "center",
+    },
 }
 _cache: dict = {}
 
@@ -61,7 +97,20 @@ def wrap(text, fnt, max_w, tracking_px=0):
     return lines
 
 
-def fit(text, box_w, box_h, family, dpi, font_min, font_max, leading=1.15, tracking=0.0, bold=False, italic=False, shape="rect"):
+def fit(
+    text,
+    box_w,
+    box_h,
+    family,
+    dpi,
+    font_min,
+    font_max,
+    leading=1.15,
+    tracking=0.0,
+    bold=False,
+    italic=False,
+    shape="rect",
+):
     """Corpo massimo (in punti) a cui il testo entra nel box; con ellisse/nuvola si usa il rettangolo inscritto."""
     k = {"ellipse": 0.74, "cloud": 0.64, "burst": 0.62, "rect": 0.88}.get(shape, 0.88)
     iw, ih = box_w * k, box_h * k
@@ -79,7 +128,14 @@ def fit(text, box_w, box_h, family, dpi, font_min, font_max, leading=1.15, track
     px = font_min * dpi / 72
     fnt = font(family, px, bold, italic)
     lines = wrap(text, fnt, iw, tracking * px)
-    return {"pt": font_min, "lines": lines, "font": fnt, "line_h": px * leading, "tracking_px": tracking * px, "overflow": True}
+    return {
+        "pt": font_min,
+        "lines": lines,
+        "font": fnt,
+        "line_h": px * leading,
+        "tracking_px": tracking * px,
+        "overflow": True,
+    }
 
 
 def _draw_text(d, f, cx, cy, box_w, color, align="center", stroke=None, stroke_w=0):
@@ -180,7 +236,11 @@ def draw_balloon(img, el_px, kind, text, style, dpi, family, uppercase):
         perim = math.pi * (3 * (rx + ry) - math.sqrt((3 * rx + ry) * (rx + 3 * ry)))
         n = max(12, int(perim / max(6, stroke_px * 7)))
         span = 360 / n
-        tail_ang = math.degrees(math.atan2(local_tail[1] - (ly0 + ry), local_tail[0] - (lx0 + rx))) % 360 if local_tail else None
+        tail_ang = (
+            math.degrees(math.atan2(local_tail[1] - (ly0 + ry), local_tail[0] - (lx0 + rx))) % 360
+            if local_tail
+            else None
+        )
         for i in range(0, n, 2):
             a0, a1 = i * span, i * span + span * 0.6
             if tail_ang is not None and min(abs((a0 + a1) / 2 - tail_ang), 360 - abs((a0 + a1) / 2 - tail_ang)) < 14:
@@ -196,9 +256,25 @@ def draw_balloon(img, el_px, kind, text, style, dpi, family, uppercase):
     else:
         layer.paste(st["stroke"], (0, 0), outline)
         layer.paste(st["fill"], (0, 0), mask)
-    shape = "rect" if kind in ("caption", "narration") else "cloud" if kind == "thought" else "burst" if variant == "shout" else "ellipse"
-    f = fit(txt, w, h, family, dpi, float(st["font_min"]), float(st["font_max"]), float(st.get("leading", 1.15)),
-            float(st.get("tracking", 0)), bold=bool(st.get("bold", variant == "shout")), italic=bool(st.get("italic")), shape=shape)
+    shape = (
+        "rect"
+        if kind in ("caption", "narration")
+        else "cloud" if kind == "thought" else "burst" if variant == "shout" else "ellipse"
+    )
+    f = fit(
+        txt,
+        w,
+        h,
+        family,
+        dpi,
+        float(st["font_min"]),
+        float(st["font_max"]),
+        float(st.get("leading", 1.15)),
+        float(st.get("tracking", 0)),
+        bold=bool(st.get("bold", variant == "shout")),
+        italic=bool(st.get("italic")),
+        shape=shape,
+    )
     d = ImageDraw.Draw(layer)
     inner_w = w * (0.88 if shape == "rect" else 0.74)
     _draw_text(d, f, local_box[0] + w / 2, local_box[1] + h / 2, inner_w, st["text"], st.get("align", "center"))
@@ -212,7 +288,17 @@ def _draw_sfx(img, el_px, txt, st, dpi):
     W2, H2 = int(w * 1.5), int(h * 1.5)
     layer = Image.new("RGBA", (W2, H2), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    f = fit(txt.upper(), w, h, "Bangers", dpi, float(st["font_min"]), float(st["font_max"]), 1.0, float(st.get("tracking", 0.04)))
+    f = fit(
+        txt.upper(),
+        w,
+        h,
+        "Bangers",
+        dpi,
+        float(st["font_min"]),
+        float(st["font_max"]),
+        1.0,
+        float(st.get("tracking", 0.04)),
+    )
     outline = max(2, int(f["pt"] * dpi / 72 * 0.09))
     _draw_text(d, f, W2 / 2, H2 / 2, w, st.get("text", "#F7C531"), "center", st.get("stroke", "#1A1A1A"), outline)
     layer = layer.rotate(rot, resample=Image.BICUBIC, expand=False)
@@ -245,7 +331,10 @@ def auto_letter(pid, page_id, replace=True):
     panels = core.rows("SELECT * FROM comic_panels WHERE page_id=? ORDER BY panel_no", (page_id,))
     if replace:
         board_editor.snapshot(pid, page_id, "before-auto-lettering")
-        core.exec("DELETE FROM board_elements WHERE page_id=? AND element_type IN ('speech','thought','caption','narration')", (page_id,))
+        core.exec(
+            "DELETE FROM board_elements WHERE page_id=? AND element_type IN ('speech','thought','caption','narration')",
+            (page_id,),
+        )
     created = 0
     for p, geo in zip(panels, layout["panels"]):
         bx0, by0, bx1, by1 = inner_box(geo["poly"])
@@ -271,7 +360,17 @@ def auto_letter(pid, page_id, replace=True):
             left_side = (i % 2 == 0) != rtl
             ex = bx0 + bw * 0.04 if left_side else bx1 - bw * 0.04 - ew
             tail = [ex + ew * (0.65 if left_side else 0.35), min(by1 - bh * 0.18, y + eh + bh * 0.16)]
-            _insert(page_id, p["id"], "speech", text, ex, y, ew, eh, {"tail": tail, "speaker": line.get("speaker") if isinstance(line, dict) else ""})
+            _insert(
+                page_id,
+                p["id"],
+                "speech",
+                text,
+                ex,
+                y,
+                ew,
+                eh,
+                {"tail": tail, "speaker": line.get("speaker") if isinstance(line, dict) else ""},
+            )
             y += eh + bh * 0.035
             created += 1
     return {"created": created}
@@ -287,6 +386,21 @@ def inner_box(poly):
 
 
 def _insert(page_id, panel_id, kind, content, x, y, w, h, style):
-    core.exec("INSERT INTO board_elements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-              (core.uid(), page_id, panel_id, kind, content, round(x, 5), round(y, 5), round(w, 5), round(h, 5), 20,
-               json.dumps(style, ensure_ascii=False), core.now(), core.now()))
+    core.exec(
+        "INSERT INTO board_elements VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            core.uid(),
+            page_id,
+            panel_id,
+            kind,
+            content,
+            round(x, 5),
+            round(y, 5),
+            round(w, 5),
+            round(h, 5),
+            20,
+            json.dumps(style, ensure_ascii=False),
+            core.now(),
+            core.now(),
+        ),
+    )

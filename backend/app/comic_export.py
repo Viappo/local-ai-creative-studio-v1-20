@@ -121,7 +121,9 @@ def export_print_pdf(pid, crop_marks: bool = True, color_mode: str | None = None
             _crop_marks(c, trim[0], trim[1], tw * mm, th * mm, bleed)
             c.setFont("Montserrat", 5)
             c.setFillColorRGB(0, 0, 0)
-            c.drawString(x0, 2.5 * mm, f"{p['title']} - tavola {n} - {tw}x{th} mm + {bleed} mm abbondanza - {color_mode.upper()}")
+            c.drawString(
+                x0, 2.5 * mm, f"{p['title']} - tavola {n} - {tw}x{th} mm + {bleed} mm abbondanza - {color_mode.upper()}"
+            )
         c.showPage()
     c.save()
     for t in tmp_files:
@@ -132,7 +134,14 @@ def export_print_pdf(pid, crop_marks: bool = True, color_mode: str | None = None
         "comic_print_pdf",
         "Fumetto PDF stampa",
         f,
-        {"pages": len(pages), "trim_mm": [tw, th], "bleed_mm": bleed, "crop_marks": crop_marks, "color": color_mode, "preflight": pre},
+        {
+            "pages": len(pages),
+            "trim_mm": [tw, th],
+            "bleed_mm": bleed,
+            "crop_marks": crop_marks,
+            "color": color_mode,
+            "preflight": pre,
+        },
     )
     d["preflight"] = pre
     return d
@@ -149,7 +158,9 @@ def preflight(path: Path, trim_mm, bleed_mm, pages=None, color_mode="rgb") -> di
         t = pg.trimbox
         b = pg.bleedbox
         if abs(float(t.width) - tw * mm) > 1 or abs(float(t.height) - th * mm) > 1:
-            problems.append(f"Tavola {i}: TrimBox {float(t.width) / mm:.1f}x{float(t.height) / mm:.1f} mm diverso da {tw}x{th} mm")
+            problems.append(
+                f"Tavola {i}: TrimBox {float(t.width) / mm:.1f}x{float(t.height) / mm:.1f} mm diverso da {tw}x{th} mm"
+            )
             break
         if abs(float(b.width) - (tw + 2 * bleed_mm) * mm) > 1:
             problems.append(f"Tavola {i}: BleedBox senza abbondanza di {bleed_mm} mm")
@@ -163,14 +174,18 @@ def preflight(path: Path, trim_mm, bleed_mm, pages=None, color_mode="rgb") -> di
             if not pn["has_art"]:
                 problems.append(f"Tavola {n}, vignetta {pn['panel_no']}: immagine mancante")
             elif pn.get("upscale", 1) > 1.5:
-                warnings.append(f"Tavola {n}, vignetta {pn['panel_no']}: immagine ingrandita x{pn['upscale']} (sgranata in stampa)")
+                warnings.append(
+                    f"Tavola {n}, vignetta {pn['panel_no']}: immagine ingrandita x{pn['upscale']} (sgranata in stampa)"
+                )
         for e in rep["elements"]:
             if e.get("overflow"):
                 problems.append(f"Tavola {n}: testo che non entra nel balloon ({e['type']})")
             if e.get("outside_safe"):
                 warnings.append(f"Tavola {n}: {e['type']} fuori dall'area di sicurezza (rischio taglio)")
     if color_mode == "cmyk":
-        warnings.append("CMYK convertito senza profilo ICC: per la stampa offset chiedi il profilo alla tipografia (es. FOGRA39)")
+        warnings.append(
+            "CMYK convertito senza profilo ICC: per la stampa offset chiedi il profilo alla tipografia (es. FOGRA39)"
+        )
     if color_mode == "rgb":
         warnings.append("PDF in RGB: va bene per la stampa digitale/print-on-demand, l'offset di solito chiede CMYK")
     n = len(r.pages)
@@ -199,18 +214,30 @@ def export_pdf(pid, dpi=None):
     p = core.project(pid)
     f = out / (safe(p["title"]) + ".pdf")
     res = float(pages[0][2]["dpi"])
-    images[0].save(f, "PDF", save_all=True, append_images=images[1:], resolution=res, quality=90,
-                   title=p["title"], author=settings.get("author") or "")
+    images[0].save(
+        f,
+        "PDF",
+        save_all=True,
+        append_images=images[1:],
+        resolution=res,
+        quality=90,
+        title=p["title"],
+        author=settings.get("author") or "",
+    )
     for x in images:
         x.close()
-    return exporters.register(pid, "comic_pdf", "Fumetto PDF digitale", f, {"pages": len(pages), "dpi": res, "cover": items[0][0] == "cover"})
+    return exporters.register(
+        pid, "comic_pdf", "Fumetto PDF digitale", f, {"pages": len(pages), "dpi": res, "cover": items[0][0] == "cover"}
+    )
 
 
 def comic_info(pid, pages, has_cover) -> bytes:
     p = core.project(pid)
     m = comic_layout.meta(pid)
-    root = ET.Element("ComicInfo", {"xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
-                                    "xmlns:xsd": "http://www.w3.org/2001/XMLSchema"})
+    root = ET.Element(
+        "ComicInfo",
+        {"xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance", "xmlns:xsd": "http://www.w3.org/2001/XMLSchema"},
+    )
     ET.SubElement(root, "Title").text = p["title"]
     ET.SubElement(root, "Series").text = p["title"]
     ET.SubElement(root, "Number").text = "1"
@@ -249,7 +276,11 @@ def export_cbz(pid, dpi=None):
         for i, (_, path, _) in enumerate(items):
             z.write(path, f"{i:04}{path.suffix.lower()}")
     return exporters.register(
-        pid, "comic_cbz", "Fumetto CBZ", f, {"pages": len(pages), "cover": has_cover, "mime": "application/vnd.comicbook+zip"}
+        pid,
+        "comic_cbz",
+        "Fumetto CBZ",
+        f,
+        {"pages": len(pages), "cover": has_cover, "mime": "application/vnd.comicbook+zip"},
     )
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..errors import ProviderUnavailable
 from .base import Provider, components_lock, find_executable
+from .chatterbox import ChatterboxProvider
 from .comfyui import ComfyUIProvider, apply_bindings, set_path
 from .media_tools import DemucsProvider, FFmpegProvider, GodotProvider, PiperProvider
 from .ollama import OllamaProvider
@@ -23,6 +24,7 @@ def registry() -> dict[str, Provider]:
                 GodotProvider(),
                 PiperProvider(),
                 DemucsProvider(),
+                ChatterboxProvider(),
             )
         }
     return _REGISTRY
@@ -72,6 +74,10 @@ def demucs() -> DemucsProvider:
     return registry()["demucs"]  # type: ignore[return-value]
 
 
+def chatterbox() -> ChatterboxProvider:
+    return registry()["chatterbox"]  # type: ignore[return-value]
+
+
 __all__ = [
     "Provider",
     "registry",
@@ -83,6 +89,7 @@ __all__ = [
     "godot",
     "piper",
     "demucs",
+    "chatterbox",
     "apply_bindings",
     "set_path",
     "components_lock",

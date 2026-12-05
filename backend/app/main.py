@@ -20,6 +20,11 @@ from . import (
     editing,
     exporters,
     advanced_memory,
+    audio_analysis,
+    casting,
+    dialogue,
+    mixer,
+    sound,
     agent_orchestrator,
     ai,
     assets,
@@ -80,7 +85,9 @@ core.migrate()
 workflow_library.sync_library()
 app = FastAPI(title="Local AI Creative Studio", version=settings.app_version(), dependencies=[Depends(project_guard)])
 app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
-app.mount("/fonts", StaticFiles(directory=str(core.ROOT / "assets" / "fonts")), name="fonts")  # font OFL per il board editor
+app.mount(
+    "/fonts", StaticFiles(directory=str(core.ROOT / "assets" / "fonts")), name="fonts"
+)  # font OFL per il board editor
 log = logging.getLogger("lacs.api")
 
 
@@ -568,8 +575,8 @@ def delete_clip(pid: str, clip_id: str):
 
 
 @app.post("/api/projects/{pid}/timeline/render")
-def render_timeline(pid: str):
-    return media.render(pid)
+def render_timeline(pid: str, mix_session_id: str | None = None):
+    return media.render(pid, mix_session_id=mix_session_id)
 
 
 class WorkflowIn(BaseModel):
@@ -1026,10 +1033,18 @@ def asset_lineage_post(pid: str, x: LineageIn):
 
 # =========================================================================== voce (P3)
 class VoiceIn(BaseModel):
-    name: str
+    name: str = Field(min_length=1)
+    engine: Literal["piper", "chatterbox"] = "piper"
     voice_model: str | None = None
     character_id: str | None = None
     speaker: int | None = None
+    language: str | None = None
+    reference_asset_id: str | None = None
+    consent: dict | None = None
+    exaggeration: float | None = Field(None, ge=0.25, le=2.0)
+    cfg_weight: float | None = Field(None, ge=0, le=1)
+    temperature: float | None = Field(None, ge=0.05, le=2)
+    seed: int | None = None
     length_scale: float = Field(1.0, ge=0.5, le=2.0)
     noise_scale: float | None = None
     noise_w: float | None = None
@@ -1041,6 +1056,8 @@ class TakeIn(BaseModel):
     voice_id: str
     text: str = Field(min_length=1)
     node_id: str | None = None
+    exaggeration: float | None = Field(None, ge=0.25, le=2.0)
+    length_scale: float | None = Field(None, ge=0.5, le=2.0)
 
 
 class PronunciationIn(BaseModel):
@@ -1060,17 +1077,23 @@ def voices_list(pid: str):
 
 @app.post("/api/projects/{pid}/voices")
 def voices_save(pid: str, x: VoiceIn):
-    return voice.save_voice(pid, x.model_dump())
+    return voice.save_voice(pid, x.model_dump(exclude_none=True))
+
+
+@app.get("/api/projects/{pid}/voices/{vid}/consistency")
+def voices_consistency(pid: str, vid: str):
+    return voice.consistency_report(pid, vid)
 
 
 @app.post("/api/projects/{pid}/voice/takes")
 def voice_take(pid: str, x: TakeIn):
-    return voice.synthesize(pid, x.voice_id, x.text, x.node_id)
+    ov = {k: v for k, v in {"exaggeration": x.exaggeration, "length_scale": x.length_scale}.items() if v is not None}
+    return voice.synthesize(pid, x.voice_id, x.text, x.node_id, ov or None)
 
 
 @app.get("/api/projects/{pid}/voice/takes")
-def voice_takes(pid: str, node_id: str | None = None):
-    return voice.takes(pid, node_id)
+def voice_takes(pid: str, node_id: str | None = None, voice_id: str | None = None):
+    return voice.takes(pid, node_id, voice_id)
 
 
 @app.post("/api/projects/{pid}/voice/takes/{tid}/approve")
@@ -1079,8 +1102,8 @@ def voice_take_approve(pid: str, tid: str):
 
 
 @app.post("/api/projects/{pid}/voice/narrate")
-def voice_narrate(pid: str):
-    return voice.narrate_project(pid)
+def voice_narrate(pid: str, voice_id: str | None = None):
+    return voice.narrate_project(pid, voice_id)
 
 
 @app.get("/api/projects/{pid}/pronunciations")
@@ -1093,9 +1116,314 @@ def pron_save(pid: str, x: PronunciationIn):
     return voice.set_pronunciation(pid, x.term, x.spoken)
 
 
+@app.delete("/api/projects/{pid}/pronunciations/{term}")
+def pron_delete(pid: str, term: str):
+    return voice.delete_pronunciation(pid, term)
+
+
+class ProgramIn(BaseModel):
+    preset: str | None = None
+
+
 @app.post("/api/projects/{pid}/voice/export")
-def voice_export(pid: str):
-    return voice.export_program(pid)
+def voice_export(pid: str, x: ProgramIn | None = None):
+    if x and x.preset and x.preset not in audio_analysis.PRESETS:
+        from .errors import InvalidInput
+
+        raise InvalidInput("Preset: " + ", ".join(audio_analysis.PRESETS))
+    return voice.export_program(pid, preset=x.preset if x else None)
+
+
+# --- casting (P3)
+class AuditionIn(BaseModel):
+    character_id: str | None = None
+    text: str | None = None
+    candidates: list[dict] | None = None
+
+
+@app.get("/api/projects/{pid}/casting/candidates")
+def casting_candidates(pid: str):
+    return casting.candidates(pid)
+
+
+@app.get("/api/projects/{pid}/casting/suggest/{character_id}")
+def casting_suggest(pid: str, character_id: str):
+    return casting.suggest(pid, character_id)
+
+
+@app.post("/api/projects/{pid}/casting/auditions")
+def casting_audition(pid: str, x: AuditionIn):
+    return casting.audition(pid, x.character_id, x.text, x.candidates)
+
+
+@app.get("/api/projects/{pid}/casting/auditions")
+def casting_list(pid: str, character_id: str | None = None):
+    return casting.list_(pid, character_id)
+
+
+@app.post("/api/projects/{pid}/casting/auditions/{aid}/choose")
+def casting_choose(pid: str, aid: str, name: str | None = None):
+    return casting.choose(pid, aid, name)
+
+
+# --- dialoghi a piu voci
+@app.get("/api/projects/{pid}/dialogue/{node_id}")
+def dialogue_preview(pid: str, node_id: str):
+    n = core.one("SELECT * FROM narrative_nodes WHERE id=? AND project_id=?", (node_id, pid))
+    if not n:
+        raise NotFound("Scena non trovata")
+    lines = dialogue.parse(pid, json.loads(n["content_json"] or "{}").get("text") or "")
+    cm = (
+        dialogue.cast_map(pid, sorted({ln["speaker"] for ln in lines}))
+        if lines and voice.list_voices(pid)
+        else {"voices": {}, "fallback": []}
+    )
+    return {
+        "lines": lines,
+        "cast": {k: v["name"] for k, v in cm["voices"].items()},
+        "fallback_to_narrator": cm["fallback"],
+        "takes": dialogue.scene_lines(pid, node_id),
+    }
+
+
+@app.post("/api/projects/{pid}/dialogue/{node_id}/render")
+def dialogue_render(pid: str, node_id: str):
+    return dialogue.render_scene(pid, node_id)
+
+
+# --- effetti, Foley, ambienze
+class SoundGenIn(BaseModel):
+    category: Literal["sfx", "foley", "ambience"] = "sfx"
+    prompt: str = Field(min_length=2)
+    name: str | None = None
+    duration: float = Field(6, ge=1, le=120)
+    variants: int = Field(2, ge=1, le=4)
+    loop: bool = True
+    seed: int | None = None
+    tags: list[str] | None = None
+
+
+class SoundImportIn(BaseModel):
+    asset_id: str
+    category: Literal["sfx", "foley", "ambience", "music_bed", "voice", "other"] = "sfx"
+    name: str | None = None
+    license: str = ""
+    loop: bool = False
+    tags: list[str] | None = None
+
+
+class CueIn(BaseModel):
+    category: Literal["sfx", "foley", "ambience"] | None = None
+    description: str | None = None
+    prompt_en: str | None = None
+    anchor_text: str | None = None
+    duration: float | None = Field(None, ge=0.5, le=120)
+    sound_id: str | None = None
+    status: Literal["planned", "generated", "skipped"] | None = None
+
+
+@app.get("/api/projects/{pid}/sounds")
+def sounds_list(pid: str, category: str | None = None, q: str | None = None):
+    return sound.library(pid, category, q)
+
+
+@app.post("/api/projects/{pid}/sounds/generate")
+def sounds_generate(pid: str, x: SoundGenIn):
+    return sound.generate(pid, x.model_dump(exclude_none=True))
+
+
+@app.post("/api/projects/{pid}/sounds/import")
+def sounds_import(pid: str, x: SoundImportIn):
+    return sound.import_sound(pid, x.model_dump(exclude_none=True))
+
+
+@app.post("/api/projects/{pid}/sounds/{sid}/loop")
+def sounds_loop(pid: str, sid: str, crossfade_s: float | None = None):
+    return sound.make_loop(pid, sid, crossfade_s)
+
+
+@app.delete("/api/projects/{pid}/sounds/{sid}")
+def sounds_delete(pid: str, sid: str):
+    return {"ok": sound.delete(pid, sid)}
+
+
+@app.post("/api/projects/{pid}/sounds/cues")
+def cues_make(pid: str, node_id: str | None = None):
+    return sound.cue_sheet(pid, [node_id] if node_id else None)
+
+
+@app.get("/api/projects/{pid}/sounds/cues")
+def cues_list(pid: str, node_id: str | None = None):
+    return sound.cues(pid, node_id)
+
+
+@app.put("/api/projects/{pid}/sounds/cues/{cid}")
+def cues_update(pid: str, cid: str, x: CueIn):
+    return sound.update_cue(pid, cid, x.model_dump(exclude_none=True))
+
+
+@app.post("/api/projects/{pid}/sounds/cues/generate")
+def cues_generate(pid: str):
+    return sound.generate_cues(pid)
+
+
+# --- mixer multitraccia
+class MixSessionIn(BaseModel):
+    name: str = "Mix"
+    preset: str = "podcast"
+    duck_db: float = Field(-12, ge=-40, le=0)
+
+
+class MixSessionEdit(BaseModel):
+    name: str | None = None
+    preset: str | None = None
+    master_gain_db: float | None = Field(None, ge=-24, le=12)
+    duck_db: float | None = Field(None, ge=-40, le=0)
+
+
+class MixAutoIn(BaseModel):
+    name: str = "Mix del progetto"
+    preset: str | None = None
+    music_asset_id: str | None = None
+
+
+class MixTrackIn(BaseModel):
+    name: str = Field(min_length=1)
+    kind: Literal["voice", "music", "sfx", "foley", "ambience", "other"] = "other"
+    gain_db: float | None = Field(None, ge=-60, le=12)
+    pan: float | None = Field(None, ge=-1, le=1)
+    duck: bool | None = None
+
+
+class MixTrackEdit(BaseModel):
+    name: str | None = None
+    gain_db: float | None = Field(None, ge=-60, le=12)
+    pan: float | None = Field(None, ge=-1, le=1)
+    mute: bool | None = None
+    solo: bool | None = None
+    duck: bool | None = None
+    ordinal: int | None = None
+
+
+class MixClipIn(BaseModel):
+    asset_id: str
+    start_s: float = Field(0, ge=0)
+    offset_s: float = Field(0, ge=0)
+    duration_s: float | None = Field(None, gt=0)
+    gain_db: float = Field(0, ge=-60, le=24)
+    fade_in_s: float = Field(0, ge=0)
+    fade_out_s: float = Field(0, ge=0)
+    loop: bool = False
+    label: str | None = None
+
+
+class MixClipEdit(BaseModel):
+    track_id: str | None = None
+    label: str | None = None
+    start_s: float | None = Field(None, ge=0)
+    offset_s: float | None = Field(None, ge=0)
+    duration_s: float | None = Field(None, gt=0)
+    gain_db: float | None = Field(None, ge=-60, le=24)
+    fade_in_s: float | None = Field(None, ge=0)
+    fade_out_s: float | None = Field(None, ge=0)
+    loop: bool | None = None
+
+
+@app.get("/api/audio/presets")
+def audio_presets():
+    return audio_analysis.PRESETS
+
+
+@app.get("/api/projects/{pid}/mix/sessions")
+def mix_sessions(pid: str):
+    return mixer.sessions(pid)
+
+
+@app.post("/api/projects/{pid}/mix/sessions")
+def mix_session_new(pid: str, x: MixSessionIn):
+    return mixer.create_session(pid, x.name, x.preset, x.duck_db)
+
+
+@app.post("/api/projects/{pid}/mix/auto")
+def mix_auto(pid: str, x: MixAutoIn):
+    return mixer.build_from_project(pid, x.name, x.preset, x.music_asset_id)
+
+
+@app.get("/api/projects/{pid}/mix/sessions/{sid}")
+def mix_session_get(pid: str, sid: str):
+    return mixer.get(pid, sid)
+
+
+@app.put("/api/projects/{pid}/mix/sessions/{sid}")
+def mix_session_edit(pid: str, sid: str, x: MixSessionEdit):
+    return mixer.update_session(pid, sid, x.model_dump(exclude_none=True))
+
+
+@app.delete("/api/projects/{pid}/mix/sessions/{sid}")
+def mix_session_delete(pid: str, sid: str):
+    return {"ok": mixer.delete_session(pid, sid)}
+
+
+@app.post("/api/projects/{pid}/mix/sessions/{sid}/tracks")
+def mix_track_new(pid: str, sid: str, x: MixTrackIn):
+    kw = {k: v for k, v in x.model_dump(exclude={"name", "kind"}).items() if v is not None}
+    return mixer.add_track(pid, sid, x.name, x.kind, **kw)
+
+
+@app.put("/api/projects/{pid}/mix/tracks/{tid}")
+def mix_track_edit(pid: str, tid: str, x: MixTrackEdit):
+    return mixer.update_track(pid, tid, x.model_dump(exclude_none=True))
+
+
+@app.delete("/api/projects/{pid}/mix/tracks/{tid}")
+def mix_track_delete(pid: str, tid: str):
+    return {"ok": mixer.delete_track(pid, tid)}
+
+
+@app.post("/api/projects/{pid}/mix/tracks/{tid}/clips")
+def mix_clip_new(pid: str, tid: str, x: MixClipIn):
+    return mixer.add_clip(
+        pid, tid, x.asset_id, x.start_s, **x.model_dump(exclude={"asset_id", "start_s"}, exclude_none=True)
+    )
+
+
+@app.put("/api/projects/{pid}/mix/clips/{cid}")
+def mix_clip_edit(pid: str, cid: str, x: MixClipEdit):
+    return mixer.update_clip(pid, cid, x.model_dump(exclude_none=True))
+
+
+@app.delete("/api/projects/{pid}/mix/clips/{cid}")
+def mix_clip_delete(pid: str, cid: str):
+    return {"ok": mixer.delete_clip(pid, cid)}
+
+
+@app.post("/api/projects/{pid}/mix/sessions/{sid}/render")
+def mix_render(pid: str, sid: str, stems: bool = True):
+    return mixer.render(pid, sid, stems)
+
+
+@app.get("/api/projects/{pid}/audio/waveform/{asset_id}")
+def audio_waveform(pid: str, asset_id: str, buckets: int = 400):
+    return mixer.waveform(pid, asset_id, max(50, min(2000, buckets)))
+
+
+class AudioQCIn(BaseModel):
+    asset_id: str
+    preset: str = "podcast"
+
+
+@app.post("/api/projects/{pid}/audio/qc")
+def audio_qc(pid: str, x: AudioQCIn):
+    a = core.one("SELECT * FROM assets WHERE id=? AND project_id=?", (x.asset_id, pid))
+    if not a:
+        raise NotFound("File non trovato")
+    an = audio_analysis.analyze(core.resolve(a["path"]))
+    ck = audio_analysis.check(an, x.preset)
+    core.exec(
+        "INSERT INTO audio_qc VALUES(?,?,?,?,?,?,?,?)",
+        (core.uid(), pid, "asset", x.asset_id, x.preset, ck["status"], json.dumps({**an, **ck}), core.now()),
+    )
+    return {**an, **ck}
 
 
 # =========================================================================== musica (P4)

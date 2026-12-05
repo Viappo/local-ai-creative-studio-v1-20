@@ -12,3 +12,5 @@ pypdf==7.2.0
 psutil==7.2.2
 # 1.46.0 e incompatibile con la telemetria nativa di FastAPI 0.165.1 (TypeError su get_logger): verificato nei test
 opentelemetry-api==1.45.3
+# analisi audio (QC voce, intonazione, coerenza tra take) - BSD-3-Clause
+numpy==2.5.5

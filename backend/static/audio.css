@@ -1,0 +1,197 @@
+.item {
+  border-bottom: 1px solid #1d2c40;
+  padding: 8px 0;
+}
+.item audio,
+.line audio,
+.report audio,
+#minsp audio {
+  height: 32px;
+  vertical-align: middle;
+  max-width: 100%;
+}
+button.mini {
+  padding: 4px 8px;
+  font-size: 11px;
+  margin: 2px;
+}
+button.danger {
+  background: #5a1d24;
+}
+.pill.ok {
+  background: #12402a;
+  color: #8ff0b8;
+}
+.pill.warn {
+  background: #4a3a10;
+  color: #ffd76a;
+}
+.pill.bad {
+  background: #4a1418;
+  color: #ff9a9a;
+}
+.ok {
+  color: #5fd38d;
+}
+.warn {
+  color: #f7c531;
+}
+.bad {
+  color: #ff7a7a;
+}
+.report li {
+  margin-left: 16px;
+}
+.chk {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+}
+.chk input {
+  width: auto;
+  margin-top: 3px;
+}
+details {
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px dashed #31465f;
+  border-radius: 8px;
+}
+table.t {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+table.t td,
+table.t th {
+  border-bottom: 1px solid #1d2c40;
+  padding: 5px;
+  text-align: left;
+}
+tr.chosen {
+  background: #12301f;
+}
+.line {
+  border-left: 3px solid #38d9ff;
+  padding: 4px 10px;
+  margin: 8px 0;
+}
+.line p {
+  margin: 4px 0;
+}
+/* mixer */
+.mixer {
+  overflow-x: auto;
+}
+#ruler {
+  margin-left: 230px;
+  height: 18px;
+  position: relative;
+}
+#ruler .lane {
+  position: relative;
+  height: 18px;
+}
+#ruler span {
+  position: absolute;
+  font-size: 10px;
+  color: #8aa0ba;
+  border-left: 1px solid #31465f;
+  padding-left: 2px;
+}
+.track {
+  display: flex;
+  border-bottom: 1px solid #1d2c40;
+  min-height: 84px;
+}
+.thead {
+  width: 230px;
+  min-width: 230px;
+  padding: 6px;
+  background: #0b1320;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  font-size: 12px;
+}
+.thead label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 11px;
+}
+.thead input[type="range"] {
+  padding: 0;
+  margin: 0;
+}
+.thead select {
+  padding: 3px;
+  font-size: 11px;
+}
+.tbtn button {
+  padding: 2px 7px;
+  margin: 2px 1px;
+  font-size: 11px;
+  background: #1b2a40;
+}
+.tbtn button.on {
+  background: #38d9ff;
+  color: #04111f;
+}
+.track .lane {
+  position: relative;
+  background: repeating-linear-gradient(90deg, #0c1422 0 39px, #111c2d 39px 40px);
+}
+.clip {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: grab;
+  border: 1px solid #ffffff40;
+  touch-action: none;
+}
+.clip canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.clip span {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  font-size: 10px;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #000;
+}
+.clip.sel {
+  outline: 2px solid #fff;
+}
+.k-voice .clip {
+  background: #1f5f8b;
+}
+.k-music .clip {
+  background: #6b3fa0;
+}
+.k-sfx .clip,
+.k-foley .clip {
+  background: #a0592f;
+}
+.k-ambience .clip {
+  background: #2f7d5a;
+}
+.k-other .clip {
+  background: #555;
+}
+
+.report a,
+.item a {
+  color: #38d9ff;
+}
+.thead label span {
+  white-space: nowrap;
+  min-width: 46px;
+}

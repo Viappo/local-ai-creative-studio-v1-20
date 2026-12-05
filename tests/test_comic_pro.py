@@ -1,7 +1,6 @@
 """P2 Fumetto professionale: gabbie, lettering, composizione di stampa, PDF con TrimBox, CBZ manga, QA visivo, API."""
 
 import io
-import json
 import random
 import zipfile
 

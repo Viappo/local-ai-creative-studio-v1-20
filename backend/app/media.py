@@ -79,7 +79,7 @@ def remove_clip(pid, clip_id):
     return True
 
 
-def render(pid, width=1280, height=720, fps=24):
+def render(pid, width=1280, height=720, fps=24, mix_session_id=None):
     """Montaggio: ogni clip video viene tagliata, scalata/letterbox e portata allo stesso fps;
     le tracce audio/musica/voce vengono miscelate sotto il video. Output H.264/AAC MP4."""
     rows = core.rows(
@@ -89,6 +89,12 @@ def render(pid, width=1280, height=720, fps=24):
     )
     video = [r for r in rows if r["track"] == "video" and r["path"]]
     audio = [r for r in rows if r["track"] in ("audio", "music", "voice") and r["path"]]
+    mix_master = None
+    if mix_session_id:  # colonna sonora dal mixer multitraccia: sostituisce le tracce audio della timeline
+        from . import mixer
+
+        mix_master = mixer.master_path(pid, mix_session_id)
+        audio = []
     if not video:
         raise InvalidInput("Aggiungi almeno una clip video alla timeline")
     ff = providers.ffmpeg()
@@ -122,8 +128,15 @@ def render(pid, width=1280, height=720, fps=24):
         vol = meta.get("volume", 1.0 if c["track"] != "music" else 0.6)
         filters.append(f"[{base + j}:a]adelay={delay}|{delay},volume={vol}[a{j}]")
         alabels.append(f"[a{j}]")
+    if mix_master is not None:
+        args += ["-i", str(mix_master)]
+        filters.append(f"[{base}:a]aformat=sample_rates=48000:channel_layouts=stereo[a0]")
+        alabels = ["[a0]"]
     maps = ["-map", "[vout]"]
-    if alabels:
+    if mix_master is not None:
+        filters.append("[a0]anull[aout]")
+        maps += ["-map", "[aout]", "-c:a", "aac", "-b:a", "256k", "-shortest"]
+    elif alabels:
         filters.append("".join(alabels) + f"amix=inputs={len(alabels)}:normalize=0,alimiter=limit=0.95[aout]")
         maps += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-shortest"]
     out = settings.path("exports") / pid
@@ -161,6 +174,7 @@ def render(pid, width=1280, height=720, fps=24):
         {
             "clips": len(video),
             "audio_tracks": len(audio),
+            "mix_session": mix_session_id,
             "duration_s": round(dur, 2),
             "resolution": f"{width}x{height}",
             "fps": fps,

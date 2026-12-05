@@ -17,19 +17,38 @@ SCREEN_DPI = 200
 
 
 def plan(pid, page_count=8, panels_per_page=4):
-    preset = {1: "splash", 2: "inset", 3: "hero_top", 4: "grid_2x2", 5: "manga_5", 6: "grid_3x2", 7: "three_tier",
-              9: "grid_3x3"}.get(panels_per_page, "grid_2x2")
+    preset = {
+        1: "splash",
+        2: "inset",
+        3: "hero_top",
+        4: "grid_2x2",
+        5: "manga_5",
+        6: "grid_3x2",
+        7: "three_tier",
+        9: "grid_3x3",
+    }.get(panels_per_page, "grid_2x2")
     m = comic_layout.meta(pid)
     W, H = comic_layout.page_size(pid)
     geo = comic_layout.compute(preset, W, H, gutter=m["gutter_mm"], rtl=m["reading_direction"] == "rtl")
     for p in range(1, page_count + 1):
         t = core.now()
-        layout = {"preset": preset, "units": "norm", "margin_mm": comic_layout.DEFAULT_MARGIN_MM, "panels": geo, "elements_units": "norm"}
-        core.exec("INSERT OR IGNORE INTO comic_pages VALUES(?,?,?,?,?,?,?,?)", (core.uid(), pid, p, "draft", json.dumps(layout), None, t, t))
+        layout = {
+            "preset": preset,
+            "units": "norm",
+            "margin_mm": comic_layout.DEFAULT_MARGIN_MM,
+            "panels": geo,
+            "elements_units": "norm",
+        }
+        core.exec(
+            "INSERT OR IGNORE INTO comic_pages VALUES(?,?,?,?,?,?,?,?)",
+            (core.uid(), pid, p, "draft", json.dumps(layout), None, t, t),
+        )
         row = core.one("SELECT * FROM comic_pages WHERE project_id=? AND page_no=?", (pid, p))
         for x in range(1, len(geo) + 1):
-            core.exec("INSERT OR IGNORE INTO comic_panels VALUES(?,?,?,?,?,?,?,?,?,?)",
-                      (core.uid(), row["id"], x, f"Tavola {p}, vignetta {x}", "", "[]", None, "draft", t, t))
+            core.exec(
+                "INSERT OR IGNORE INTO comic_panels VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (core.uid(), row["id"], x, f"Tavola {p}, vignetta {x}", "", "[]", None, "draft", t, t),
+            )
     return pages(pid)
 
 
@@ -46,8 +65,11 @@ def _panel_art(pid, page, panel_no, panel):
     if not asset_id and panel_no == 1:
         lay = json.loads(page["layout_json"] or "{}")
         if lay.get("spread") == "right":  # doppia pagina: usa l'illustrazione della pagina sinistra
-            prev = core.one("SELECT p.asset_id FROM comic_panels p JOIN comic_pages g ON g.id=p.page_id "
-                            "WHERE g.project_id=? AND g.page_no=? AND p.panel_no=1", (pid, page["page_no"] - 1))
+            prev = core.one(
+                "SELECT p.asset_id FROM comic_panels p JOIN comic_pages g ON g.id=p.page_id "
+                "WHERE g.project_id=? AND g.page_no=? AND p.panel_no=1",
+                (pid, page["page_no"] - 1),
+            )
             asset_id = prev["asset_id"] if prev else None
     if not asset_id:
         return None
@@ -84,7 +106,14 @@ def compose_report(pid, page_id, mode="print", dpi=None, preview=False):
     panels = core.rows("SELECT * FROM comic_panels WHERE page_id=? ORDER BY panel_no", (page_id,))
     border = max(1, round(px(m["border_mm"])))
     spread = layout.get("spread")
-    report = {"page_no": page["page_no"], "dpi": dpi, "mode": mode, "size_px": list(canvas.size), "panels": [], "elements": []}
+    report = {
+        "page_no": page["page_no"],
+        "dpi": dpi,
+        "mode": mode,
+        "size_px": list(canvas.size),
+        "panels": [],
+        "elements": [],
+    }
     for i, geo in enumerate(layout["panels"]):
         panel = panels[i] if i < len(panels) else None
         pts = []
@@ -98,7 +127,12 @@ def compose_report(pid, page_id, mode="print", dpi=None, preview=False):
         bx0, by0, bx1, by1 = int(min(xs)), int(min(ys)), int(max(xs)) + 1, int(max(ys)) + 1
         bw, bh = bx1 - bx0, by1 - by0
         art = _panel_art(pid, page, i + 1, panel)
-        info = {"panel_no": i + 1, "panel_id": panel["id"] if panel else None, "box_px": [bx0, by0, bw, bh], "has_art": art is not None}
+        info = {
+            "panel_no": i + 1,
+            "panel_id": panel["id"] if panel else None,
+            "box_px": [bx0, by0, bw, bh],
+            "has_art": art is not None,
+        }
         if art is not None:
             if spread in ("left", "right") and i == 0 and geo.get("bleed"):
                 full = ImageOps.fit(art, (bw * 2, bh), Image.LANCZOS)
@@ -132,10 +166,24 @@ def compose_report(pid, page_id, mode="print", dpi=None, preview=False):
                 tx, ty = tx / 800, ty / 1100
             st["tail_px"] = (ox + tx * W, oy + ty * H)
         el_px = (ox + x * W, oy + y * H, w * W, h * H)
-        r = lettering.draw_balloon(canvas, el_px, e["element_type"], e["content"], st, dpi, family, bool(m["uppercase"]))
-        outside = el_px[0] < safe[0] - 1 or el_px[1] < safe[1] - 1 or el_px[0] + el_px[2] > safe[2] + 1 or el_px[1] + el_px[3] > safe[3] + 1
-        report["elements"].append({"id": e["id"], "type": e["element_type"], **r, "outside_safe": bool(outside and e["element_type"] != "sfx"),
-                                   "box_norm": [x, y, w, h]})
+        r = lettering.draw_balloon(
+            canvas, el_px, e["element_type"], e["content"], st, dpi, family, bool(m["uppercase"])
+        )
+        outside = (
+            el_px[0] < safe[0] - 1
+            or el_px[1] < safe[1] - 1
+            or el_px[0] + el_px[2] > safe[2] + 1
+            or el_px[1] + el_px[3] > safe[3] + 1
+        )
+        report["elements"].append(
+            {
+                "id": e["id"],
+                "type": e["element_type"],
+                **r,
+                "outside_safe": bool(outside and e["element_type"] != "sfx"),
+                "box_norm": [x, y, w, h],
+            }
+        )
     if m["page_numbers"] and not any(g.get("bleed") and not g.get("inset") for g in layout["panels"]):
         n = str(page["page_no"])
         f = lettering.font("Montserrat", px(2.6))
@@ -147,7 +195,12 @@ def compose_report(pid, page_id, mode="print", dpi=None, preview=False):
         d.text((nx, oy + H - px(m["safe_mm"]) + px(1)), n, fill="#333333", font=f)
     out = core.EX / pid
     out.mkdir(parents=True, exist_ok=True)
-    name = f"comic_page_{page['page_no']:03}" + ("" if mode == "print" else "_screen") + ("_preview" if preview else "") + ".jpg"
+    name = (
+        f"comic_page_{page['page_no']:03}"
+        + ("" if mode == "print" else "_screen")
+        + ("_preview" if preview else "")
+        + ".jpg"
+    )
     f = out / name
     if m["color_mode"] == "grayscale":
         canvas = canvas.convert("L")

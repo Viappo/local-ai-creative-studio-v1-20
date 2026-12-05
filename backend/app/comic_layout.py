@@ -50,8 +50,19 @@ def meta(pid):
     return m
 
 
-FIELDS = ("format", "reading_direction", "bleed_mm", "safe_mm", "gutter_mm", "border_mm", "dpi", "lettering_font", "uppercase",
-          "page_numbers", "color_mode")
+FIELDS = (
+    "format",
+    "reading_direction",
+    "bleed_mm",
+    "safe_mm",
+    "gutter_mm",
+    "border_mm",
+    "dpi",
+    "lettering_font",
+    "uppercase",
+    "page_numbers",
+    "color_mode",
+)
 
 
 def save_meta(pid, x):
@@ -66,7 +77,10 @@ def save_meta(pid, x):
     if "color_mode" in v and v["color_mode"] not in ("rgb", "cmyk", "grayscale"):
         raise InvalidInput("Colore: rgb, cmyk, grayscale")
     if v:
-        core.exec(f"UPDATE comic_meta SET {','.join(k + '=?' for k in v)},updated_at=? WHERE project_id=?", (*v.values(), core.now(), pid))
+        core.exec(
+            f"UPDATE comic_meta SET {','.join(k + '=?' for k in v)},updated_at=? WHERE project_id=?",
+            (*v.values(), core.now(), pid),
+        )
     return meta(pid)
 
 
@@ -102,8 +116,10 @@ def compute(preset: str, W: float, H: float, margin=DEFAULT_MARGIN_MM, gutter=4.
         iw, ih = 0.36, 0.26
         x0 = 1 - margin / W - iw if not rtl else margin / W
         y0 = 1 - margin / H - ih
-        return [{"poly": [[0, 0], [1, 0], [1, 1], [0, 1]], "bleed": True},
-                {"poly": [[x0, y0], [x0 + iw, y0], [x0 + iw, y0 + ih], [x0, y0 + ih]], "bleed": False, "inset": True}]
+        return [
+            {"poly": [[0, 0], [1, 0], [1, 1], [0, 1]], "bleed": True},
+            {"poly": [[x0, y0], [x0 + iw, y0], [x0 + iw, y0 + ih], [x0, y0 + ih]], "bleed": False, "inset": True},
+        ]
     L, T, R, B = margin, margin, W - margin, H - margin
     total_h = sum(t[0] for t in spec)
     avail_h = (B - T) - gutter * (len(spec) - 1)
@@ -125,7 +141,12 @@ def compute(preset: str, W: float, H: float, margin=DEFAULT_MARGIN_MM, gutter=4.
             left = ((L, T), (L, B)) if ci == 0 else ((x + vslant / 2, y), (x - vslant / 2, yb))
             xr = x + w
             right = ((R, T), (R, B)) if ci == len(widths) - 1 else ((xr + vslant / 2, y), (xr - vslant / 2, yb))
-            corners = [_intersect(*top, *left), _intersect(*top, *right), _intersect(*bottom, *right), _intersect(*bottom, *left)]
+            corners = [
+                _intersect(*top, *left),
+                _intersect(*top, *right),
+                _intersect(*bottom, *right),
+                _intersect(*bottom, *left),
+            ]
             tier.append({"poly": [[round(px / W, 5), round(py / H, 5)] for px, py in corners], "bleed": False})
             x = xr + gutter
         if rtl:  # specchio: la prima vignetta di ogni riga finisce a destra e resta prima nell'ordine di lettura
@@ -151,9 +172,15 @@ def page_layout(pid, page) -> dict:
     m = meta(pid)
     W, H = page_size(pid)
     preset = legacy_to_preset(lay)
-    return {**lay, "preset": preset, "units": "norm",
-            "panels": compute(preset, W, H, lay.get("margin_mm", DEFAULT_MARGIN_MM), m["gutter_mm"], m["reading_direction"] == "rtl"),
-            "elements_units": lay.get("elements_units", "px800" if "grid" in lay else "norm")}
+    return {
+        **lay,
+        "preset": preset,
+        "units": "norm",
+        "panels": compute(
+            preset, W, H, lay.get("margin_mm", DEFAULT_MARGIN_MM), m["gutter_mm"], m["reading_direction"] == "rtl"
+        ),
+        "elements_units": lay.get("elements_units", "px800" if "grid" in lay else "norm"),
+    }
 
 
 def apply_preset(pid, page_id, preset, margin_mm=None, spread=None):
@@ -169,17 +196,37 @@ def apply_preset(pid, page_id, preset, margin_mm=None, spread=None):
     panels = compute(preset, W, H, margin, m["gutter_mm"], m["reading_direction"] == "rtl")
     rows = core.rows("SELECT * FROM comic_panels WHERE page_id=? ORDER BY panel_no", (page_id,))
     if len(rows) > len(panels):
-        extra = rows[len(panels):]
+        extra = rows[len(panels) :]
         if any(r["asset_id"] or (r["caption"] or "").strip() for r in extra):
-            raise Conflict(f"Il layout ha {len(panels)} vignette ma la tavola ne ha {len(rows)} gia lavorate",
-                           hint="Scegli un layout con piu vignette o svuota prima quelle in eccesso.")
+            raise Conflict(
+                f"Il layout ha {len(panels)} vignette ma la tavola ne ha {len(rows)} gia lavorate",
+                hint="Scegli un layout con piu vignette o svuota prima quelle in eccesso.",
+            )
         for r in extra:
             core.exec("DELETE FROM comic_panels WHERE id=?", (r["id"],))
     for k in range(len(rows) + 1, len(panels) + 1):
-        core.exec("INSERT INTO comic_panels VALUES(?,?,?,?,?,?,?,?,?,?)",
-                  (core.uid(), page_id, k, f"Tavola {page['page_no']}, vignetta {k}", "", "[]", None, "draft", core.now(), core.now()))
-    layout = {"preset": preset, "units": "norm", "margin_mm": margin, "panels": panels,
-              "elements_units": old.get("elements_units", "px800" if "grid" in old else "norm")}
+        core.exec(
+            "INSERT INTO comic_panels VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                core.uid(),
+                page_id,
+                k,
+                f"Tavola {page['page_no']}, vignetta {k}",
+                "",
+                "[]",
+                None,
+                "draft",
+                core.now(),
+                core.now(),
+            ),
+        )
+    layout = {
+        "preset": preset,
+        "units": "norm",
+        "margin_mm": margin,
+        "panels": panels,
+        "elements_units": old.get("elements_units", "px800" if "grid" in old else "norm"),
+    }
     if spread in ("left", "right"):
         layout["spread"] = spread
     return board_editor.save_layout(pid, page_id, layout)

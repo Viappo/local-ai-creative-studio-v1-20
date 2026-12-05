@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.24.0 - 5 dicembre 2026 - Fase P3 Voce e audio
+
+### Nuovo
+- **Audio Studio** (pagina dedicata): voci e take, casting, dialoghi, effetti e ambienze, mixer, QC e consegna.
+- **Secondo motore vocale: Chatterbox Multilingual** (MIT, 23 lingue, italiano incluso): voci espressive
+  (espressivita, temperatura, seme) e clonazione zero-shot da un campione di 10-30 secondi. La clonazione richiede la
+  dichiarazione di consenso della persona registrata, salvata con la voce; il campione viene controllato (durata,
+  clipping, rumore). Gira in un ambiente Python dedicato (3.14) con PyTorch CUDA 12.8 o CPU.
+- **Casting**: provini della stessa battuta con piu candidati, ascolto affiancato con le misure (intonazione,
+  variabilita, velocita, timbro), proposta dei candidati dall'LLM locale in base al personaggio, scelta che crea la
+  voce del personaggio nel registro.
+- **Coerenza della voce**: ogni take e analizzata; il profilo della voce nasce dalle take approvate e le take che se
+  ne discostano (intonazione, velocita, timbro, livello) vengono segnalate con il motivo.
+- **Dialoghi a piu voci**: le scene vengono divise in battute (formato "NOME: battuta", trattino lungo all'italiana,
+  virgolette basse) e lette dalla voce di ciascun personaggio, con il narratore per il resto.
+- **Effetti, Foley e ambienze** generati in locale con **Stable Audio 3 Small SFX** via ComfyUI (varianti, fino a 2
+  minuti), ambienze rese loop senza stacco, importazione di suoni propri con licenza obbligatoria, libreria con ricerca.
+- **Cue sheet dalle scene**: l'LLM propone un'ambienza per scena ed effetti/Foley ancorati alle frasi del testo; i
+  suoni si generano in blocco.
+- **Mixer multitraccia**: tracce voce/musica/effetti/Foley/ambienze, clip con inizio, offset, durata, guadagno, fade e
+  loop; gain e pan per traccia, mute, solo, ducking della musica e delle ambienze sotto la voce; montaggio automatico
+  dal progetto (voce in ordine narrativo, ambienze per scena, effetti ai punti del cue sheet, tappeto musicale);
+  forme d'onda e trascinamento delle clip nell'interfaccia.
+- **Mastering e consegna**: rendering in un unico grafo FFmpeg, mastering a due passaggi sul preset (podcast -16 LUFS,
+  audiolibro ACX, broadcast EBU R128, streaming -14, film -24), master WAV 24 bit + MP3, stems per traccia.
+- **QC audio completo** (sez. 22): loudness integrata, true peak, clipping digitale, silenzi iniziali/finali/interni,
+  rumore di fondo, DC offset; esito per preset; integrato nel quality gate del progetto.
+- **Mix sotto il video**: il render del video puo usare una sessione del mixer come colonna sonora.
+- Programma parlato esportabile su qualsiasi preset con esito del QC.
+
+### Installazione
+- Profilo AUDIO esteso: Chatterbox, ComfyUI, Stable Audio 3 Small SFX, encoder T5Gemma.
+- L'installer crea ambienti Python dedicati con PyTorch adatto alla GPU per i motori con dipendenze incompatibili.
+- Nuova dipendenza dell'app: numpy (analisi audio).
+
 ## 1.23.0 - 5 dicembre 2026 - Fase P2 Fumetto
 
 ### Nuovo

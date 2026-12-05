@@ -43,6 +43,7 @@
         <div class="grid">
           <div class="card">
             <h2>Voci del progetto</h2>
+            <p><a href="#" onclick="location.href='/static/audio.html?project='+encodeURIComponent(new URLSearchParams(location.search).get('project'));return false">Apri l'Audio Studio</a> per casting, clonazione, dialoghi, effetti, mixer e QC.</p>
             <div id="vlist"></div>
             <div class="row"><input id="vname" placeholder="Nome voce (es. Narratore)" /><select id="vmodel"></select></div>
             <div class="row"><label>Velocita <input id="vspeed" type="number" step="0.05" value="1.0" min="0.5" max="2" /></label>

@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.23.0
+# Local AI Creative Studio 1.24.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -15,7 +15,7 @@ partendo da una conversazione, con motori open source installati sul tuo PC. Nes
 | --- | --- | --- |
 | CORE / BOOK | App, Ollama + LLM (Qwen3), embedding, FFmpeg | ~10 GB |
 | COMIC | + ComfyUI, SDXL, IP-Adapter (identita personaggi) | +16 GB |
-| AUDIO | + Piper TTS e voci italiane | +0,2 GB |
+| AUDIO | + Piper e voci italiane, Chatterbox (voci espressive e clonazione con consenso), ComfyUI + Stable Audio 3 Small SFX (effetti, Foley, ambienze) | +16 GB |
 | MUSIC | + ComfyUI, ACE-Step (brani completi), Demucs (stems) | +14 GB |
 | VIDEO | + ComfyUI, Wan 2.1 T2V 1.3B (adatto a 8 GB VRAM) | +15 GB |
 | ANIMATION | VIDEO + Blender opzionale (winget) | +1 GB |
@@ -66,7 +66,7 @@ I profili restano "non certificati" finche non vengono provati su hardware reale
 | --- | --- | --- |
 | Libro | Book Editor, Story Architect, scrittura per beat, versioni, revisione (continuita, struttura, stile, redazione, bozze), PDF di stampa impaginato con preflight, DOCX, EPUB, copertine ebook e stampa | Ollama + ComfyUI (illustrazione) |
 | Fumetto | 8 formati editoriali (comic USA, BD, manga B6/A5, graphic novel...), 12 gabbie con tagli obliqui, splash a vivo, doppie pagine, lettura manga; lettering professionale (balloon, pensiero, urlo, sussurro, didascalie, SFX) con auto-lettering dalla sceneggiatura; QA visivo; PDF di stampa 300 dpi con abbondanza, crocini e TrimBox; PDF digitale e CBZ con ComicInfo; copertine | Ollama (+ Qwen2.5-VL per il QA identita) + ComfyUI/SDXL |
-| Voce/Audio | Voice Registry, take, dizionario pronunce, QC loudness, master WAV/MP3 a -16 LUFS | Piper + FFmpeg |
+| Voce/Audio | Audio Studio: Voice Registry, casting con provini e proposta dell'LLM, clonazione della voce con consenso, coerenza tra take, dialoghi a piu voci dalle scene, effetti/Foley/ambienze generati o importati con cue sheet dalle scene, mixer multitraccia (gain, pan, fade, loop, mute/solo, ducking), mastering su preset (podcast, audiolibro ACX, EBU R128, streaming, film), stems, QC completo (loudness, true peak, clipping, silenzi, rumore di fondo), mix sotto il video | Piper + Chatterbox + Stable Audio 3 (ComfyUI) + FFmpeg |
 | Musica | Create Simple/Custom, testi generati, varianti, crop/fade/split/master, stems, export | ACE-Step + FFmpeg + Demucs |
 | Film/Animazione | Shot list dalle scene, text-to-video, timeline con audio, master MP4 | Wan 2.1 + FFmpeg |
 | Videogioco | Visual novel Godot giocabile dalle scene scritte, validata con Godot headless | Ollama + Godot |
@@ -79,12 +79,12 @@ image-to-video, lip sync, editor GDD/quest, desktop app Tauri, cloud.
 
 ```
 backend/app/        API FastAPI, Provider Layer (providers/), pipeline, writer, voice, music, video_gen, backup, hardware
-backend/static/     interfaccia web (Progetti, Studio Musica/Voce/Video, Sistema, Board, Batch, Chat, Avanzato)
+backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio, Studio Musica/Video, Sistema, Batch, Chat, Avanzato)
 database/migrations SQLite + FTS5, migrazioni transazionali
-workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1, ACE-Step)
+workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1, ACE-Step, Stable Audio 3 SFX)
 installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1) e manifest componenti
 launcher/           Process Supervisor in Go -> bin/StudioLauncher.exe
-tests/              79 test pytest (cartelle temporanee, mai i dati reali)
+tests/              pytest (cartelle temporanee, mai i dati reali)
 assets/fonts/       EB Garamond e Montserrat (OFL) per impaginazione e copertine
 ```
 

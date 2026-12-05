@@ -303,20 +303,49 @@ function Install-Venv([string]$id, $spec) {
     Write-Ok "Ambiente '$($spec.name)' sincronizzato con $($spec.lock) (hash verificati)"
 }
 
-function Install-Pip([string]$id, $spec) {
+function Install-TorchFor([string]$py, $gpu) {
+    # PyTorch nell'ambiente indicato: CUDA 12.8 per NVIDIA (anche RTX serie 50), CPU negli altri casi.
+    if ($gpu -and $gpu.backend -eq 'cuda') {
+        Invoke-Uv @('pip', 'install', '--python', $py, 'torch', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cu128') | Out-Host
+    } else {
+        Write-Warn2 'Ambiente senza CUDA: il motore funzionera su CPU (piu lento).'
+        Invoke-Uv @('pip', 'install', '--python', $py, 'torch', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cpu') | Out-Host
+    }
+    return (& $py -c "import torch;print(torch.__version__)").Trim()
+}
+
+function Install-Pip([string]$id, $spec, $gpu) {
     $py = Get-VenvPython $spec.venv
+    $constraint = @()
+    if ($spec.PSObject.Properties['create_venv']) {
+        # ambiente dedicato (es. 'tts'): dipendenze incompatibili con ComfyUI restano separate
+        $venv = Join-Path (Get-DataPath 'tools') "venvs\$($spec.venv)"
+        if (-not (Test-Path $py)) { Invoke-Uv @('venv', $venv, '--python', $spec.create_venv.python, '--seed') }
+        if ($spec.create_venv.torch -eq 'auto') {
+            $tv = Install-TorchFor $py $gpu
+            $cfile = Join-Path (Get-DataPath 'cache') "torch-constraints-$($spec.venv).txt"
+            $ta = (& $py -c "import torchaudio;print(torchaudio.__version__)").Trim()
+            Set-Content -Path $cfile -Value @("torch==$tv", "torchaudio==$ta") -Encoding ASCII
+            $constraint = @('--constraint', $cfile)
+        }
+    }
     if (-not (Test-Path $py)) { Fail "Ambiente '$($spec.venv)' mancante per $($spec.label)" }
     if ($spec.PSObject.Properties['lock']) {
         Invoke-Uv @('pip', 'install', '--python', $py, '--require-hashes', '-r', (Join-Path $script:AppRoot $spec.lock))
         $ver = $spec.lock
     } else {
-        Invoke-Uv (@('pip', 'install', '--python', $py) + @($spec.packages))
+        Invoke-Uv (@('pip', 'install', '--python', $py) + @($spec.packages) + $constraint)
         $ver = ($spec.packages -join ' ')
     }
     if ($spec.PSObject.Properties['post'] -and $spec.post -eq 'demucs-weights') {
         $env:TORCH_HOME = Join-Path (Get-DataPath 'models') 'torch'
         & $py -c "from demucs.pretrained import get_model; get_model('htdemucs')"
         if ($LASTEXITCODE -ne 0) { Write-Warn2 'Pesi Demucs non scaricati ora: verranno scaricati al primo utilizzo' }
+    }
+    if ($spec.PSObject.Properties['post'] -and $spec.post -eq 'chatterbox-weights') {
+        $env:HF_HOME = Join-Path (Get-DataPath 'models') 'huggingface'
+        & $py -c "from chatterbox.mtl_tts import ChatterboxMultilingualTTS as M; M.from_pretrained(device='cpu')"
+        if ($LASTEXITCODE -ne 0) { Write-Warn2 'Pesi Chatterbox non scaricati ora: verranno scaricati al primo utilizzo' }
     }
     Set-LockEntry $id @{ version = $ver; python = $py; license = $spec.license }
     Write-Ok "$($spec.label) installato"
@@ -447,7 +476,7 @@ function Install-Components([string[]]$ids, $manifest, $gpu, [string]$hwProfile)
                     'github'      { Install-Github $id $spec }
                     'uv-python'   { Install-UvPython $id $spec }
                     'venv'        { Install-Venv $id $spec }
-                    'pip'         { Install-Pip $id $spec }
+                    'pip'         { Install-Pip $id $spec $gpu }
                     'git-archive' { Install-GitArchive $id $spec $gpu }
                     'winget'      { Install-Winget $id $spec }
                     'hf'          { Install-HfFile $id $spec }

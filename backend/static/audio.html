@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Audio Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <link rel="stylesheet" href="/static/audio.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1 id="ptitle">Audio Studio</h1>
+        <div class="row" style="flex: 0 0 auto">
+          <button onclick="location.href='/static/media.html?project=' + encodeURIComponent(pid)">STUDIO MUSICA · VIDEO</button>
+          <button onclick="location.href='/'">← PROGETTI</button>
+        </div>
+      </header>
+      <nav>
+        <button data-t="voices" onclick="tab('voices')">VOCI E TAKE</button
+        ><button data-t="casting" onclick="tab('casting')">CASTING</button
+        ><button data-t="dialogue" onclick="tab('dialogue')">DIALOGHI</button
+        ><button data-t="sounds" onclick="tab('sounds')">EFFETTI E AMBIENZE</button
+        ><button data-t="mixer" onclick="tab('mixer')">MIXER</button
+        ><button data-t="qc" onclick="tab('qc')">QC E CONSEGNA</button>
+      </nav>
+
+      <!-- VOCI -->
+      <section id="voices" class="tab">
+        <div class="grid">
+          <div class="card">
+            <h2>Voice Registry</h2>
+            <div id="vlist"></div>
+            <h3>Nuova voce / modifica</h3>
+            <div class="row">
+              <input id="vname" placeholder="Nome (es. Narratore, Ada)" />
+              <select id="vengine" onchange="fillModels()"><option value="piper">Piper (veloce)</option><option value="chatterbox">Chatterbox (espressiva)</option></select>
+            </div>
+            <div class="row"><select id="vmodel"></select><select id="vchar"></select></div>
+            <div class="row">
+              <label>Velocita <input id="vspeed" type="number" step="0.05" value="1.0" min="0.5" max="2" /></label>
+              <label>Espressivita <input id="vexa" type="number" step="0.05" value="0.5" min="0.25" max="2" /></label>
+              <label>Lingua <input id="vlang" value="it" maxlength="2" /></label>
+            </div>
+            <details>
+              <summary>Clona da un campione (Chatterbox)</summary>
+              <p class="muted">Carica 10-30 secondi di parlato pulito, senza musica ne rumore. Serve l'autorizzazione della persona registrata.</p>
+              <input type="file" id="vref" accept="audio/*" />
+              <input id="vspeaker" placeholder="Nome della persona registrata" />
+              <label class="chk"><input type="checkbox" id="vconsent" /> Dichiaro che la voce e mia o che ho l'autorizzazione scritta della persona a clonarla e usarla in questo progetto.</label>
+            </details>
+            <button onclick="saveVoice()">SALVA VOCE</button>
+            <h3>Dizionario pronunce</h3>
+            <div id="plist"></div>
+            <div class="row"><input id="pterm" placeholder="Termine" /><input id="pspoken" placeholder="Si legge" /><button onclick="savePron()">AGGIUNGI</button></div>
+          </div>
+          <div class="card">
+            <h2>Take</h2>
+            <div class="row"><select id="tvoice"></select><select id="tnode"><option value="">Testo libero</option></select></div>
+            <textarea id="ttext" rows="4" placeholder="Testo da leggere (o scegli una scena)"></textarea>
+            <div class="row">
+              <button onclick="newTake()">GENERA TAKE</button>
+              <button onclick="narrate()">NARRA LE SCENE SCRITTE</button>
+              <button onclick="consistency()">CONTROLLA COERENZA</button>
+            </div>
+            <div id="tout" class="report"></div>
+            <div id="tlist"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CASTING -->
+      <section id="casting" class="tab hidden">
+        <div class="grid">
+          <div class="card">
+            <h2>Provini</h2>
+            <select id="cchar" onchange="loadAuditions()"></select>
+            <input id="cline" placeholder="Battuta di prova (vuoto = battuta standard)" />
+            <div class="row">
+              <button onclick="suggest()">PROPONI CANDIDATI (LLM)</button>
+              <button onclick="auditionAll()">PROVINO CON TUTTE LE VOCI</button>
+            </div>
+            <div id="ccands"></div>
+          </div>
+          <div class="card">
+            <h2>Ascolto a confronto</h2>
+            <p class="muted">Intonazione (Hz), variabilita (semitoni), velocita (parole/s), timbro (centroide Hz).</p>
+            <div id="caud"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DIALOGHI -->
+      <section id="dialogue" class="tab hidden">
+        <div class="card">
+          <h2>Scena a piu voci</h2>
+          <p class="muted">Formati riconosciuti: "NOME: battuta", dialogo con trattino lungo (— Battuta, — disse Ada.) e virgolette «...». Il resto lo legge il Narratore.</p>
+          <div class="row"><select id="dnode" onchange="loadDialogue()"></select><button onclick="renderDialogue()">GENERA LE BATTUTE</button></div>
+          <div id="dout" class="report"></div>
+          <div id="dlines"></div>
+        </div>
+      </section>
+
+      <!-- SUONI -->
+      <section id="sounds" class="tab hidden">
+        <div class="grid">
+          <div class="card">
+            <h2>Genera</h2>
+            <div class="row">
+              <select id="scat"><option value="sfx">Effetto sonoro</option><option value="foley">Foley</option><option value="ambience">Ambienza (loop)</option></select>
+              <label>Durata (s) <input id="sdur" type="number" value="6" min="1" max="120" /></label>
+              <label>Varianti <input id="svar" type="number" value="2" min="1" max="4" /></label>
+            </div>
+            <textarea id="sprompt" rows="3" placeholder="Descrizione in inglese, fisica e concreta (es. heavy wooden door creaks open slowly, large stone hall)"></textarea>
+            <input id="sname" placeholder="Nome in libreria (facoltativo)" />
+            <button onclick="genSound()">GENERA</button>
+            <p class="muted">Motore: Stable Audio 3 Small SFX via ComfyUI (profilo AUDIO).</p>
+            <h3>Importa un tuo suono</h3>
+            <input type="file" id="sfile" accept="audio/*" />
+            <div class="row"><select id="icat"><option value="sfx">Effetto</option><option value="foley">Foley</option><option value="ambience">Ambienza</option><option value="music_bed">Tappeto musicale</option><option value="other">Altro</option></select>
+              <input id="ilic" placeholder="Licenza (es. CC0, registrazione propria)" /></div>
+            <button onclick="importSound()">IMPORTA</button>
+          </div>
+          <div class="card">
+            <h2>Cue sheet dalle scene</h2>
+            <div class="row"><button onclick="makeCues()">PROPONI SUONI DALLE SCENE (LLM)</button><button onclick="genCues()">GENERA I SUONI DEI CUE</button></div>
+            <div id="cues"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Libreria</h2>
+          <div class="row"><select id="lcat" onchange="loadLibrary()"><option value="">Tutte</option><option value="sfx">Effetti</option><option value="foley">Foley</option><option value="ambience">Ambienze</option><option value="music_bed">Tappeti</option></select><input id="lq" placeholder="Cerca" oninput="loadLibrary()" /></div>
+          <div id="lib"></div>
+        </div>
+      </section>
+
+      <!-- MIXER -->
+      <section id="mixer" class="tab hidden">
+        <div class="card">
+          <div class="row">
+            <select id="msess" onchange="loadSession()"></select>
+            <button onclick="newSession()">NUOVA SESSIONE</button>
+            <select id="mmusic"><option value="">Senza tappeto musicale</option></select>
+            <button onclick="autoSession()">MONTA DAL PROGETTO</button>
+          </div>
+          <div id="mhead" class="row"></div>
+        </div>
+        <div class="card mixer">
+          <div id="ruler"></div>
+          <div id="mtracks"></div>
+          <div class="row">
+            <input id="ntname" placeholder="Nuova traccia" /><select id="ntkind"><option value="voice">Voce</option><option value="music">Musica</option><option value="sfx">Effetti</option><option value="foley">Foley</option><option value="ambience">Ambienze</option><option value="other">Altro</option></select>
+            <button onclick="addTrack()">+ TRACCIA</button>
+            <label>Zoom <input id="mzoom" type="range" min="10" max="200" value="40" oninput="drawSession()" /></label>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="card"><h3>Clip selezionata</h3><div id="minsp" class="muted">Clicca una clip. Trascinala per spostarla nel tempo.</div></div>
+          <div class="card"><h3>Render e QC del master</h3><button onclick="renderMix()">RENDER MASTER + STEMS</button><div id="mrender" class="report"></div></div>
+        </div>
+      </section>
+
+      <!-- QC -->
+      <section id="qc" class="tab hidden">
+        <div class="grid">
+          <div class="card">
+            <h2>Controllo di un file</h2>
+            <select id="qasset"></select>
+            <select id="qpreset"></select>
+            <button onclick="qcAsset()">ANALIZZA</button>
+            <div id="qout" class="report"></div>
+          </div>
+          <div class="card">
+            <h2>Programma parlato</h2>
+            <p class="muted">Unisce la take migliore di ogni scena in ordine narrativo e la normalizza sul preset.</p>
+            <select id="ppreset"></select>
+            <button onclick="exportProgram()">ESPORTA WAV + MP3</button>
+            <div id="pout" class="report"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/audio.js"></script>
+  </body>
+</html>

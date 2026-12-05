@@ -117,6 +117,14 @@ class FakeLLM:
             data = {"shots": [{"prompt_en": "slow dolly shot of a lighthouse at night"}]}
         elif "lyrics" in props:
             data = {"lyrics": "[verse]\nMare di notte\n[chorus]\nLuce lontana"}
+        elif "picks" in props:  # casting: i primi due candidati
+            data = {"picks": [{"candidate": 0, "reason": "timbro caldo e maturo", "speed": 0.9},
+                              {"candidate": 1, "reason": "piu espressiva", "exaggeration": 0.7}]}
+        elif "cues" in props:  # cue sheet: un'ambienza e un effetto ancorato a una frase del testo
+            data = {"cues": [{"category": "ambience", "description": "Mare in tempesta", "prompt_en": "stormy sea waves crashing, wind",
+                              "anchor_text": "", "duration": 20},
+                             {"category": "foley", "description": "Passi sulle scale di ferro", "prompt_en": "footsteps on iron stairs",
+                              "anchor_text": "sale le scale del faro", "duration": 3}]}
         elif "matches" in props:  # QA visivo (modello vision): il prompt indica se simulare un'incoerenza
             ok = "Ada" in user and "images" in job["messages"][-1] and "capelli blu" not in user
             data = {"matches": ok, "score": 0.9 if ok else 0.3, "differences": [] if ok else ["capelli di colore diverso"]}
@@ -151,12 +159,12 @@ def _png(color=(30, 60, 120), size=(320, 400)):
     return b.getvalue()
 
 
-def _media(kind, tmp):
+def _media(kind, tmp, freq=440, seconds=3):
     if not FFMPEG:
         return b"fake-" + kind.encode()
     out = Path(tmp) / ("x.mp4" if kind == "video" else "x.flac")
     src = ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=16:duration=1"] if kind == "video" else \
-        ["-f", "lavfi", "-i", "sine=frequency=440:duration=3"]
+        ["-f", "lavfi", "-i", f"sine=frequency={freq}:duration={seconds}", "-ac", "2"]
     subprocess.run([FFMPEG, "-y", "-loglevel", "error", *src, str(out)], check=True)
     return out.read_bytes()
 
@@ -173,7 +181,10 @@ class FakeComfy:
             if "SaveVideo" in classes:
                 f = {"meta": {"filename": "shot_00001.mp4", "type": "output", "kind": "images"}, "data": _media("video", tmp)}
             elif "SaveAudio" in classes:
-                f = {"meta": {"filename": "music_00001.flac", "type": "output", "kind": "audio"}, "data": _media("audio", tmp)}
+                seed = next((n["inputs"].get("seed") for n in g.values() if n.get("class_type") == "KSampler"), 0) or 0
+                secs = next((n["inputs"].get("seconds") for n in g.values() if "LatentAudio" in (n.get("class_type") or "")), 3)
+                f = {"meta": {"filename": "audio_00001.flac", "type": "output", "kind": "audio"},
+                     "data": _media("audio", tmp, 200 + int(seed) % 600, min(float(secs or 3), 40))}
             else:
                 f = {"meta": {"filename": "comic_00001.png", "type": "output", "kind": "images"}, "data": _png()}
         return {"prompt_id": "p-" + str(len(self.graphs)), "files": [f], "outputs_meta": [f["meta"]]}
@@ -201,6 +212,27 @@ def fake_comfy(monkeypatch, lacs_home):
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(b"0")
     return f
+
+
+@pytest.fixture
+def fake_chatterbox(monkeypatch):
+    """Chatterbox simulato: una sinusoide per battuta; 'ACUTO' nel testo alza l'intonazione (test di coerenza)."""
+    c = providers.chatterbox()
+    calls = []
+
+    def execute(job):
+        calls.append(job)
+        for it in job["items"]:
+            f0 = 330 if "ACUTO" in it["text"] else 150
+            dur = max(1.5, 0.35 * len(it["text"].split()))
+            subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=frequency={f0}:duration={dur}",
+                            "-af", "volume=0.6", "-ar", "24000", it["output"]], check=True)
+        return {"outputs": [i["output"] for i in job["items"]], "outputs_meta": []}
+
+    monkeypatch.setattr(c, "execute", execute)
+    monkeypatch.setattr(c, "health", lambda: {"ok": True})
+    c.calls = calls
+    return c
 
 
 @pytest.fixture

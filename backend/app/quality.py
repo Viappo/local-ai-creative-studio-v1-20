@@ -141,13 +141,47 @@ def run(pid):
             vq = visual_qa.run(pid)
             s_ = vq["summary"]
             worst = [r for r in vq["results"] if r["status"] in ("failed", "warning")][:12]
-            checks.append(("visual_qa", FAILED if s_["failed"] else WARNING if s_["warning"] else PASSED, {**s_, "problemi": worst}))
+            checks.append(
+                (
+                    "visual_qa",
+                    FAILED if s_["failed"] else WARNING if s_["warning"] else PASSED,
+                    {**s_, "problemi": worst},
+                )
+            )
     if kind in ("film", "animation"):
         shots = core.rows("SELECT status FROM video_shots WHERE project_id=?", (pid,))
         failed = sum(1 for x in shots if x["status"] == "failed")
         checks.append(
             ("video_shots", PASSED if shots and not failed else WARNING, {"shots": len(shots), "failed": failed})
         )
+    if kind == "audio" or core.one("SELECT id FROM voice_takes WHERE project_id=? LIMIT 1", (pid,)):
+        tk = core.rows("SELECT qc_json,status FROM voice_takes WHERE project_id=? AND status!='stale'", (pid,))
+        qcs = [json.loads(t["qc_json"] or "{}") for t in tk]
+        clip = sum(1 for q in qcs if q.get("clipped_runs") or q.get("clipping_risk"))
+        incoh = sum(1 for q in qcs if (q.get("consistency") or {}).get("status") == "warning")
+        checks.append(("voice_takes", PASSED if tk and not clip else WARNING, {"takes": len(tk), "clipping": clip}))
+        checks.append(("voice_consistency", WARNING if incoh else PASSED, {"takes_out_of_profile": incoh}))
+        last = core.one(
+            "SELECT * FROM audio_qc WHERE project_id=? AND subject_type='mix_session' ORDER BY created_at DESC LIMIT 1",
+            (pid,),
+        )
+        if last:
+            d = json.loads(last["details_json"] or "{}")
+            checks.append(
+                (
+                    "audio_master_qc",
+                    {"passed": PASSED, "warning": WARNING}.get(last["status"], FAILED),
+                    {
+                        "preset": last["preset"],
+                        "problems": d.get("problems", []),
+                        "warnings": d.get("warnings", []),
+                        "integrated_lufs": d.get("integrated_lufs"),
+                        "true_peak_dbtp": d.get("true_peak_dbtp"),
+                    },
+                )
+            )
+        elif kind == "audio":
+            checks.append(("audio_master_qc", WARNING, {"motivo": "nessun mix renderizzato"}))
     if kind == "music":
         tr = core.rows("SELECT qc_json FROM music_tracks WHERE project_id=? AND status='ready'", (pid,))
         clip = sum(1 for t in tr if json.loads(t["qc_json"] or "{}").get("clipping_risk"))
