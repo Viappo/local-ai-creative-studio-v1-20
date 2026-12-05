@@ -46,6 +46,8 @@ DEFAULTS: dict = {
         "music_track": "music_ace_step_v1",
         "sound_effect": "sfx_stable_audio_3_small",
         "music_repaint": "music_ace_step_repaint",
+        "video_i2v": "video_wan22_ti2v_5b_i2v",
+        "video_reference": "video_wan21_vace_reference_1_3b",
     },
     "profile": "auto",  # auto | basic | balanced | quality
     "mode": "LOCAL",  # LOCAL | HYBRID | CLOUD (solo LOCAL attivo in questa release)

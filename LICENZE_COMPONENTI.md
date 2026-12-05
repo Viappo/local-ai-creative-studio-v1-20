@@ -38,6 +38,9 @@ FFmpeg (build GPL), ComfyUI, Piper e Blender sono GPL-3.0: vengono eseguiti come
 | Encoder testo T5Gemma per Stable Audio 3 | hf |  | Gemma Terms of Use (tramite Stable Audio 3) |
 | Wan 2.1 T2V 1.3B | hf |  | Apache-2.0 |
 | Encoder testo UMT5-XXL fp8 (Wan) | hf |  | Apache-2.0 |
+| Wan 2.2 TI2V 5B (image-to-video, 8 GB VRAM con offload) | hf |  | Apache-2.0 |
+| VAE Wan 2.2 | hf |  | Apache-2.0 |
+| Wan 2.1 VACE 1.3B (video da immagine di riferimento) | hf |  | Apache-2.0 |
 | VAE Wan 2.1 | hf |  | Apache-2.0 |
 | Voce italiana 'Paola' (medium) | hf |  | vedi MODEL_CARD della voce |
 | Voce italiana 'Riccardo' (x_low) | hf |  | vedi MODEL_CARD della voce |
@@ -50,5 +53,6 @@ FFmpeg (build GPL), ComfyUI, Piper e Blender sono GPL-3.0: vengono eseguiti come
 | Montserrat (Regular, SemiBold, Bold) | titoli di copertina e dorso | SIL Open Font License 1.1 (`assets/fonts/OFL_Montserrat.txt`) |
 | Comic Neue (Regular, Italic, Bold, Bold Italic) | lettering di balloon e didascalie del fumetto | SIL Open Font License 1.1 (`assets/fonts/OFL_ComicNeue.txt`) |
 | Bangers | onomatopee (SFX) del fumetto | SIL Open Font License 1.1 (`assets/fonts/OFL_Bangers.txt`) |
+| Courier Prime (Regular, Bold, Italic) | sceneggiatura in formato standard (PDF Courier 12) | SIL Open Font License 1.1 (`assets/fonts/OFL_CourierPrime.txt`) |
 
 I font vengono incorporati (subset) nei PDF generati, come consentito dalla OFL.

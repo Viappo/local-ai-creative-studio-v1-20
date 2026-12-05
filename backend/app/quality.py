@@ -182,6 +182,24 @@ def run(pid):
             )
         elif kind == "audio":
             checks.append(("audio_master_qc", WARNING, {"motivo": "nessun mix renderizzato"}))
+    if kind in ("film", "animation"):
+        from . import video_qc
+
+        last = video_qc.latest(pid)
+        if last:
+            d = last["details"]
+            checks.append(
+                (
+                    "video_master_qc",
+                    {"passed": PASSED, "warning": WARNING}.get(last["status"], FAILED),
+                    {"preset": last["preset"], "problems": d.get("problems", []), "warnings": d.get("warnings", [])},
+                )
+            )
+        else:
+            checks.append(("video_master_qc", WARNING, {"motivo": "nessun master renderizzato"}))
+        missing = core.one("SELECT COUNT(*) n FROM video_shots WHERE project_id=? AND status!='generated'", (pid,))["n"]
+        if missing:
+            checks.append(("video_shots_pending", WARNING, {"inquadrature_da_generare": missing}))
     if kind == "music":
         tr = core.rows("SELECT qc_json FROM music_tracks WHERE project_id=? AND status='ready'", (pid,))
         clip = sum(1 for t in tr if json.loads(t["qc_json"] or "{}").get("clipping_risk"))

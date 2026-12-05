@@ -1,0 +1,287 @@
+/* Film Studio (P5) */
+.fstudio {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+/* aside/main dentro la griglia: annulla il layout della dashboard */
+.fstudio aside,
+.fstudio main {
+  position: static;
+  margin: 0;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  padding: 20px;
+}
+.litem {
+  padding: 7px 8px;
+  border-bottom: 1px solid #1d2c40;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.litem:hover,
+.litem.sel {
+  background: #12233a;
+}
+#scenes {
+  max-height: 50vh;
+  overflow: auto;
+  margin-bottom: 8px;
+}
+.ehead {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ehead h2 {
+  margin: 0;
+}
+.ehead .grow {
+  flex: 1;
+}
+.chk {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.chk input {
+  width: auto;
+}
+.primary {
+  background: #38d9ff;
+  color: #04111f;
+}
+.danger {
+  background: #4a1b1b;
+}
+.report .bad,
+li.bad {
+  color: #ff8a8a;
+}
+li.warn {
+  color: #f7c531;
+}
+.report .ok {
+  color: #6be39a;
+}
+
+/* pagina di sceneggiatura: carattere e rientri del formato standard */
+.slug input,
+.slug select {
+  font-family: "Courier Prime", "Courier New", monospace;
+  text-transform: uppercase;
+}
+.page-sp {
+  background: #f4f1ea;
+  color: #111;
+  border-radius: 6px;
+  padding: 18px 12px;
+  margin: 10px 0;
+  font-family: "Courier Prime", "Courier New", monospace;
+}
+.el {
+  display: grid;
+  grid-template-columns: 120px 1fr auto;
+  gap: 6px;
+  align-items: start;
+  margin: 4px 0;
+}
+.el select {
+  font-size: 11px;
+  padding: 3px;
+  background: #e2ddd1;
+  color: #333;
+}
+.el textarea {
+  font-family: inherit;
+  font-size: 14px;
+  background: transparent;
+  color: #111;
+  border: 1px dashed transparent;
+  resize: vertical;
+}
+.el textarea:focus {
+  border-color: #9aa;
+  outline: none;
+  background: #fff;
+}
+.el-character textarea {
+  margin-left: 32%;
+  width: 50%;
+  text-transform: uppercase;
+}
+.el-parenthetical textarea {
+  margin-left: 24%;
+  width: 40%;
+  font-style: italic;
+}
+.el-dialogue textarea {
+  margin-left: 16%;
+  width: 62%;
+}
+.el-transition textarea {
+  text-align: right;
+  text-transform: uppercase;
+}
+.el-shot textarea {
+  text-transform: uppercase;
+}
+.elbtn button {
+  padding: 2px 6px;
+  background: #d6d0c2;
+  color: #333;
+}
+.addel button {
+  font-size: 12px;
+}
+
+/* shot list */
+.shot {
+  margin-top: 12px;
+}
+.shotgrid {
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  gap: 14px;
+}
+.shotgrid label {
+  display: block;
+  font-size: 12px;
+  color: #8aa0ba;
+}
+.shotmedia video,
+.shotmedia img,
+#inspector video,
+#inspector img,
+#pvideo video,
+#dout video {
+  width: 100%;
+  border-radius: 6px;
+  background: #000;
+}
+.ph {
+  aspect-ratio: 16/9;
+  display: grid;
+  place-items: center;
+  border: 1px dashed #2a3c55;
+  border-radius: 6px;
+}
+
+/* storyboard */
+.bgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.bframe {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bframe img {
+  width: 100%;
+  border-radius: 4px;
+  border: 1px solid #2a3c55;
+}
+
+/* timeline */
+.tscroll {
+  overflow-x: auto;
+  position: relative;
+  padding-top: 20px;
+}
+.ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 18px;
+  font-size: 10px;
+  color: #5c6f87;
+}
+.ruler span {
+  position: absolute;
+  border-left: 1px solid #22344b;
+  padding-left: 2px;
+}
+.track {
+  display: flex;
+  align-items: stretch;
+  margin: 4px 0;
+}
+.tlabel {
+  flex: 0 0 90px;
+  font-size: 12px;
+  color: #8aa0ba;
+  padding-top: 18px;
+}
+.tlane {
+  position: relative;
+  height: 56px;
+  background: #08101c;
+  border: 1px solid #1d2c40;
+  border-radius: 6px;
+}
+.clip {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 5px;
+  background: #1b3a5c center/auto 100% repeat-x;
+  border: 1px solid #2f5c8a;
+  cursor: pointer;
+  overflow: hidden;
+}
+.clip.music {
+  background-color: #3a2a5c;
+  border-color: #6a4fa0;
+}
+.clip.voice {
+  background-color: #1f4a35;
+  border-color: #3a8a5c;
+}
+.clip.audio {
+  background-color: #4a3a1b;
+  border-color: #8a6a2f;
+}
+.clip.sel {
+  outline: 2px solid #38d9ff;
+  z-index: 2;
+}
+.clip .cn {
+  position: absolute;
+  left: 4px;
+  bottom: 2px;
+  font-size: 11px;
+  background: #000a;
+  padding: 0 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.clip .tr {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  font-size: 10px;
+  background: #38d9ffcc;
+  color: #04111f;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+@media (max-width: 900px) {
+  .fstudio,
+  .shotgrid {
+    grid-template-columns: 1fr;
+  }
+}
+.el textarea {
+  min-height: 1.8em;
+  height: auto;
+}
+.report a,
+#dout a {
+  color: #38d9ff;
+}

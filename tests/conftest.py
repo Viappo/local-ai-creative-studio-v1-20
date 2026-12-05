@@ -52,10 +52,16 @@ def client():
 
 @pytest.fixture
 def project():
-    def make(kind="book", title="Il faro", concept="Una guardiana del faro trova una lettera", style="noir",
-             target_length="10 pagine"):
-        return core.create_project({"kind": kind, "title": title, "concept": concept, "style": style,
-                                    "target_length": target_length})
+    def make(
+        kind="book",
+        title="Il faro",
+        concept="Una guardiana del faro trova una lettera",
+        style="noir",
+        target_length="10 pagine",
+    ):
+        return core.create_project(
+            {"kind": kind, "title": title, "concept": concept, "style": style, "target_length": target_length}
+        )
 
     return make
 
@@ -71,7 +77,10 @@ class FakeLLM:
         self.n += 1
         cap = job["capability"]
         if cap == "text.embed":
-            return {"embeddings": [[1.0, 0.0] if "chiave" in t.lower() else [0.0, 1.0] for t in job["texts"]], "model": "fake"}
+            return {
+                "embeddings": [[1.0, 0.0] if "chiave" in t.lower() else [0.0, 1.0] for t in job["texts"]],
+                "model": "fake",
+            }
         user = job["messages"][-1]["content"]
         if cap == "text.generate":
             if "TESTO DA REVISIONARE:" in user:
@@ -79,59 +88,198 @@ class FakeLLM:
                 return {"text": src.replace("pò", "po'").replace("tremava", "vibrava", 1), "model": "fake"}
             body = "\n\n".join(
                 f"Paragrafo {self.n}.{i}: Ada sale le scale del faro e osserva il mare in tempesta, ricordando la lettera "
-                f"che il padre le aveva lasciato. La luce tremava lenta e lei conta i lampi come faceva da bambina." for i in range(12))
+                f"che il padre le aveva lasciato. La luce tremava lenta e lei conta i lampi come faceva da bambina."
+                for i in range(12)
+            )
             return {"text": body, "model": "fake"}
         props = job["schema"].get("properties", {})
         if "parts" in props and "characters" in props:
             m = re.search(r"esattamente (\d+) capitoli", user)
             k = int(m.group(1)) if m else 6
-            chs = [{"title": f"La notte {i + 1}", "pov": "Ada" if i % 2 == 0 else "Bruno", "goal": f"obiettivo {i}", "conflict": "tempesta",
-                    "outcome": "scoperta", "time_label": f"Giorno {i + 1}", "beats": [f"beat {i}.1", f"beat {i}.2", f"beat {i}.3"],
-                    "subplots": ["La lettera"] if i < 3 else [], "arc_moments": [{"character": "Ada", "change": f"cresce {i}"}]} for i in range(k)]
-            data = {"logline": "Una guardiana del faro scopre un segreto.", "premise": "Premessa",
-                    "characters": [{"name": "Ada", "role": "protagonista", "description": "guardiana", "motivation": "verita",
-                                    "start_state": "sola", "end_state": "riconciliata", "arc": "dalla chiusura all'apertura"},
-                                   {"name": "Bruno", "role": "antagonista", "description": "pescatore", "motivation": "colpa",
-                                    "start_state": "reticente", "end_state": "confessa", "arc": "redenzione"}],
-                    "subplots": [{"name": "La lettera", "description": "Chi l'ha scritta?", "resolution_chapter": 3},
-                                 {"name": "Il debito", "description": "Bruno nasconde un debito", "resolution_chapter": 99}],
-                    "parts": [{"title": "Parte prima", "chapters": chs[: k // 2]}, {"title": "Parte seconda", "chapters": chs[k // 2:]}]}
+            chs = [
+                {
+                    "title": f"La notte {i + 1}",
+                    "pov": "Ada" if i % 2 == 0 else "Bruno",
+                    "goal": f"obiettivo {i}",
+                    "conflict": "tempesta",
+                    "outcome": "scoperta",
+                    "time_label": f"Giorno {i + 1}",
+                    "beats": [f"beat {i}.1", f"beat {i}.2", f"beat {i}.3"],
+                    "subplots": ["La lettera"] if i < 3 else [],
+                    "arc_moments": [{"character": "Ada", "change": f"cresce {i}"}],
+                }
+                for i in range(k)
+            ]
+            data = {
+                "logline": "Una guardiana del faro scopre un segreto.",
+                "premise": "Premessa",
+                "characters": [
+                    {
+                        "name": "Ada",
+                        "role": "protagonista",
+                        "description": "guardiana",
+                        "motivation": "verita",
+                        "start_state": "sola",
+                        "end_state": "riconciliata",
+                        "arc": "dalla chiusura all'apertura",
+                    },
+                    {
+                        "name": "Bruno",
+                        "role": "antagonista",
+                        "description": "pescatore",
+                        "motivation": "colpa",
+                        "start_state": "reticente",
+                        "end_state": "confessa",
+                        "arc": "redenzione",
+                    },
+                ],
+                "subplots": [
+                    {"name": "La lettera", "description": "Chi l'ha scritta?", "resolution_chapter": 3},
+                    {"name": "Il debito", "description": "Bruno nasconde un debito", "resolution_chapter": 99},
+                ],
+                "parts": [
+                    {"title": "Parte prima", "chapters": chs[: k // 2]},
+                    {"title": "Parte seconda", "chapters": chs[k // 2 :]},
+                ],
+            }
         elif "facts" in props:
-            data = {"summary": f"Riassunto del capitolo {self.n}.", "facts": [{"category": "luogo", "key": "faro", "value": "sull'isola di Capo Nero"}]}
+            data = {
+                "summary": f"Riassunto del capitolo {self.n}.",
+                "facts": [{"category": "luogo", "key": "faro", "value": "sull'isola di Capo Nero"}],
+            }
         elif "issues" in props and "assessment" in props:
-            data = {"assessment": "Struttura solida, ritmo lento al centro.", "strengths": ["atmosfera"],
-                    "issues": [{"chapter": 2, "area": "ritmo", "problem": "capitolo statico", "suggestion": "aggiungi un ostacolo", "priority": "media"}]}
+            data = {
+                "assessment": "Struttura solida, ritmo lento al centro.",
+                "strengths": ["atmosfera"],
+                "issues": [
+                    {
+                        "chapter": 2,
+                        "area": "ritmo",
+                        "problem": "capitolo statico",
+                        "suggestion": "aggiungi un ostacolo",
+                        "priority": "media",
+                    }
+                ],
+            }
         elif "issues" in props:
-            data = {"issues": [{"type": "luogo", "severity": "alta", "quote": "Capo Bianco", "explanation": "Il faro e su Capo Nero",
-                                "suggestion": "Sostituire con Capo Nero"}]}
+            data = {
+                "issues": [
+                    {
+                        "type": "luogo",
+                        "severity": "alta",
+                        "quote": "Capo Bianco",
+                        "explanation": "Il faro e su Capo Nero",
+                        "suggestion": "Sostituire con Capo Nero",
+                    }
+                ]
+            }
         elif "deliverables" in props:
-            data = {"summary": "Piano", "deliverables": [{"name": "Manoscritto", "queue": "text-high", "type": "write"}]}
+            data = {
+                "summary": "Piano",
+                "deliverables": [{"name": "Manoscritto", "queue": "text-high", "type": "write"}],
+            }
         elif "operations" in props:
             data = {"summary": "Taglio", "operations": []}
         elif "panels" in props:
             m = re.search(r"esattamente (\d+) vignette", user)
             k = int(m.group(1)) if m else 4
-            data = {"panels": [{"visual_prompt_en": f"woman at lighthouse, panel {i}", "caption": f"Didascalia {i}",
-                                "dialogue": [{"speaker": "Ada", "text": "Chi e la?"}]} for i in range(k)]}
+            data = {
+                "panels": [
+                    {
+                        "visual_prompt_en": f"woman at lighthouse, panel {i}",
+                        "caption": f"Didascalia {i}",
+                        "dialogue": [{"speaker": "Ada", "text": "Chi e la?"}],
+                    }
+                    for i in range(k)
+                ]
+            }
+        elif "shots" in props and "shot_size" in json.dumps(job["schema"]):  # decoupage tecnico dalla sceneggiatura
+            data = {
+                "shots": [
+                    {
+                        "description": "Il faro nella tempesta",
+                        "prompt_en": "a lighthouse on a cliff in a storm at night",
+                        "shot_size": "EWS",
+                        "angle": "low",
+                        "movement": "dolly_in",
+                        "lens": "24mm",
+                        "duration_s": 4,
+                        "transition": "fadeblack",
+                    },
+                    {
+                        "description": "Ada sale le scale",
+                        "prompt_en": "Ada climbs a spiral staircase with a torch",
+                        "shot_size": "MCU",
+                        "angle": "eye",
+                        "movement": "handheld",
+                        "lens": "50mm",
+                        "duration_s": 3,
+                        "dialogue": "Chi ha acceso la lanterna?",
+                        "transition": "cut",
+                    },
+                ]
+            }
         elif "shots" in props:
             data = {"shots": [{"prompt_en": "slow dolly shot of a lighthouse at night"}]}
+        elif "int_ext" in props:  # sceneggiatura dalla scena narrativa
+            data = {
+                "int_ext": "INT.",
+                "location": "Faro",
+                "time_of_day": "NOTTE",
+                "synopsis": "Ada scopre la lanterna accesa",
+                "elements": [
+                    {"type": "action", "text": "Il vento sbatte contro i vetri. ADA sale la scala."},
+                    {"type": "character", "text": "Ada"},
+                    {"type": "parenthetical", "text": "sottovoce"},
+                    {"type": "dialogue", "text": "Chi ha acceso la lanterna?"},
+                    {"type": "transition", "text": "stacco su:"},
+                ],
+            }
         elif "lyrics" in props:
             data = {"lyrics": "[verse]\nMare di notte\n[chorus]\nLuce lontana"}
         elif "picks" in props:  # casting: i primi due candidati
-            data = {"picks": [{"candidate": 0, "reason": "timbro caldo e maturo", "speed": 0.9},
-                              {"candidate": 1, "reason": "piu espressiva", "exaggeration": 0.7}]}
+            data = {
+                "picks": [
+                    {"candidate": 0, "reason": "timbro caldo e maturo", "speed": 0.9},
+                    {"candidate": 1, "reason": "piu espressiva", "exaggeration": 0.7},
+                ]
+            }
         elif "cues" in props:  # cue sheet: un'ambienza e un effetto ancorato a una frase del testo
-            data = {"cues": [{"category": "ambience", "description": "Mare in tempesta", "prompt_en": "stormy sea waves crashing, wind",
-                              "anchor_text": "", "duration": 20},
-                             {"category": "foley", "description": "Passi sulle scale di ferro", "prompt_en": "footsteps on iron stairs",
-                              "anchor_text": "sale le scale del faro", "duration": 3}]}
+            data = {
+                "cues": [
+                    {
+                        "category": "ambience",
+                        "description": "Mare in tempesta",
+                        "prompt_en": "stormy sea waves crashing, wind",
+                        "anchor_text": "",
+                        "duration": 20,
+                    },
+                    {
+                        "category": "foley",
+                        "description": "Passi sulle scale di ferro",
+                        "prompt_en": "footsteps on iron stairs",
+                        "anchor_text": "sale le scale del faro",
+                        "duration": 3,
+                    },
+                ]
+            }
         elif "matches" in props:  # QA visivo (modello vision): il prompt indica se simulare un'incoerenza
             ok = "Ada" in user and "images" in job["messages"][-1] and "capelli blu" not in user
-            data = {"matches": ok, "score": 0.9 if ok else 0.3, "differences": [] if ok else ["capelli di colore diverso"]}
+            data = {
+                "matches": ok,
+                "score": 0.9 if ok else 0.3,
+                "differences": [] if ok else ["capelli di colore diverso"],
+            }
         elif "answer" in props:
-            data = {"answer": "Ho controllato il canone.", "actions": [{"tool": "review_note", "args": {"note": "Verifica timeline"}, "reason": "continuita"}]}
+            data = {
+                "answer": "Ho controllato il canone.",
+                "actions": [{"tool": "review_note", "args": {"note": "Verifica timeline"}, "reason": "continuita"}],
+            }
         elif "text" in props and "summary" in props:
-            paras = "\n\n".join(f"Paragrafo {self.n}.{i}: Ada sale le scale del faro e osserva il mare in tempesta, ricordando la lettera." for i in range(4))
+            paras = "\n\n".join(
+                f"Paragrafo {self.n}.{i}: Ada sale le scale del faro e osserva il mare in tempesta, ricordando la lettera."
+                for i in range(4)
+            )
             data = {"title": f"Capitolo {self.n}", "text": paras, "summary": f"Riassunto {self.n}"}
         else:
             data = {}
@@ -160,7 +308,11 @@ def _png(color=(30, 60, 120), size=(320, 400)):
 
 
 def _duration(data: bytes) -> float:
-    p = subprocess.run([FFMPEG, "-v", "error", "-i", "-", "-f", "f32le", "-ac", "1", "-ar", "8000", "-"], input=data, capture_output=True)
+    p = subprocess.run(
+        [FFMPEG, "-v", "error", "-i", "-", "-f", "f32le", "-ac", "1", "-ar", "8000", "-"],
+        input=data,
+        capture_output=True,
+    )
     return len(p.stdout) / 4 / 8000
 
 
@@ -168,8 +320,11 @@ def _media(kind, tmp, freq=440, seconds=3):
     if not FFMPEG:
         return b"fake-" + kind.encode()
     out = Path(tmp) / ("x.mp4" if kind == "video" else "x.flac")
-    src = ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=16:duration=1"] if kind == "video" else \
-        ["-f", "lavfi", "-i", f"sine=frequency={freq}:duration={seconds}", "-ac", "2"]
+    src = (
+        ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=16:duration=1"]
+        if kind == "video"
+        else ["-f", "lavfi", "-i", f"sine=frequency={freq}:duration={seconds}", "-ac", "2"]
+    )
     subprocess.run([FFMPEG, "-y", "-loglevel", "error", *src, str(out)], check=True)
     return out.read_bytes()
 
@@ -185,15 +340,22 @@ class FakeComfy:
         classes = {n.get("class_type") for n in g.values()}
         with tempfile.TemporaryDirectory() as tmp:
             if "SaveVideo" in classes:
-                f = {"meta": {"filename": "shot_00001.mp4", "type": "output", "kind": "images"}, "data": _media("video", tmp)}
+                f = {
+                    "meta": {"filename": "shot_00001.mp4", "type": "output", "kind": "images"},
+                    "data": _media("video", tmp),
+                }
             elif "SaveAudio" in classes:
                 seed = next((n["inputs"].get("seed") for n in g.values() if n.get("class_type") == "KSampler"), 0) or 0
-                secs = next((n["inputs"].get("seconds") for n in g.values() if "LatentAudio" in (n.get("class_type") or "")), 3)
+                secs = next(
+                    (n["inputs"].get("seconds") for n in g.values() if "LatentAudio" in (n.get("class_type") or "")), 3
+                )
                 src = next((n["inputs"].get("audio") for n in g.values() if n.get("class_type") == "LoadAudio"), None)
                 if src:  # repaint: stessa durata del brano caricato (come il latente codificato)
                     secs = _duration(self.uploads[src])
-                f = {"meta": {"filename": "audio_00001.flac", "type": "output", "kind": "audio"},
-                     "data": _media("audio", tmp, 200 + int(seed) % 600, min(float(secs or 3), 260))}
+                f = {
+                    "meta": {"filename": "audio_00001.flac", "type": "output", "kind": "audio"},
+                    "data": _media("audio", tmp, 200 + int(seed) % 600, min(float(secs or 3), 260)),
+                }
             else:
                 f = {"meta": {"filename": "comic_00001.png", "type": "output", "kind": "images"}, "data": _png()}
         return {"prompt_id": "p-" + str(len(self.graphs)), "files": [f], "outputs_meta": [f["meta"]]}
@@ -236,8 +398,24 @@ def fake_chatterbox(monkeypatch):
         for it in job["items"]:
             f0 = 330 if "ACUTO" in it["text"] else 150
             dur = max(1.5, 0.35 * len(it["text"].split()))
-            subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=frequency={f0}:duration={dur}",
-                            "-af", "volume=0.6", "-ar", "24000", it["output"]], check=True)
+            subprocess.run(
+                [
+                    FFMPEG,
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    f"sine=frequency={f0}:duration={dur}",
+                    "-af",
+                    "volume=0.6",
+                    "-ar",
+                    "24000",
+                    it["output"],
+                ],
+                check=True,
+            )
         return {"outputs": [i["output"] for i in job["items"]], "outputs_meta": []}
 
     monkeypatch.setattr(c, "execute", execute)
@@ -253,7 +431,10 @@ def fake_piper(monkeypatch):
     def execute(job):
         out = Path(job["output"])
         if FFMPEG:
-            subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=2", str(out)], check=True)
+            subprocess.run(
+                [FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=2", str(out)],
+                check=True,
+            )
         else:
             import wave
 

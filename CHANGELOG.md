@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.26.0 - 5 dicembre 2026 - Fase P5 Film e video
+
+### Nuovo
+- **Film Studio** (pagina dedicata, pulsante nella dashboard): sceneggiatura, shot list, storyboard, timeline, consegna.
+- **Sceneggiatura in formato standard**: scene con intestazione (INT./EST., luogo, momento), elementi azione,
+  personaggio, indicazione, battuta, transizione e inquadratura con i rientri del formato; generazione dalle scene
+  scritte con l'LLM locale; import ed export Fountain; PDF A4 in Courier Prime 12 con frontespizio, numeri di scena,
+  (CONTINUA)/(CONT.) a cavallo di pagina e stima pagine/minuti (una pagina circa un minuto).
+- **Shot list con grammatica cinematografica**: campo (da campo lunghissimo a dettaglio, OTS, soggettiva, inserto),
+  angolo, movimento di macchina, obiettivo, durata, descrizione, dialogo, transizione in uscita; pianificazione
+  automatica dalla sceneggiatura; riordino; modificare un campo sostanziale segna la ripresa da rigenerare.
+- **Tre modalita di generazione video**: testo → video (Wan 2.1 1.3B), immagine → video dal fotogramma dello
+  storyboard (Wan 2.2 TI2V 5B, 1280x704 a 24 fps) e video da riferimento del personaggio (Wan 2.1 VACE 1.3B) per
+  mantenere l'aspetto tra le inquadrature; "Genera tutte".
+- **Storyboard**: un fotogramma per inquadratura con SDXL e i controlli d'identita dei personaggi, 16:9/2.39:1/altri
+  formati, "usa come keyframe" per l'immagine → video, PDF A4 orizzontale a 6 riquadri.
+- **Timeline**: proxy a 360p e filmstrip per ogni ripresa, rifilatura (entrata, durata, fade), divisione, spostamento,
+  transizioni (stacco, dissolvenza incrociata, al nero, al bianco, tendine, scorrimento, iris), cartelli di testo,
+  montaggio grezzo dalla shot list con le transizioni decise nel decoupage, anteprima veloce a bassa risoluzione.
+- **Consegna**: master su preset (Web 1080p, HD 720p, verticale 9:16, quadrato 1:1, film 1080p a -24 LKFS) con il mix
+  dell'Audio Studio o le tracce della timeline, e **QC video** automatico: risoluzione e formato pixel, tratti neri,
+  fermi immagine, sincronia audio/video, silenzi lunghi, loudness e true peak. Il quality gate dei progetti film e
+  animazione ora considera il QC del master e le inquadrature da generare.
+- Installer: profilo VIDEO esteso con Wan 2.2 TI2V 5B e VAE, Wan 2.1 VACE 1.3B, CLIP Vision H, SDXL e IP-Adapter.
+- Font Courier Prime (OFL) incluso per la sceneggiatura.
+
+### Correzioni
+- Le transizioni tra clip con origini diverse (immagine fissa e video) non falliscono piu per timebase diversi.
+- La modifica parziale di una clip della timeline non azzera i campi non inviati.
+
 ## 1.25.0 - 5 dicembre 2026 - Fase P4 Music Create Studio
 
 ### Nuovo

@@ -20,6 +20,10 @@ from . import (
     editing,
     exporters,
     advanced_memory,
+    proxies,
+    screenplay,
+    storyboard,
+    video_qc,
     audio_analysis,
     casting,
     dialogue,
@@ -399,18 +403,22 @@ class ComicPlan(BaseModel):
 class Clip(BaseModel):
     asset_id: str
     track: str = "video"
-    duration: float = 5
+    duration: float | None = Field(None, gt=0)
     start: float = 0
+    position: int | None = None
 
 
 class ClipEdit(BaseModel):
     ordinal: int | None = None
-    duration: float | None = None
-    trim_in: float | None = None
-    trim_out: float | None = None
-    fade_in: float | None = None
-    fade_out: float | None = None
-    volume: float | None = None
+    duration: float | None = Field(None, gt=0)
+    start: float | None = Field(None, ge=0)
+    trim_in: float | None = Field(None, ge=0)
+    trim_out: float | None = Field(None, gt=0)
+    fade_in: float | None = Field(None, ge=0)
+    fade_out: float | None = Field(None, ge=0)
+    volume: float | None = Field(None, ge=0, le=4)
+    transition: str | None = None
+    transition_s: float | None = Field(None, ge=0.05, le=3)
 
 
 @app.get("/api/projects/{pid}/personalization")
@@ -556,7 +564,51 @@ def comic_cover(pid: str, x: ComicCoverIn):
 
 @app.post("/api/projects/{pid}/timeline/clips")
 def add_clip(pid: str, x: Clip):
-    return media.add_clip(pid, x.asset_id, x.track, x.duration, x.start)
+    return media.add_clip(pid, x.asset_id, x.track, x.duration, x.start, x.position)
+
+
+class TitleCardIn(BaseModel):
+    text: str = Field(min_length=1)
+    subtitle: str = ""
+    duration: float = Field(3, ge=0.5, le=20)
+    position: int | None = None
+    bg: str = "#000000"
+    fg: str = "#FFFFFF"
+
+
+@app.post("/api/projects/{pid}/timeline/title-card")
+def timeline_title(pid: str, x: TitleCardIn):
+    return media.title_card(pid, x.text, x.subtitle, x.duration, x.position, x.bg, x.fg)
+
+
+@app.post("/api/projects/{pid}/timeline/clips/{clip_id}/split")
+def timeline_split(pid: str, clip_id: str, at: float):
+    return media.split_clip(pid, clip_id, at)
+
+
+@app.post("/api/projects/{pid}/timeline/clips/{clip_id}/move")
+def timeline_move(pid: str, clip_id: str, position: int):
+    return media.move_clip(pid, clip_id, position)
+
+
+@app.post("/api/projects/{pid}/timeline/rough-cut")
+def timeline_rough_cut(pid: str):
+    return media.rough_cut(pid)
+
+
+@app.post("/api/projects/{pid}/timeline/proxies")
+def timeline_proxies(pid: str):
+    return proxies.ensure_timeline(pid)
+
+
+@app.get("/api/video/presets")
+def video_presets():
+    return {k: {**v, "size": list(v["size"])} for k, v in media.PRESETS.items()}
+
+
+@app.get("/api/projects/{pid}/video/qc")
+def video_qc_latest(pid: str):
+    return video_qc.latest(pid)
 
 
 @app.get("/api/projects/{pid}/timeline/clips")
@@ -575,8 +627,10 @@ def delete_clip(pid: str, clip_id: str):
 
 
 @app.post("/api/projects/{pid}/timeline/render")
-def render_timeline(pid: str, mix_session_id: str | None = None):
-    return media.render(pid, mix_session_id=mix_session_id)
+def render_timeline(
+    pid: str, mix_session_id: str | None = None, mode: Literal["final", "preview"] = "final", preset: str | None = None
+):
+    return media.render(pid, mix_session_id=mix_session_id, mode=mode, preset=preset)
 
 
 class WorkflowIn(BaseModel):
@@ -1611,6 +1665,146 @@ def video_generate(pid: str, sid: str):
 @app.post("/api/projects/{pid}/video/to-timeline")
 def video_to_timeline(pid: str):
     return video_gen.to_timeline(pid)
+
+
+class ShotEdit(BaseModel):
+    prompt: str | None = None
+    negative_prompt: str | None = None
+    shot_size: str | None = None
+    angle: str | None = None
+    movement: str | None = None
+    lens: str | None = None
+    duration_s: float | None = None
+    description: str | None = None
+    dialogue: str | None = None
+    mode: Literal["t2v", "i2v", "ref"] | None = None
+    keyframe_asset_id: str | None = None
+    reference_asset_id: str | None = None
+    transition: str | None = None
+    transition_s: float | None = None
+    notes: str | None = None
+    width: int | None = None
+    height: int | None = None
+    seed: int | None = None
+
+
+class IdsIn(BaseModel):
+    ids: list[str]
+
+
+class ScreenplayIn(BaseModel):
+    int_ext: str = "INT."
+    location: str = ""
+    time_of_day: str = "GIORNO"
+    synopsis: str = ""
+    elements: list[dict] = []
+    node_id: str | None = None
+
+
+class FountainIn(BaseModel):
+    text: str = Field(min_length=3)
+    replace: bool = False
+
+
+@app.get("/api/video/grammar")
+def video_grammar():
+    lab = lambda d: {k: v[0] if isinstance(v, tuple) else v for k, v in d.items()}  # noqa: E731
+    return {
+        "sizes": lab(video_gen.SIZES),
+        "angles": lab(video_gen.ANGLES),
+        "movements": lab(video_gen.MOVES),
+        "transitions": video_gen.TRANSITIONS,
+        "modes": video_gen.MODES,
+        "screenplay_types": list(screenplay.TYPES),
+        "int_ext": list(screenplay.INT_EXT),
+        "times": list(screenplay.TIMES),
+        "aspects": list(storyboard.ASPECTS),
+    }
+
+
+@app.put("/api/projects/{pid}/video/shots/{sid}")
+def video_shot_edit(pid: str, sid: str, x: ShotEdit):
+    return video_gen.update_shot(pid, sid, x.model_dump(exclude_none=True))
+
+
+@app.delete("/api/projects/{pid}/video/shots/{sid}")
+def video_shot_delete(pid: str, sid: str):
+    return {"ok": video_gen.delete_shot(pid, sid)}
+
+
+@app.post("/api/projects/{pid}/video/shots/reorder")
+def video_shot_reorder(pid: str, x: IdsIn):
+    return video_gen.reorder_shots(pid, x.ids)
+
+
+@app.post("/api/projects/{pid}/video/plan-from-screenplay")
+def video_plan_screenplay(pid: str, max_shots: int = 8):
+    return video_gen.plan_from_screenplay(pid, max_shots=max(1, min(20, max_shots)))
+
+
+@app.post("/api/projects/{pid}/video/generate-all")
+def video_generate_all(pid: str):
+    return video_gen.generate_all(pid)
+
+
+@app.post("/api/projects/{pid}/storyboard/{sid}")
+def storyboard_frame(pid: str, sid: str, aspect: str = "16:9"):
+    return storyboard.generate_frame(pid, sid, aspect)
+
+
+@app.post("/api/projects/{pid}/storyboard")
+def storyboard_all(pid: str, only_missing: bool = True, aspect: str = "16:9"):
+    return storyboard.generate_all(pid, only_missing, aspect)
+
+
+@app.post("/api/projects/{pid}/storyboard-pdf")
+def storyboard_pdf(pid: str):
+    return storyboard.export_pdf(pid)
+
+
+@app.get("/api/projects/{pid}/screenplay")
+def screenplay_list(pid: str):
+    return {"scenes": screenplay.scenes(pid), "estimate": screenplay.page_estimate(pid)}
+
+
+@app.post("/api/projects/{pid}/screenplay")
+def screenplay_new(pid: str, x: ScreenplayIn):
+    return screenplay.save(pid, x.model_dump())
+
+
+@app.put("/api/projects/{pid}/screenplay/{sid}")
+def screenplay_edit(pid: str, sid: str, x: ScreenplayIn):
+    return screenplay.save(pid, x.model_dump(), sid)
+
+
+@app.delete("/api/projects/{pid}/screenplay/{sid}")
+def screenplay_delete(pid: str, sid: str):
+    return {"ok": screenplay.delete(pid, sid)}
+
+
+@app.post("/api/projects/{pid}/screenplay/reorder")
+def screenplay_reorder(pid: str, x: IdsIn):
+    return screenplay.reorder(pid, x.ids)
+
+
+@app.post("/api/projects/{pid}/screenplay/from-story")
+def screenplay_from_story(pid: str, replace: bool = False):
+    return screenplay.from_narrative(pid, replace=replace)
+
+
+@app.post("/api/projects/{pid}/screenplay/import")
+def screenplay_import(pid: str, x: FountainIn):
+    return screenplay.import_fountain(pid, x.text, x.replace)
+
+
+@app.get("/api/projects/{pid}/screenplay/fountain")
+def screenplay_fountain(pid: str):
+    return {"text": screenplay.to_fountain(pid)}
+
+
+@app.post("/api/projects/{pid}/screenplay/export")
+def screenplay_export(pid: str, fmt: Literal["pdf", "fountain"] = "pdf"):
+    return screenplay.export_pdf(pid) if fmt == "pdf" else screenplay.export_fountain(pid)
 
 
 # =========================================================================== libro (P1)

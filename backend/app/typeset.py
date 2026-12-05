@@ -42,6 +42,9 @@ def register_fonts():
         "Montserrat": "Montserrat_400Regular.ttf",
         "Montserrat-SemiBold": "Montserrat_600SemiBold.ttf",
         "Montserrat-Bold": "Montserrat_700Bold.ttf",
+        "CourierPrime": "CourierPrime_400Regular.ttf",
+        "CourierPrime-Bold": "CourierPrime_700Bold.ttf",
+        "CourierPrime-Italic": "CourierPrime_400Italic.ttf",
     }.items():
         pdfmetrics.registerFont(TTFont(name, str(FONTS / file)))
     pdfmetrics.registerFontFamily(

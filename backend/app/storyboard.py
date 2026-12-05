@@ -1,0 +1,179 @@
+"""Storyboard (sez. 18): un fotogramma per inquadratura e il foglio storyboard in PDF.
+
+I fotogrammi si generano con SDXL (lo stesso workflow delle vignette, in 16:9) applicando l'identita visiva dei
+personaggi (IP-Adapter se configurato); il fotogramma puo diventare il primo frame dell'image-to-video.
+"""
+
+from __future__ import annotations
+
+import json
+
+from PIL import Image
+from reportlab.lib.colors import HexColor
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas as rl_canvas
+
+from . import core, dependencies, exporters, settings, typeset, video_gen, visual_comics, workflow_library
+from .errors import InvalidInput
+from .providers import set_path
+
+ASPECTS = {"16:9": (1344, 768), "9:16": (768, 1344), "2.39:1": (1536, 640), "1:1": (1024, 1024), "4:3": (1152, 896)}
+
+
+def generate_frame(pid, shot_id, aspect="16:9", timeout=900) -> dict:
+    s = video_gen.get_shot(pid, shot_id)
+    if aspect not in ASPECTS:
+        raise InvalidInput("Formato: " + ", ".join(ASPECTS))
+    p = core.project(pid)
+    wf = workflow_library.default_for("comic_panel", pid)
+    chars = visual_comics._mentioned(
+        f"{s['prompt']} {s['description']} {s['dialogue']}",
+        core.rows("SELECT * FROM story_characters WHERE project_id=?", (pid,)),
+    )
+    looks = []
+    for c in chars:
+        vi = json.loads(c.get("visual_identity_json") or "{}")
+        looks.append(f"{c['name']}: {vi.get('prompt') or vi.get('appearance') or c['description']}")
+    prompt = ", ".join(
+        x
+        for x in [
+            f"storyboard frame, cinematic film still, {video_gen.grammar(s)}",
+            s["prompt"],
+            *looks,
+            f"{p['style']} film look",
+            "professional cinematography, high detail",
+        ]
+        if x
+    )
+    negative = visual_comics.NEGATIVE + ", comic panel, speech bubble, text, watermark, split screen"
+    graph = json.loads(wf["workflow_json"])
+    bindings = json.loads(wf["bindings_json"] or "{}")
+    applied = visual_comics.apply_identity_controls(pid, graph, bindings)
+    if "reference_image" in bindings:
+        ref = video_gen._character_reference(pid, s)
+        if ref:
+            set_path(graph, bindings["reference_image"], video_gen._upload_asset(ref))
+    w, h = ASPECTS[aspect]
+    r = workflow_library.run(
+        pid,
+        {**wf, "workflow_json": json.dumps(graph)},
+        {"prompt": prompt, "negative_prompt": negative, "width": w, "height": h},
+        timeout=timeout,
+        asset_name=f"storyboard_{s['ordinal']:03d}",
+        extra_meta={"shot_id": shot_id, "storyboard": True, "identity_controls": applied},
+    )
+    a = r["assets"][0]
+    core.exec("UPDATE video_shots SET storyboard_asset_id=?,updated_at=? WHERE id=?", (a["id"], core.now(), shot_id))
+    for c in chars:
+        dependencies.link(pid, "character", c["id"], "storyboard_frame", shot_id)
+    return {"shot": video_gen.get_shot(pid, shot_id), "asset": a}
+
+
+def generate_all(pid, only_missing=True, aspect="16:9") -> dict:
+    done, errors = 0, []
+    for s in video_gen.shots(pid):
+        if only_missing and s["storyboard_asset_id"]:
+            continue
+        try:
+            generate_frame(pid, s["id"], aspect)
+            done += 1
+        except Exception as e:  # noqa: BLE001
+            errors.append({"shot": s["ordinal"], "error": getattr(e, "message", str(e))})
+            if getattr(e, "status", 0) in (501, 503):
+                break
+    return {"generated": done, "errors": errors}
+
+
+def _fit(img: Image.Image, w, h):
+    r = min(w / img.width, h / img.height)
+    return img.width * r, img.height * r
+
+
+def export_pdf(pid, per_row=3, rows=2) -> dict:
+    """Foglio storyboard A4 orizzontale: 3x2 riquadri con numero, scena, taglio/movimento, durata, azione e battuta."""
+    from . import screenplay
+
+    p = core.require_project(pid)
+    sh = video_gen.shots(pid)
+    if not sh:
+        raise InvalidInput("Nessuna inquadratura: pianifica prima lo shot list")
+    typeset.register_fonts()
+    heads = {s["id"]: (s["ordinal"], s["heading"]) for s in screenplay.scenes(pid)}
+    out = settings.path("exports") / pid
+    out.mkdir(parents=True, exist_ok=True)
+    f = out / f"{exporters.safe(p['title'])}_storyboard.pdf"
+    W, H = landscape(A4)
+    c = rl_canvas.Canvas(str(f), pagesize=(W, H), initialFontName="Montserrat")
+    c.setTitle(p["title"] + " - storyboard")
+    margin, gap = 12 * mm, 6 * mm
+    cw = (W - 2 * margin - (per_row - 1) * gap) / per_row
+    ih = cw * 9 / 16
+    ch = (H - 2 * margin - 12 * mm - (rows - 1) * gap) / rows
+    per_page = per_row * rows
+    pages = (len(sh) + per_page - 1) // per_page
+    total = 0.0
+    for pi in range(pages):
+        c.setFont("Montserrat-Bold", 13)
+        c.drawString(margin, H - margin - 4 * mm, p["title"])
+        c.setFont("Montserrat", 9)
+        c.drawRightString(W - margin, H - margin - 4 * mm, f"Storyboard - pagina {pi + 1}/{pages}")
+        for k, s in enumerate(sh[pi * per_page : (pi + 1) * per_page]):
+            col, row = k % per_row, k // per_row
+            x = margin + col * (cw + gap)
+            y = H - margin - 12 * mm - row * (ch + gap)
+            # riquadro immagine
+            c.setStrokeColor(HexColor("#222222"))
+            c.setLineWidth(0.8)
+            c.rect(x, y - ih, cw, ih)
+            if s["storyboard_asset_id"]:
+                a = core.one("SELECT path FROM assets WHERE id=?", (s["storyboard_asset_id"],))
+                try:
+                    img = Image.open(core.resolve(a["path"])).convert("RGB")
+                    iw, ihh = _fit(img, cw, ih)
+                    c.drawImage(ImageReader(img), x + (cw - iw) / 2, y - ih + (ih - ihh) / 2, iw, ihh)
+                except Exception:  # noqa: BLE001
+                    pass
+            else:
+                c.setFillColor(HexColor("#999999"))
+                c.drawCentredString(x + cw / 2, y - ih / 2, "fotogramma da generare")
+            c.setFillColor(HexColor("#000000"))
+            sc = heads.get(s["screenplay_id"])
+            ty = y - ih - 4.5 * mm
+            c.setFont("Montserrat-Bold", 9)
+            c.drawString(x, ty, f"{s['ordinal']}" + (f"  ·  Sc. {sc[0]}" if sc else ""))
+            c.setFont("Montserrat", 8)
+            c.drawRightString(x + cw, ty, f"{s['duration_s']:.1f} s")
+            ty -= 4 * mm
+            meta = " · ".join(
+                [
+                    video_gen.SIZES.get(s["shot_size"], ("",))[0],
+                    video_gen.ANGLES.get(s["angle"], ("",))[0],
+                    video_gen.MOVES.get(s["movement"], ("",))[0],
+                    s["lens"],
+                ]
+            )
+            c.drawString(x, ty, meta[:80])
+            ty -= 4 * mm
+            from reportlab.lib.utils import simpleSplit
+
+            for ln in simpleSplit(s["description"] or s["prompt"], "Montserrat", 8, cw)[:3]:
+                c.drawString(x, ty, ln)
+                ty -= 3.6 * mm
+            if s["dialogue"]:
+                c.setFont("Garamond-Italic", 9)
+                for ln in simpleSplit("«" + s["dialogue"] + "»", "Garamond-Italic", 9, cw)[:2]:
+                    c.drawString(x, ty, ln)
+                    ty -= 3.6 * mm
+                c.setFont("Montserrat", 8)
+            if s["transition"] != "cut":
+                c.setFont("Montserrat-SemiBold", 7)
+                c.drawRightString(x + cw, ty, video_gen.TRANSITIONS[s["transition"]].upper())
+                c.setFont("Montserrat", 8)
+            total += s["duration_s"] or 0
+        c.showPage()
+    c.save()
+    return exporters.register(
+        pid, "storyboard_pdf", "Storyboard PDF", f, {"shots": len(sh), "pages": pages, "duration_s": round(total, 1)}
+    )

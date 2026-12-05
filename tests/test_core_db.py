@@ -32,7 +32,7 @@ def test_upgrade_from_v120_schema(tmp_path, monkeypatch):
         c.executescript(f.read_text(encoding="utf-8"))
     c.close()
     done = core.migrate()
-    assert done == [14, 15, 16, 17, 18]
+    assert done == [14, 15, 16, 17, 18, 19]
     assert core.db_status()["integrity"] == "ok"
     assert list(settings.path("backups").glob("*pre-migrazione*")), "backup automatico prima dell'upgrade"
 
@@ -103,6 +103,9 @@ def test_double_quoted_sql_literals_removed():
     bad = []
     for f in (core.ROOT / "backend" / "app").rglob("*.py"):
         for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-            if re.search(r"(SET|WHERE|AND|IN \(|WHEN)\s*\w*\s*=?\s*\"(pending|running|completed|active|open|failed|paused|canceled|stale)\"", line):
+            if re.search(
+                r"(SET|WHERE|AND|IN \(|WHEN)\s*\w*\s*=?\s*\"(pending|running|completed|active|open|failed|paused|canceled|stale)\"",
+                line,
+            ):
                 bad.append(f"{f.name}:{i}")
     assert not bad, bad

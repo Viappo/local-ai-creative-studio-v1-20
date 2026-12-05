@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "release": "1.25.0",
+  "release": "1.26.0",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali.",
   "profiles": {
     "CORE":      {"label": "Core: app, chat, Story Bible, memoria, export base", "components": ["uv", "python", "app-venv", "ollama", "ffmpeg", "llm-main", "embed"]},
@@ -8,7 +8,7 @@
     "COMIC":     {"label": "Fumetto: ComfyUI + SDXL + IP-Adapter", "components": ["@CORE", "comfyui", "comfyui-ipadapter", "sdxl-base", "ipadapter-sdxl", "clip-vision-h", "vision-qa"]},
     "AUDIO":     {"label": "Voce e audio: Piper + Chatterbox (casting e clonazione), effetti e ambienze Stable Audio 3", "components": ["@CORE", "piper", "voice-it-paola", "voice-it-riccardo", "chatterbox", "comfyui", "sa3-small-sfx", "sa3-text-encoder"]},
     "MUSIC":     {"label": "Musica: ACE-Step + Demucs (stems)", "components": ["@CORE", "comfyui", "ace-step", "demucs"]},
-    "VIDEO":     {"label": "Film/Video: Wan 2.1 T2V 1.3B", "components": ["@CORE", "comfyui", "wan21-t2v-1.3b", "wan21-umt5", "wan21-vae"]},
+    "VIDEO":     {"label": "Film/Video: Wan 2.1 T2V 1.3B, Wan 2.2 TI2V 5B (image-to-video), Wan 2.1 VACE 1.3B (riferimento), SDXL per lo storyboard", "components": ["@CORE", "comfyui", "comfyui-ipadapter", "sdxl-base", "ipadapter-sdxl", "clip-vision-h", "wan21-t2v-1.3b", "wan21-umt5", "wan21-vae", "wan22-ti2v-5b", "wan22-vae", "wan21-vace-1.3b"]},
     "ANIMATION": {"label": "Animazione: video + Blender (opzionale)", "components": ["@VIDEO", "blender"]},
     "GAME":      {"label": "Videogiochi: Godot", "components": ["@CORE", "godot"]},
     "COMPLETE":  {"label": "Completo (tutti i profili)", "components": ["@CORE", "@COMIC", "@AUDIO", "@MUSIC", "@VIDEO", "@ANIMATION", "@GAME"]}
@@ -65,6 +65,12 @@
     "wan21-umt5": {"label": "Encoder testo UMT5-XXL fp8 (Wan)", "type": "hf", "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "rev": "main",
                    "file": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors", "dest": "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
                    "license": "Apache-2.0", "size_mb": 6740},
+    "wan22-ti2v-5b": {"label": "Wan 2.2 TI2V 5B (image-to-video, 8 GB VRAM con offload)", "type": "hf", "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged", "rev": "main",
+                      "file": "split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors", "dest": "diffusion_models/wan2.2_ti2v_5B_fp16.safetensors", "license": "Apache-2.0", "size_mb": 10000},
+    "wan22-vae": {"label": "VAE Wan 2.2", "type": "hf", "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged", "rev": "main",
+                  "file": "split_files/vae/wan2.2_vae.safetensors", "dest": "vae/wan2.2_vae.safetensors", "license": "Apache-2.0", "size_mb": 1410},
+    "wan21-vace-1.3b": {"label": "Wan 2.1 VACE 1.3B (video da immagine di riferimento)", "type": "hf", "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "rev": "main",
+                        "file": "split_files/diffusion_models/wan2.1_vace_1.3B_fp16.safetensors", "dest": "diffusion_models/wan2.1_vace_1.3B_fp16.safetensors", "license": "Apache-2.0", "size_mb": 4310},
     "wan21-vae": {"label": "VAE Wan 2.1", "type": "hf", "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged", "rev": "main",
                   "file": "split_files/vae/wan_2.1_vae.safetensors", "dest": "vae/wan_2.1_vae.safetensors", "license": "Apache-2.0", "size_mb": 255},
     "voice-it-paola": {"label": "Voce italiana 'Paola' (medium)", "type": "hf", "repo": "rhasspy/piper-voices", "rev": "main",
