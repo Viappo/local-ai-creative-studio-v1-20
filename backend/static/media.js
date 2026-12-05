@@ -66,7 +66,7 @@ async function loadMusic() {
     return `<div class="node"><b>${esc(x.title)}</b> <span class="pill">${esc(x.operation)}</span> <span class="pill">${esc(x.duration)} s</span>
       ${qc.integrated_lufs != null ? `<span class="pill ${qc.clipping_risk ? "bad-pill" : "ok-pill"}">${esc(qc.integrated_lufs)} LUFS · TP ${esc(qc.true_peak_dbtp)}</span>` : ""}
       ${audioTag(x.asset_id)}
-      <div class="row">${ops.map((o) => `<button onclick="askOp('${esc(x.id)}','${o}')">${o.toUpperCase()}</button>`).join("")}</div></div>`;
+      <div class="row"><button onclick="location.href='/static/music.html?project=${encodeURIComponent(pid)}&track=${esc(x.id)}'">TIMELINE · REPLACE · EXTEND</button>${ops.map((o) => `<button onclick="askOp('${esc(x.id)}','${o}')">${o.toUpperCase()}</button>`).join("")}</div></div>`;
   }).join("") : "<i>Nessun brano</i>";
 }
 

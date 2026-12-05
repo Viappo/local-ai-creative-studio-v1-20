@@ -1426,7 +1426,7 @@ def audio_qc(pid: str, x: AudioQCIn):
     return {**an, **ck}
 
 
-# =========================================================================== musica (P4)
+# =========================================================================== musica (P4: Music Create Studio)
 class MusicIn(BaseModel):
     mode: Literal["simple", "custom"] = "simple"
     title: str | None = None
@@ -1468,6 +1468,104 @@ def music_create(pid: str, x: MusicIn):
 @app.post("/api/projects/{pid}/music/lyrics")
 def music_lyrics(pid: str, x: LyricsIn):
     return {"lyrics": writer.generate_lyrics(pid, x.prompt, x.style)}
+
+
+class SectionItem(BaseModel):
+    kind: str = "other"
+    label: str = Field(min_length=1)
+    start_s: float = Field(ge=0)
+    end_s: float = Field(gt=0)
+    lyrics: str = ""
+    style: str = ""
+
+
+class SectionsIn(BaseModel):
+    sections: list[SectionItem]
+
+
+class ReplaceIn(BaseModel):
+    section_id: str | None = None
+    start: float | None = Field(None, ge=0)
+    end: float | None = Field(None, gt=0)
+    lyrics: str | None = None
+    style: str | None = None
+    strength: float = Field(0.9, ge=0.3, le=1.0)
+    crossfade: float = Field(0.6, ge=0.1, le=3)
+    variants: int = Field(2, ge=1, le=4)
+    seed: int | None = None
+
+
+class ExtendIn(BaseModel):
+    seconds: float = Field(30, ge=5, le=120)
+    where: Literal["end", "start"] = "end"
+    kind: str | None = None
+    label: str | None = None
+    lyrics: str | None = None
+    style: str | None = None
+    variants: int = Field(2, ge=1, le=4)
+    seed: int | None = None
+
+
+@app.get("/api/projects/{pid}/music/tracks/{tid}")
+def music_track_get(pid: str, tid: str):
+    t = music.track(pid, tid)
+    return {
+        **t,
+        "analysis": json.loads(t["analysis_json"] or "{}"),
+        "stems": json.loads(t["stems_json"] or "{}"),
+        "edit": json.loads(t["edit_json"] or "{}"),
+        "sections": music.sections(pid, tid),
+    }
+
+
+@app.post("/api/projects/{pid}/music/tracks/{tid}/analyze")
+def music_analyze(pid: str, tid: str, reset_sections: bool = False):
+    return music.analyze(pid, tid, reset_sections)
+
+
+@app.get("/api/projects/{pid}/music/tracks/{tid}/sections")
+def music_sections(pid: str, tid: str):
+    return music.sections(pid, tid)
+
+
+@app.put("/api/projects/{pid}/music/tracks/{tid}/sections")
+def music_sections_save(pid: str, tid: str, x: SectionsIn):
+    return music.save_sections(pid, tid, [s.model_dump() for s in x.sections])
+
+
+@app.post("/api/projects/{pid}/music/tracks/{tid}/replace")
+def music_replace(pid: str, tid: str, x: ReplaceIn):
+    return music.replace_section(pid, tid, x.model_dump(exclude_none=True))
+
+
+@app.post("/api/projects/{pid}/music/tracks/{tid}/extend")
+def music_extend(pid: str, tid: str, x: ExtendIn):
+    return music.extend(pid, tid, x.model_dump(exclude_none=True))
+
+
+@app.get("/api/projects/{pid}/music/tracks/{tid}/lineage")
+def music_lineage(pid: str, tid: str):
+    return music.lineage(pid, tid)
+
+
+@app.post("/api/projects/{pid}/music/tracks/{tid}/favorite")
+def music_favorite(pid: str, tid: str, value: bool = True):
+    return music.set_favorite(pid, tid, value)
+
+
+@app.get("/api/projects/{pid}/music/compare")
+def music_compare(pid: str, a: str, b: str):
+    return music.compare(pid, a, b)
+
+
+@app.post("/api/projects/{pid}/music/tracks/{tid}/mix")
+def music_mix(pid: str, tid: str):
+    return music.mix_session(pid, tid)
+
+
+@app.post("/api/projects/{pid}/music/tracks/{tid}/mix/render")
+def music_mix_render(pid: str, tid: str):
+    return music.render_mix(pid, tid)
 
 
 @app.post("/api/projects/{pid}/music/tracks/{tid}/{op}")

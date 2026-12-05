@@ -104,6 +104,9 @@ async function writeUnits() {
 function openBook() {
   if (pid) location.href = "/static/book.html?project=" + encodeURIComponent(pid);
 }
+function openMusic() {
+  if (pid) location.href = "/static/music.html?project=" + encodeURIComponent(pid);
+}
 function openAudio() {
   if (pid) location.href = "/static/audio.html?project=" + encodeURIComponent(pid);
 }

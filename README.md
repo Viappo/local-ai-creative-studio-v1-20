@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.24.0
+# Local AI Creative Studio 1.25.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -67,7 +67,7 @@ I profili restano "non certificati" finche non vengono provati su hardware reale
 | Libro | Book Editor, Story Architect, scrittura per beat, versioni, revisione (continuita, struttura, stile, redazione, bozze), PDF di stampa impaginato con preflight, DOCX, EPUB, copertine ebook e stampa | Ollama + ComfyUI (illustrazione) |
 | Fumetto | 8 formati editoriali (comic USA, BD, manga B6/A5, graphic novel...), 12 gabbie con tagli obliqui, splash a vivo, doppie pagine, lettura manga; lettering professionale (balloon, pensiero, urlo, sussurro, didascalie, SFX) con auto-lettering dalla sceneggiatura; QA visivo; PDF di stampa 300 dpi con abbondanza, crocini e TrimBox; PDF digitale e CBZ con ComicInfo; copertine | Ollama (+ Qwen2.5-VL per il QA identita) + ComfyUI/SDXL |
 | Voce/Audio | Audio Studio: Voice Registry, casting con provini e proposta dell'LLM, clonazione della voce con consenso, coerenza tra take, dialoghi a piu voci dalle scene, effetti/Foley/ambienze generati o importati con cue sheet dalle scene, mixer multitraccia (gain, pan, fade, loop, mute/solo, ducking), mastering su preset (podcast, audiolibro ACX, EBU R128, streaming, film), stems, QC completo (loudness, true peak, clipping, silenzi, rumore di fondo), mix sotto il video | Piper + Chatterbox + Stable Audio 3 (ComfyUI) + FFmpeg |
-| Musica | Create Simple/Custom, testi generati, varianti, crop/fade/split/master, stems, export | ACE-Step + FFmpeg + Demucs |
+| Musica | Music Create Studio: Simple/Custom con testo generato, varianti, libreria con preferiti; analisi (BPM, tonalita, struttura); timeline per sezioni modificabile; Replace di una sezione o di un intervallo e Extend prima/dopo con ACE-Step (repaint su maschera temporale, cucitura a dissolvenza); crop, fade, split, master; stems Demucs e mix (volume, pan, muto/solo) che ricompone il brano; versioni con lineage e confronto A/B a loudness pareggiata; export MP3/WAV/FLAC | ACE-Step (ComfyUI) + Demucs + FFmpeg |
 | Film/Animazione | Shot list dalle scene, text-to-video, timeline con audio, master MP4 | Wan 2.1 + FFmpeg |
 | Videogioco | Visual novel Godot giocabile dalle scene scritte, validata con Godot headless | Ollama + Godot |
 
@@ -79,9 +79,9 @@ image-to-video, lip sync, editor GDD/quest, desktop app Tauri, cloud.
 
 ```
 backend/app/        API FastAPI, Provider Layer (providers/), pipeline, writer, voice, music, video_gen, backup, hardware
-backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio, Studio Musica/Video, Sistema, Batch, Chat, Avanzato)
+backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio, Music Studio, Studio Video, Sistema, Batch, Chat, Avanzato)
 database/migrations SQLite + FTS5, migrazioni transazionali
-workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1, ACE-Step, Stable Audio 3 SFX)
+workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1, ACE-Step e ACE-Step repaint, Stable Audio 3 SFX)
 installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1) e manifest componenti
 launcher/           Process Supervisor in Go -> bin/StudioLauncher.exe
 tests/              pytest (cartelle temporanee, mai i dati reali)

@@ -5,7 +5,7 @@ import json
 import pytest
 
 from backend.app import core, media, music, providers, video_gen, voice, writer
-from backend.app.errors import EngineNotInstalled, NotImplementedYet
+from backend.app.errors import EngineNotInstalled
 from conftest import needs_ffmpeg
 
 engine = [pytest.mark.engine, needs_ffmpeg]
@@ -39,8 +39,6 @@ def test_music_create_variants_and_edit(project, fake_llm, fake_comfy):
     d = music.export(p["id"], master["id"], "mp3")
     assert core.resolve(d["path"]).suffix == ".mp3"
     assert core.rows("SELECT * FROM asset_lineage WHERE parent_asset_id=?", (t["asset_id"],))
-    with pytest.raises(NotImplementedYet):
-        music.edit(p["id"], t["id"], "extend", {})
     assert fade["operation"] == "fade"
 
 

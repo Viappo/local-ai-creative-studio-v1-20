@@ -1,0 +1,218 @@
+{
+ "name": "music_ace_step_repaint",
+ "kind": "music_repaint",
+ "version": "1.0.0",
+ "description": "Replace/Extend di una parte del brano con ACE-Step v1 3.5B: il brano sorgente viene codificato nel latente e solo la finestra temporale indicata dalla maschera (larghezza 1000 = durata intera) viene rigenerata.",
+ "license": "Apache-2.0",
+ "models": [
+  "checkpoints/ace_step_v1_3.5b.safetensors"
+ ],
+ "outputs": [
+  "audio"
+ ],
+ "workflow": {
+  "40": {
+   "class_type": "CheckpointLoaderSimple",
+   "inputs": {
+    "ckpt_name": "ace_step_v1_3.5b.safetensors"
+   }
+  },
+  "14": {
+   "class_type": "TextEncodeAceStepAudio",
+   "inputs": {
+    "clip": [
+     "40",
+     1
+    ],
+    "tags": "",
+    "lyrics": "",
+    "lyrics_strength": 0.99
+   }
+  },
+  "44": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "14",
+     0
+    ]
+   }
+  },
+  "51": {
+   "class_type": "ModelSamplingSD3",
+   "inputs": {
+    "shift": 5.0,
+    "model": [
+     "40",
+     0
+    ]
+   }
+  },
+  "52": {
+   "class_type": "KSampler",
+   "inputs": {
+    "seed": 1,
+    "steps": 50,
+    "cfg": 5.0,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 0.9,
+    "model": [
+     "51",
+     0
+    ],
+    "positive": [
+     "14",
+     0
+    ],
+    "negative": [
+     "44",
+     0
+    ],
+    "latent_image": [
+     "75",
+     0
+    ]
+   }
+  },
+  "18": {
+   "class_type": "VAEDecodeAudio",
+   "inputs": {
+    "samples": [
+     "52",
+     0
+    ],
+    "vae": [
+     "40",
+     2
+    ]
+   }
+  },
+  "59": {
+   "class_type": "SaveAudio",
+   "inputs": {
+    "audio": [
+     "18",
+     0
+    ],
+    "filename_prefix": "lacs/music_edit"
+   }
+  },
+  "70": {
+   "class_type": "LoadAudio",
+   "inputs": {
+    "audio": ""
+   }
+  },
+  "71": {
+   "class_type": "VAEEncodeAudio",
+   "inputs": {
+    "audio": [
+     "70",
+     0
+    ],
+    "vae": [
+     "40",
+     2
+    ]
+   }
+  },
+  "72": {
+   "class_type": "SolidMask",
+   "inputs": {
+    "value": 0.0,
+    "width": 1000,
+    "height": 16
+   }
+  },
+  "73": {
+   "class_type": "SolidMask",
+   "inputs": {
+    "value": 1.0,
+    "width": 100,
+    "height": 16
+   }
+  },
+  "74": {
+   "class_type": "MaskComposite",
+   "inputs": {
+    "destination": [
+     "72",
+     0
+    ],
+    "source": [
+     "73",
+     0
+    ],
+    "x": 0,
+    "y": 0,
+    "operation": "add"
+   }
+  },
+  "75": {
+   "class_type": "SetLatentNoiseMask",
+   "inputs": {
+    "samples": [
+     "71",
+     0
+    ],
+    "mask": [
+     "74",
+     0
+    ]
+   }
+  }
+ },
+ "bindings": {
+  "tags": [
+   "14",
+   "inputs",
+   "tags"
+  ],
+  "lyrics": [
+   "14",
+   "inputs",
+   "lyrics"
+  ],
+  "lyrics_strength": [
+   "14",
+   "inputs",
+   "lyrics_strength"
+  ],
+  "seed": [
+   "52",
+   "inputs",
+   "seed"
+  ],
+  "steps": [
+   "52",
+   "inputs",
+   "steps"
+  ],
+  "cfg": [
+   "52",
+   "inputs",
+   "cfg"
+  ],
+  "source_audio": [
+   "70",
+   "inputs",
+   "audio"
+  ],
+  "mask_x": [
+   "74",
+   "inputs",
+   "x"
+  ],
+  "mask_width": [
+   "73",
+   "inputs",
+   "width"
+  ],
+  "denoise": [
+   "52",
+   "inputs",
+   "denoise"
+  ]
+ }
+}

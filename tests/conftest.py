@@ -159,6 +159,11 @@ def _png(color=(30, 60, 120), size=(320, 400)):
     return b.getvalue()
 
 
+def _duration(data: bytes) -> float:
+    p = subprocess.run([FFMPEG, "-v", "error", "-i", "-", "-f", "f32le", "-ac", "1", "-ar", "8000", "-"], input=data, capture_output=True)
+    return len(p.stdout) / 4 / 8000
+
+
 def _media(kind, tmp, freq=440, seconds=3):
     if not FFMPEG:
         return b"fake-" + kind.encode()
@@ -172,6 +177,7 @@ def _media(kind, tmp, freq=440, seconds=3):
 class FakeComfy:
     def __init__(self):
         self.graphs = []
+        self.uploads = {}
 
     def execute(self, job):
         g = job["graph"]
@@ -183,8 +189,11 @@ class FakeComfy:
             elif "SaveAudio" in classes:
                 seed = next((n["inputs"].get("seed") for n in g.values() if n.get("class_type") == "KSampler"), 0) or 0
                 secs = next((n["inputs"].get("seconds") for n in g.values() if "LatentAudio" in (n.get("class_type") or "")), 3)
+                src = next((n["inputs"].get("audio") for n in g.values() if n.get("class_type") == "LoadAudio"), None)
+                if src:  # repaint: stessa durata del brano caricato (come il latente codificato)
+                    secs = _duration(self.uploads[src])
                 f = {"meta": {"filename": "audio_00001.flac", "type": "output", "kind": "audio"},
-                     "data": _media("audio", tmp, 200 + int(seed) % 600, min(float(secs or 3), 40))}
+                     "data": _media("audio", tmp, 200 + int(seed) % 600, min(float(secs or 3), 260))}
             else:
                 f = {"meta": {"filename": "comic_00001.png", "type": "output", "kind": "images"}, "data": _png()}
         return {"prompt_id": "p-" + str(len(self.graphs)), "files": [f], "outputs_meta": [f["meta"]]}
@@ -193,7 +202,9 @@ class FakeComfy:
         return {"ok": True}
 
     def upload_image(self, path):
-        return Path(path).name
+        name = Path(path).name
+        self.uploads[name] = Path(path).read_bytes()
+        return name
 
     def object_info(self):
         return {c: {} for g in self.graphs for c in [n.get("class_type") for n in g.values()]}

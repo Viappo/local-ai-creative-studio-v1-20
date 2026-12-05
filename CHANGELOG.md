@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.25.0 - 5 dicembre 2026 - Fase P4 Music Create Studio
+
+### Nuovo
+- **Music Create Studio** (pagina dedicata): creazione Simple/Custom, libreria con ricerca e preferiti, editor del brano.
+- **Analisi del brano**: tempo (BPM con affidabilita), tonalita (profili di Krumhansl-Schmuckler) e struttura stimata
+  dalla matrice di auto-somiglianza di timbro e armonia; le sezioni prendono il nome dai tag del testo ([verse],
+  [chorus], [bridge]...).
+- **Timeline per sezioni**: forma d'onda con le sezioni colorate per tipo, bordi trascinabili, dividi/unisci, testo e note
+  di stile per sezione, ascolto della singola sezione, selezione di un intervallo con Maiusc + trascina.
+- **Replace**: rigenera una sezione (anche con testo nuovo) o un intervallo qualsiasi lasciando identico il resto:
+  ACE-Step lavora sul brano codificato con una maschera temporale sul latente (nuovo workflow repaint), poi la parte
+  nuova viene cucita con dissolvenze incrociate. Intensita regolabile (0,3 variazione leggera, 1 parte nuova), varianti.
+- **Extend**: continua il brano o aggiunge un'apertura (5-120 s, durata totale fino a 240 s), con tipo di sezione, testo
+  e stile per la parte nuova; la timeline si aggiorna di conseguenza.
+- **Stems e mix**: dopo la separazione con Demucs, ogni stem diventa una traccia del mixer (volume, pan, muto/solo);
+  il brano si ricompone come nuova versione masterizzata a -14 LUFS (es. versione strumentale o voce piu presente).
+- **Versioni e A/B**: lineage di ogni brano (da cosa deriva, cosa ne deriva) e confronto A/B sincronizzato allo stesso
+  volume percepito.
+- API: analisi, sezioni, replace, extend, lineage, preferiti, confronto, mix degli stems.
+
+### Correzioni
+- Le operazioni Extend e Replace non rispondono piu "non implementato".
+
 ## 1.24.0 - 5 dicembre 2026 - Fase P3 Voce e audio
 
 ### Nuovo
