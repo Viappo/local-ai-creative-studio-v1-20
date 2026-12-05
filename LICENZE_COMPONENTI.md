@@ -26,6 +26,8 @@ FFmpeg (build GPL), ComfyUI, Piper e Blender sono GPL-3.0: vengono eseguiti come
 | Piper TTS 1.9.0 | pip |  | GPL-3.0 |
 | Chatterbox Multilingual 0.1.7 (TTS espressivo e clonazione della voce) | pip |  | MIT (audio con filigrana Perth) |
 | Demucs (separazione stems) | pip |  | MIT |
+| Rhubarb Lip Sync (forme di bocca dalla voce) | github | v1.14.0 | MIT |
+| ControlNet OpenPose SDXL (xinsir, pose del model sheet) | hf |  | Apache-2.0 |
 | Blender (opzionale, via winget) | winget |  | GPL-3.0 |
 | LLM principale (secondo il profilo hardware) | ollama | qwen3:4b, qwen3:8b, qwen3:14b | Apache-2.0 |
 | Modello vision per il QA visivo del fumetto (Qwen2.5-VL 7B) | ollama | qwen2.5vl:7b | Apache-2.0 |

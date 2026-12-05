@@ -178,8 +178,16 @@ MODES = {
     "t2v": "Testo -> video (Wan 2.1 1.3B)",
     "i2v": "Immagine -> video (Wan 2.2 5B)",
     "ref": "Da riferimento (VACE 1.3B)",
+    "anim": "Animazione a livelli (cutout + lip sync)",
+    "inbetween": "In-betweening tra keyframe (VACE 1.3B)",
 }
-LIMITS = {"t2v": (16, 81), "i2v": (24, 121), "ref": (16, 81)}  # fps, frame massimi
+LIMITS = {
+    "t2v": (16, 81),
+    "i2v": (24, 121),
+    "ref": (16, 81),
+    "anim": (24, 100000),
+    "inbetween": (16, 81),
+}  # fps, frame max
 
 
 def _frames(duration, fps, cap):
@@ -406,6 +414,14 @@ def _upload_asset(aid) -> str:
 def generate(pid, shot_id, timeout=3600):
     """Genera l'inquadratura nella sua modalita (t2v, i2v, ref) con la grammatica da set nel prompt."""
     s = get_shot(pid, shot_id)
+    if s["mode"] == "anim":  # animazione 2D: composizione a livelli, nessun modello video
+        from . import anim_render
+
+        return anim_render.render_shot(pid, shot_id)
+    if s["mode"] == "inbetween":
+        from . import animation
+
+        return animation.inbetween(pid, shot_id, timeout=timeout)
     if s["frames"] % 4 != 1:
         raise InvalidInput("Il numero di frame deve essere 4k+1 (es. 33, 49, 81)")
     mode = s["mode"] or "t2v"

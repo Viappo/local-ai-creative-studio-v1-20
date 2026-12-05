@@ -8,13 +8,15 @@ import traceback
 from logging.handlers import RotatingFileHandler
 from typing import Literal
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import (
+    animation,
+    anim_render,
     book,
     cover,
     editing,
@@ -1677,7 +1679,7 @@ class ShotEdit(BaseModel):
     duration_s: float | None = None
     description: str | None = None
     dialogue: str | None = None
-    mode: Literal["t2v", "i2v", "ref"] | None = None
+    mode: Literal["t2v", "i2v", "ref", "anim", "inbetween"] | None = None
     keyframe_asset_id: str | None = None
     reference_asset_id: str | None = None
     transition: str | None = None
@@ -1805,6 +1807,231 @@ def screenplay_fountain(pid: str):
 @app.post("/api/projects/{pid}/screenplay/export")
 def screenplay_export(pid: str, fmt: Literal["pdf", "fountain"] = "pdf"):
     return screenplay.export_pdf(pid) if fmt == "pdf" else screenplay.export_fountain(pid)
+
+
+# =========================================================================== animazione (P6)
+class AnimStyleIn(BaseModel):
+    style_prompt: str | None = None
+    negative_prompt: str | None = None
+    style_locked: bool | None = None
+    palette: list[str] | None = None
+    palette_locked: bool | None = None
+    palette_strength: float | None = Field(None, ge=0, le=1)
+    seed: int | None = None
+    reference_asset_id: str | None = None
+
+
+class SheetGenIn(BaseModel):
+    kind: Literal["view", "expression", "pose", "mouth"]
+    items: list[str] | None = None
+
+
+class MouthAnchorIn(BaseModel):
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(0.16, gt=0, le=1)
+
+
+class BackgroundIn(BaseModel):
+    name: str = ""
+    location: str = ""
+    time_of_day: str = ""
+    description: str = ""
+    prompt: str = ""
+
+
+class LayerIn(BaseModel):
+    type: Literal["background", "character", "image", "text"]
+    asset_id: str | None = None
+    character_id: str | None = None
+    background_id: str | None = None
+    name: str | None = None
+    params: dict = {}
+    keys: list[dict] = []
+
+
+class LayerEdit(BaseModel):
+    asset_id: str | None = None
+    name: str | None = None
+    params: dict | None = None
+    keys: list[dict] | None = None
+
+
+class LipsyncIn(BaseModel):
+    audio_asset_id: str
+    offset: float = Field(0, ge=0, le=600)
+    engine: Literal["auto", "rhubarb", "energy"] = "auto"
+    dialog: str | None = None
+
+
+@app.get("/api/animation/catalog")
+def anim_catalog():
+    return {
+        "views": {k: v[0] for k, v in animation.anim_art.VIEWS.items()},
+        "expressions": {k: v[0] for k, v in animation.anim_art.EXPRESSIONS.items()},
+        "poses": {k: v[0] for k, v in animation.anim_art.POSES.items()},
+        "mouths": animation.anim_art.MOUTHS,
+        "layer_types": list(animation.LAYER_TYPES),
+    }
+
+
+@app.get("/api/projects/{pid}/animation")
+def anim_overview(pid: str):
+    return animation.overview(pid)
+
+
+@app.get("/api/projects/{pid}/animation/style")
+def anim_style(pid: str):
+    return animation.style(pid)
+
+
+@app.put("/api/projects/{pid}/animation/style")
+def anim_style_save(pid: str, x: AnimStyleIn):
+    return animation.save_style(pid, x.model_dump(exclude_none=True))
+
+
+@app.post("/api/projects/{pid}/animation/palette-from/{asset_id}")
+def anim_palette_from(pid: str, asset_id: str, n: int = 8):
+    return animation.palette_from_asset(pid, asset_id, max(2, min(16, n)))
+
+
+@app.get("/api/projects/{pid}/animation/characters")
+def anim_characters(pid: str):
+    return animation.characters(pid)
+
+
+@app.post("/api/projects/{pid}/animation/characters/{cid}/generate")
+def anim_sheet_generate(pid: str, cid: str, x: SheetGenIn):
+    return animation.generate_set(pid, cid, x.kind, x.items)
+
+
+@app.post("/api/projects/{pid}/animation/characters/{cid}/{kind}/{item}")
+def anim_sheet_item(pid: str, cid: str, kind: str, item: str, seed: int | None = None):
+    return animation.generate_item(pid, cid, kind, item, seed)
+
+
+@app.post("/api/projects/{pid}/animation/characters/{cid}/sheet-pdf")
+def anim_sheet_pdf(pid: str, cid: str):
+    return animation.export_character_sheet(pid, cid)
+
+
+@app.post("/api/projects/{pid}/animation/sheets/{sid}/approve")
+def anim_sheet_approve(pid: str, sid: str, approved: bool = True):
+    return animation.approve_item(pid, sid, approved)
+
+
+@app.put("/api/projects/{pid}/animation/sheets/{sid}/mouth")
+def anim_sheet_mouth(pid: str, sid: str, x: MouthAnchorIn):
+    return animation.set_mouth_anchor(pid, sid, x.x, x.y, x.w)
+
+
+@app.get("/api/projects/{pid}/animation/backgrounds")
+def anim_backgrounds(pid: str):
+    return animation.backgrounds(pid)
+
+
+@app.post("/api/projects/{pid}/animation/backgrounds")
+def anim_background_new(pid: str, x: BackgroundIn):
+    return animation.save_background(pid, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/animation/backgrounds/from-story")
+def anim_backgrounds_story(pid: str):
+    return animation.backgrounds_from_story(pid)
+
+
+@app.post("/api/projects/{pid}/animation/background-bible")
+def anim_background_bible(pid: str):
+    return animation.export_background_bible(pid)
+
+
+@app.put("/api/projects/{pid}/animation/backgrounds/{bid}")
+def anim_background_edit(pid: str, bid: str, x: BackgroundIn):
+    return animation.save_background(pid, x.model_dump(), bid)
+
+
+@app.delete("/api/projects/{pid}/animation/backgrounds/{bid}")
+def anim_background_delete(pid: str, bid: str):
+    return {"ok": animation.delete_background(pid, bid)}
+
+
+@app.post("/api/projects/{pid}/animation/backgrounds/{bid}/generate")
+def anim_background_generate(pid: str, bid: str):
+    return animation.generate_background(pid, bid)
+
+
+@app.post("/api/projects/{pid}/animation/backgrounds/{bid}/approve")
+def anim_background_approve(pid: str, bid: str, approved: bool = True):
+    return animation.approve_background(pid, bid, approved)
+
+
+@app.get("/api/projects/{pid}/animation/shots/{shot_id}/layers")
+def anim_layers(pid: str, shot_id: str):
+    return {"layers": animation.layers(pid, shot_id), "keyframes": animation.keyframes(pid, shot_id)}
+
+
+@app.post("/api/projects/{pid}/animation/shots/{shot_id}/layers")
+def anim_layer_new(pid: str, shot_id: str, x: LayerIn):
+    return animation.add_layer(pid, shot_id, x.model_dump())
+
+
+@app.post("/api/projects/{pid}/animation/shots/{shot_id}/auto-layout")
+def anim_auto_layout(pid: str, shot_id: str, replace: bool = False):
+    return animation.auto_layout(pid, shot_id, replace)
+
+
+@app.post("/api/projects/{pid}/animation/shots/{shot_id}/layers/reorder")
+def anim_layer_reorder(pid: str, shot_id: str, x: IdsIn):
+    return animation.reorder_layers(pid, shot_id, x.ids)
+
+
+@app.put("/api/projects/{pid}/animation/layers/{lid}")
+def anim_layer_edit(pid: str, lid: str, x: LayerEdit):
+    return animation.update_layer(pid, lid, x.model_dump(exclude_none=True))
+
+
+@app.delete("/api/projects/{pid}/animation/layers/{lid}")
+def anim_layer_delete(pid: str, lid: str):
+    return {"ok": animation.delete_layer(pid, lid)}
+
+
+@app.post("/api/projects/{pid}/animation/layers/{lid}/lipsync")
+def anim_lipsync(pid: str, lid: str, x: LipsyncIn):
+    return animation.lipsync(pid, lid, x.audio_asset_id, x.offset, x.engine, x.dialog)
+
+
+@app.delete("/api/projects/{pid}/animation/layers/{lid}/lipsync")
+def anim_lipsync_clear(pid: str, lid: str):
+    return animation.clear_lipsync(pid, lid)
+
+
+@app.get("/api/projects/{pid}/animation/shots/{shot_id}/preview.png")
+def anim_preview(pid: str, shot_id: str, t: float = 0.0, width: int = 640):
+    return Response(
+        anim_render.preview_png(pid, shot_id, max(0.0, t), max(160, min(1920, width))), media_type="image/png"
+    )
+
+
+@app.post("/api/projects/{pid}/animation/shots/{shot_id}/keyframe")
+def anim_keyframe(pid: str, shot_id: str, position: Literal["start", "end"] = "start"):
+    return animation.make_keyframe(pid, shot_id, position)
+
+
+@app.post("/api/projects/{pid}/animation/shots/{shot_id}/render")
+def anim_render_shot(pid: str, shot_id: str, height: int = 720):
+    if height not in (480, 720, 1080):
+        raise HTTPException(422, "Altezza: 480, 720 o 1080")
+    return anim_render.render_shot(pid, shot_id, (height * 16 // 9 // 2 * 2, height))
+
+
+@app.post("/api/projects/{pid}/animation/shots/{shot_id}/inbetween")
+def anim_inbetween(pid: str, shot_id: str):
+    return animation.inbetween(pid, shot_id)
+
+
+@app.post("/api/projects/{pid}/animation/animatic")
+def anim_animatic(pid: str, fps: int = Query(12, ge=6, le=30), audio: bool = True):
+    return animation.animatic(pid, fps=fps, with_audio=audio)
 
 
 # =========================================================================== libro (P1)

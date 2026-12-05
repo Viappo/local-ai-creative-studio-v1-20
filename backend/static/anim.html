@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Animation Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <link rel="stylesheet" href="/static/anim.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1 id="ptitle">Animation Studio</h1>
+        <div class="row" style="flex: 0 0 auto">
+          <button onclick="location.href='/static/film.html?project=' + encodeURIComponent(pid)">FILM STUDIO</button>
+          <button onclick="location.href='/static/audio.html?project=' + encodeURIComponent(pid)">AUDIO STUDIO</button>
+          <button onclick="location.href='/'">← PROGETTI</button>
+        </div>
+      </header>
+      <nav>
+        <button data-t="chars" onclick="tab('chars')">PERSONAGGI</button
+        ><button data-t="style" onclick="tab('style')">STILE E PALETTE</button
+        ><button data-t="bgs" onclick="tab('bgs')">SFONDI</button
+        ><button data-t="scenes" onclick="tab('scenes')">SCENE ANIMATE</button
+        ><button data-t="out" onclick="tab('out')">ANIMATIC E RENDER</button>
+      </nav>
+
+      <!-- PERSONAGGI -->
+      <section id="chars" class="tab hidden">
+        <div class="astudio">
+          <aside class="card">
+            <h2>Personaggi</h2>
+            <div id="clist"></div>
+            <p class="muted small">I personaggi vengono dalla Story Bible. Si parte dalla vista frontale: approvata, fa da riferimento d'identita per tutto il resto.</p>
+          </aside>
+          <main class="card" id="csheet"><p class="muted">Scegli un personaggio.</p></main>
+        </div>
+      </section>
+
+      <!-- STILE -->
+      <section id="style" class="tab hidden">
+        <div class="grid">
+          <div class="card">
+            <h2>Stile</h2>
+            <label>Descrizione dello stile <textarea id="sprompt" rows="3" placeholder="es. 2D cartoon, contorni spessi, cel shading piatto"></textarea></label>
+            <label>Da evitare <input id="sneg" placeholder="es. fotorealistico, 3D" /></label>
+            <label>Seme <input id="sseed" type="number" placeholder="automatico quando lo stile e bloccato" /></label>
+            <label class="chk"><input type="checkbox" id="slock" /> Stile bloccato (tutti i disegni usano questa descrizione e questo seme)</label>
+          </div>
+          <div class="card">
+            <h2>Palette</h2>
+            <div id="palette" class="palette"></div>
+            <div class="row"><button onclick="addColor()">+ COLORE</button><select id="palsrc"></select><button onclick="paletteFrom()">ESTRAI</button></div>
+            <label>Forza della conformazione <input id="sstrength" type="range" min="0" max="1" step="0.05" /> <span id="sstrv"></span></label>
+            <label class="chk"><input type="checkbox" id="plock" /> Palette bloccata (i nuovi disegni vengono ricondotti a questi colori)</label>
+          </div>
+        </div>
+        <div class="card"><button class="primary" onclick="saveStyle()">SALVA STILE E PALETTE</button><div id="stout" class="report"></div></div>
+      </section>
+
+      <!-- SFONDI -->
+      <section id="bgs" class="tab hidden">
+        <div class="card">
+          <div class="row">
+            <button onclick="bgFromStory()">DALLA SCENEGGIATURA E DALLA STORY BIBLE</button>
+            <button onclick="bgNew()">NUOVO SFONDO</button>
+            <button onclick="bgBible()">BACKGROUND BIBLE PDF</button>
+          </div>
+          <div id="bgout" class="report"></div>
+        </div>
+        <div id="bglist" class="bgrid"></div>
+      </section>
+
+      <!-- SCENE -->
+      <section id="scenes" class="tab hidden">
+        <div class="astudio">
+          <aside class="card">
+            <h2>Inquadrature</h2>
+            <div id="shlist"></div>
+            <p class="muted small">La shot list si prepara nel Film Studio (sceneggiatura → shot list → storyboard).</p>
+          </aside>
+          <main id="stage">
+            <div class="card"><p class="muted">Scegli un'inquadratura.</p></div>
+          </main>
+        </div>
+      </section>
+
+      <!-- ANIMATIC E RENDER -->
+      <section id="out" class="tab hidden">
+        <div class="grid">
+          <div class="card">
+            <h2>Animatic</h2>
+            <p class="muted">Keyframe, composizioni o storyboard di ogni inquadratura per la sua durata, con timecode, battute e voci.</p>
+            <div class="row"><label>Fotogrammi/s <select id="afps"><option>12</option><option>24</option></select></label><label class="chk"><input type="checkbox" id="aaudio" checked /> Con le voci</label></div>
+            <button class="primary" onclick="makeAnimatic()">CREA ANIMATIC</button>
+            <div id="aout" class="report"></div>
+          </div>
+          <div class="card">
+            <h2>Avanzamento</h2>
+            <div id="ov"></div>
+            <div class="row">
+              <button onclick="renderAll()">RENDER DI TUTTE LE SCENE</button>
+              <button onclick="location.href='/static/film.html?project=' + encodeURIComponent(pid) + '&tab=timeline'">MONTAGGIO</button>
+              <button onclick="location.href='/static/film.html?project=' + encodeURIComponent(pid) + '&tab=deliver'">MASTER E QC</button>
+            </div>
+            <div id="rout" class="report"></div>
+          </div>
+        </div>
+        <div class="card"><h2>Controllo qualita dell'animazione</h2><button onclick="runQC()">ESEGUI CONTROLLI</button><div id="qc"></div></div>
+      </section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/anim.js"></script>
+  </body>
+</html>

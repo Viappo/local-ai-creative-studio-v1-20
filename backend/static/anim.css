@@ -1,0 +1,253 @@
+/* Animation Studio (P6) */
+.astudio {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+/* aside/main dentro la griglia: annulla il layout della dashboard */
+.astudio aside,
+.astudio main {
+  position: static;
+  margin: 0;
+  width: auto;
+  height: auto;
+  min-width: 0;
+}
+.astudio aside.card,
+.astudio main.card {
+  padding: 20px;
+}
+.astudio main#stage {
+  padding: 0;
+}
+.astudio main#stage > .card:first-child {
+  margin-top: 0;
+}
+.litem {
+  padding: 7px 8px;
+  border-bottom: 1px solid #1d2c40;
+  cursor: pointer;
+  border-radius: 6px;
+  position: relative;
+}
+.litem:hover,
+.litem.sel {
+  background: #12233a;
+}
+.lbtn {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+}
+.lbtn button {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+.ehead {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ehead h2 {
+  margin: 0;
+}
+.ehead .grow {
+  flex: 1;
+}
+.small {
+  font-size: 12px;
+}
+.mono {
+  font-family: ui-monospace, monospace;
+  flex: 0 0 auto !important;
+}
+.chk {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.chk input {
+  width: auto;
+}
+.primary {
+  background: #38d9ff;
+  color: #04111f;
+}
+.danger {
+  background: #4a1b1b;
+}
+.report .bad {
+  color: #ff8a8a;
+}
+.report .ok,
+p.ok {
+  color: #6be39a;
+}
+.report a {
+  color: #38d9ff;
+}
+.ph {
+  aspect-ratio: 16/9;
+  display: grid;
+  place-items: center;
+  border: 1px dashed #2a3c55;
+  border-radius: 6px;
+  min-height: 80px;
+}
+
+/* model sheet */
+.ghead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 8px;
+  border-bottom: 1px solid #22344b;
+  padding-bottom: 6px;
+}
+.ghead button {
+  font-size: 11px;
+  padding: 4px 10px;
+}
+.sgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+.sgrid.mouth {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+}
+.scard {
+  background: #0b1320;
+  border: 1px solid #1d2c40;
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scard.anch {
+  outline: 2px solid #f7c531;
+}
+.scard.anch img {
+  cursor: crosshair;
+}
+.scard .row button {
+  font-size: 11px;
+  padding: 4px 6px;
+}
+.checker {
+  position: relative;
+  background: repeating-conic-gradient(#d9dde3 0% 25%, #f4f6f8 0% 50%) 50% / 16px 16px;
+  border-radius: 6px;
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.checker img {
+  max-width: 100%;
+  max-height: 260px;
+  display: block;
+}
+.checker .ph {
+  border: 0;
+  color: #66758a;
+}
+.manchor {
+  position: absolute;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #f7c531;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* palette */
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.sw {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.sw input[type="color"] {
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.sw button {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+/* sfondi */
+.bgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+.bgcard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.bgcard img {
+  width: 100%;
+  border-radius: 6px;
+}
+
+/* scene */
+.viewer img {
+  width: 100%;
+  border-radius: 6px;
+  background: #000;
+  display: block;
+}
+.dlg {
+  font-style: italic;
+  color: #cfe3ff;
+}
+.kgrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.kgrid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kgrid img,
+.kgrid video,
+#aout video {
+  width: 100%;
+  border-radius: 6px;
+  background: #000;
+}
+table.keys td,
+table.keys th {
+  font-size: 12px;
+  padding: 3px 5px;
+}
+table.keys button {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+#linsp h3 {
+  margin: 16px 0 6px;
+}
+@media (max-width: 900px) {
+  .astudio,
+  .kgrid {
+    grid-template-columns: 1fr;
+  }
+}

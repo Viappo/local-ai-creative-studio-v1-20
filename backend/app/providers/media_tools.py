@@ -278,3 +278,42 @@ def ensure(provider: Provider, ok_key="ok"):
     if not h.get(ok_key):
         raise InvalidInput(f"{provider.engine} non disponibile: {h.get('error')}")
     return h
+
+
+class RhubarbProvider(Provider):
+    """Rhubarb Lip Sync (MIT): dall'audio del dialogo le forme di bocca di Preston Blair (A-H, X) con i tempi."""
+
+    name = "rhubarb"
+    engine = "Rhubarb Lip Sync"
+    license = "MIT"
+    caps = ("audio.lipsync",)
+
+    def exe(self):
+        return find_executable("rhubarb", ["rhubarb.exe", "rhubarb"])
+
+    def health(self):
+        exe = self.exe()
+        if not exe:
+            return {"ok": False, "error": "non installato"}
+        p = _run([exe, "--version"], timeout=30)
+        return {"ok": p.returncode == 0, "path": exe, "version": (p.stdout or p.stderr).strip()[:60]}
+
+    def execute(self, job):
+        exe = self.exe()
+        if not exe:
+            raise EngineNotInstalled("Rhubarb Lip Sync non installato", hint="Profilo ANIMATION in INSTALLA/AGGIORNA")
+        out = Path(job["out"])
+        cmd = [exe, "-f", "json", "-o", str(out), "--extendedShapes", "GHX", "--machineReadable"]
+        if job.get("recognizer"):
+            cmd += ["-r", job["recognizer"]]  # pocketSphinx (inglese) o phonetic (qualsiasi lingua)
+        if job.get("dialog_file"):
+            cmd += ["-d", str(job["dialog_file"])]
+        cmd.append(str(job["audio"]))
+        p = _run(cmd, timeout=job.get("timeout", 1800))
+        if p.returncode != 0 or not out.exists():
+            raise ProviderError("Rhubarb non ha prodotto il risultato: " + (p.stderr or p.stdout)[-400:])
+        data = json.loads(out.read_text(encoding="utf-8"))
+        cues = [
+            {"start": float(c["start"]), "end": float(c["end"]), "value": c["value"]} for c in data.get("mouthCues", [])
+        ]
+        return {"cues": cues, "outputs_meta": [{"cues": len(cues)}]}

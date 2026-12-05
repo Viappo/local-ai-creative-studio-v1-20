@@ -6,7 +6,7 @@ from ..errors import ProviderUnavailable
 from .base import Provider, components_lock, find_executable
 from .chatterbox import ChatterboxProvider
 from .comfyui import ComfyUIProvider, apply_bindings, set_path
-from .media_tools import DemucsProvider, FFmpegProvider, GodotProvider, PiperProvider
+from .media_tools import DemucsProvider, FFmpegProvider, GodotProvider, PiperProvider, RhubarbProvider
 from .ollama import OllamaProvider
 
 _REGISTRY: dict[str, Provider] | None = None
@@ -25,6 +25,7 @@ def registry() -> dict[str, Provider]:
                 PiperProvider(),
                 DemucsProvider(),
                 ChatterboxProvider(),
+                RhubarbProvider(),
             )
         }
     return _REGISTRY
@@ -72,6 +73,10 @@ def piper() -> PiperProvider:
 
 def demucs() -> DemucsProvider:
     return registry()["demucs"]  # type: ignore[return-value]
+
+
+def rhubarb() -> RhubarbProvider:
+    return registry()["rhubarb"]  # type: ignore[return-value]
 
 
 def chatterbox() -> ChatterboxProvider:

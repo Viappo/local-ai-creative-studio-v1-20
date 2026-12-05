@@ -307,6 +307,22 @@ def _png(color=(30, 60, 120), size=(320, 400)):
     return b.getvalue()
 
 
+def _figure_png(size=(384, 576)):
+    """Personaggio stilizzato (testa, corpo, gambe) su fondo grigio chiaro uniforme."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", size, (214, 214, 214))
+    d = ImageDraw.Draw(img)
+    w, h = size
+    d.ellipse((w * 0.38, h * 0.05, w * 0.62, h * 0.21), fill=(240, 200, 170), outline=(40, 30, 30), width=3)
+    d.rectangle((w * 0.36, h * 0.22, w * 0.64, h * 0.55), fill=(200, 40, 50), outline=(40, 30, 30), width=3)
+    d.rectangle((w * 0.38, h * 0.55, w * 0.48, h * 0.9), fill=(40, 60, 140))
+    d.rectangle((w * 0.52, h * 0.55, w * 0.62, h * 0.9), fill=(40, 60, 140))
+    b = io.BytesIO()
+    img.save(b, "PNG")
+    return b.getvalue()
+
+
 def _duration(data: bytes) -> float:
     p = subprocess.run(
         [FFMPEG, "-v", "error", "-i", "-", "-f", "f32le", "-ac", "1", "-ar", "8000", "-"],
@@ -356,6 +372,8 @@ class FakeComfy:
                     "meta": {"filename": "audio_00001.flac", "type": "output", "kind": "audio"},
                     "data": _media("audio", tmp, 200 + int(seed) % 600, min(float(secs or 3), 260)),
                 }
+            elif "ControlNetApplyAdvanced" in classes:  # personaggio su fondo piatto (model sheet)
+                f = {"meta": {"filename": "anim_00001.png", "type": "output", "kind": "images"}, "data": _figure_png()}
             else:
                 f = {"meta": {"filename": "comic_00001.png", "type": "output", "kind": "images"}, "data": _png()}
         return {"prompt_id": "p-" + str(len(self.graphs)), "files": [f], "outputs_meta": [f["meta"]]}

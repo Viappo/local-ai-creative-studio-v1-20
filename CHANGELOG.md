@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.27.0 - 5 dicembre 2026 - Fase P6 Animazione
+
+### Nuovo
+- **Animation Studio** (pagina dedicata, pulsante nella dashboard e nel Film Studio): personaggi, stile e palette,
+  sfondi, scene animate, animatic e render.
+- **Character Model Sheet**: viste fronte, tre quarti, profilo e retro guidate da scheletri OpenPose (ControlNet
+  SDXL di xinsir, Apache-2.0); la vista frontale approvata diventa il riferimento d'identita (IP-Adapter) per tutte
+  le altre. **Expression sheet** (8 espressioni), **pose sheet** (9 pose: cammina, corre, seduto, indica, saluta,
+  salta, pensa...), **bocche** nel set di Preston Blair (A-H e X) disegnate come vettori nei colori del personaggio.
+  Ogni disegno viene scontornato in automatico (fondo trasparente) e il punto della bocca si regola con un clic.
+  Model sheet del personaggio in PDF.
+- **Style lock e palette lock**: descrizione dello stile e seme fissi per tutti i disegni; palette estratta dai disegni
+  approvati, conformazione dei colori dei nuovi disegni e misura dell'aderenza. Cambiare stile o palette (dopo averli
+  sbloccati) segna come da rigenerare tutto cio che era stato disegnato prima.
+- **Background bible**: un ambiente per ogni luogo/momento della sceneggiatura e per i luoghi della Story Bible,
+  sfondi generati senza personaggi con la luce del momento, approvazione e PDF con i colori di ogni ambiente.
+- **Scene animate a livelli**: sfondo (con zoom e panoramica), personaggi, immagini e testi animati per chiavi
+  (posizione, scala, rotazione, opacita, cambio di disegno) con curve lineari, morbide o a scatto; composizione
+  automatica dal luogo della scena e dai personaggi citati; anteprima in qualsiasi istante.
+- **Lip sync**: forme di bocca dalla voce con Rhubarb Lip Sync (MIT, riconoscitore fonetico adatto all'italiano) o,
+  senza Rhubarb, dall'energia e dal timbro della voce; la battuta entra nel render al suo posto e l'inquadratura si
+  allunga se serve.
+- **Keyframe e movimento**: keyframe iniziale e finale dalla composizione; render deterministico a livelli; oppure
+  **in-betweening AI** tra i due keyframe con Wan 2.1 VACE (nuovo workflow con video di controllo mascherato) o
+  immagine → video dal keyframe con Wan 2.2.
+- **Animatic** con timecode, numero e durata delle inquadrature, battute e voci.
+- **QC dell'animazione** nel quality gate: model sheet approvati e aggiornati, stile e palette bloccati, aderenza alla
+  palette di keyframe e sfondi, sfondi approvati, battute senza lip sync, animatic.
+- Installer: profilo ANIMATION con ControlNet OpenPose SDXL e Rhubarb Lip Sync 1.14.0.
+
 ## 1.26.0 - 5 dicembre 2026 - Fase P5 Film e video
 
 ### Nuovo

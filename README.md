@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.26.0
+# Local AI Creative Studio 1.27.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -18,7 +18,7 @@ partendo da una conversazione, con motori open source installati sul tuo PC. Nes
 | AUDIO | + Piper e voci italiane, Chatterbox (voci espressive e clonazione con consenso), ComfyUI + Stable Audio 3 Small SFX (effetti, Foley, ambienze) | +16 GB |
 | MUSIC | + ComfyUI, ACE-Step (brani completi), Demucs (stems) | +14 GB |
 | VIDEO | + ComfyUI, Wan 2.1 T2V 1.3B, Wan 2.2 TI2V 5B (immagine → video), Wan 2.1 VACE 1.3B (riferimento), SDXL + IP-Adapter (storyboard) | +45 GB |
-| ANIMATION | VIDEO + Blender opzionale (winget) | +1 GB |
+| ANIMATION | VIDEO + ControlNet OpenPose SDXL (model sheet e pose), Rhubarb Lip Sync, Blender opzionale (winget) | +4 GB |
 | GAME | + Godot 4.7.2 | +0,2 GB |
 | COMPLETE | Tutto | ~60 GB |
 
@@ -69,18 +69,19 @@ I profili restano "non certificati" finche non vengono provati su hardware reale
 | Voce/Audio | Audio Studio: Voice Registry, casting con provini e proposta dell'LLM, clonazione della voce con consenso, coerenza tra take, dialoghi a piu voci dalle scene, effetti/Foley/ambienze generati o importati con cue sheet dalle scene, mixer multitraccia (gain, pan, fade, loop, mute/solo, ducking), mastering su preset (podcast, audiolibro ACX, EBU R128, streaming, film), stems, QC completo (loudness, true peak, clipping, silenzi, rumore di fondo), mix sotto il video | Piper + Chatterbox + Stable Audio 3 (ComfyUI) + FFmpeg |
 | Musica | Music Create Studio: Simple/Custom con testo generato, varianti, libreria con preferiti; analisi (BPM, tonalita, struttura); timeline per sezioni modificabile; Replace di una sezione o di un intervallo e Extend prima/dopo con ACE-Step (repaint su maschera temporale, cucitura a dissolvenza); crop, fade, split, master; stems Demucs e mix (volume, pan, muto/solo) che ricompone il brano; versioni con lineage e confronto A/B a loudness pareggiata; export MP3/WAV/FLAC | ACE-Step (ComfyUI) + Demucs + FFmpeg |
 | Film/Animazione | Film Studio: sceneggiatura in formato standard (editor, generazione dalla storia, import/export Fountain, PDF Courier 12 con stima pagine/minuti); shot list con grammatica cinematografica (campo, angolo, movimento, obiettivo, durata, transizione); storyboard SDXL con PDF; generazione testo → video, immagine → video dal fotogramma dello storyboard e video da riferimento del personaggio; timeline con proxy 360p e filmstrip, rifilature, divisione, spostamento, transizioni (dissolvenze, tendine, iris), cartelli di testo, montaggio grezzo dalla shot list; anteprima veloce; master su preset (web 1080p, 720p, verticale 9:16, quadrato, film -24 LKFS) con QC video (risoluzione, neri, fermi immagine, sincronia, silenzi, loudness) | Wan 2.1/2.2 + VACE + SDXL (ComfyUI) + FFmpeg |
+| Animazione | Animation Studio: Character Model Sheet (fronte, tre quarti, profilo, retro) con ControlNet OpenPose e identita IP-Adapter, expression sheet, pose sheet, bocche Preston Blair; ritaglio trasparente automatico; style lock (descrizione e seme) e palette lock (estrazione, conformazione, aderenza); background bible dalla sceneggiatura con PDF; scene a livelli (sfondo, personaggi, testi) animate per chiavi con curve; lip sync con Rhubarb o dall'energia della voce; keyframe; in-betweening AI tra keyframe (Wan 2.1 VACE) o immagine → video; animatic con timecode e voci; render delle inquadrature, montaggio e master riusando il Film Studio; QC dell'animazione | SDXL + ControlNet + IP-Adapter, Wan 2.1 VACE / Wan 2.2 (ComfyUI) + Rhubarb + FFmpeg |
 | Videogioco | Visual novel Godot giocabile dalle scene scritte, validata con Godot headless | Ollama + Godot |
 
 Quando un motore non e installato o non risponde, l'app lo dice e blocca la fase: **nessuna generazione viene simulata**.
-Non ancora disponibili (roadmap P6-P7): animazione dedicata, lip sync, editor GDD/quest, desktop app Tauri, cloud.
+Non ancora disponibili (roadmap P7-P10): template di gioco oltre la visual novel, editor GDD/quest, desktop app Tauri, cloud.
 
 ## Struttura
 
 ```
-backend/app/        API FastAPI, Provider Layer (providers/), pipeline, writer, voice, music, video_gen, screenplay, storyboard, media, proxies, video_qc, backup, hardware
-backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio, Music Studio, Film Studio, Studio Video, Sistema, Batch, Chat, Avanzato)
+backend/app/        API FastAPI, Provider Layer (providers/), pipeline, writer, voice, music, video_gen, screenplay, storyboard, media, proxies, video_qc, animation, anim_art, anim_render, backup, hardware
+backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio, Music Studio, Film Studio, Animation Studio, Studio Video, Sistema, Batch, Chat, Avanzato)
 database/migrations SQLite + FTS5, migrazioni transazionali
-workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1 T2V, Wan 2.2 I2V, Wan 2.1 VACE, ACE-Step e ACE-Step repaint, Stable Audio 3 SFX)
+workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1 T2V, Wan 2.2 I2V, Wan 2.1 VACE, model sheet OpenPose, in-betweening VACE, ACE-Step e ACE-Step repaint, Stable Audio 3 SFX)
 installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1) e manifest componenti
 launcher/           Process Supervisor in Go -> bin/StudioLauncher.exe
 tests/              pytest (cartelle temporanee, mai i dati reali)

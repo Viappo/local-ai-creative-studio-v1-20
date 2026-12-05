@@ -48,6 +48,10 @@ DEFAULTS: dict = {
         "music_repaint": "music_ace_step_repaint",
         "video_i2v": "video_wan22_ti2v_5b_i2v",
         "video_reference": "video_wan21_vace_reference_1_3b",
+        "anim_character": "anim_character_sdxl_openpose",
+        "anim_character_ref": "anim_character_sdxl_ipadapter_openpose",
+        "anim_inbetween": "anim_inbetween_wan21_vace_1_3b",
+        "anim_background": "comic_sdxl_txt2img",
     },
     "profile": "auto",  # auto | basic | balanced | quality
     "mode": "LOCAL",  # LOCAL | HYBRID | CLOUD (solo LOCAL attivo in questa release)

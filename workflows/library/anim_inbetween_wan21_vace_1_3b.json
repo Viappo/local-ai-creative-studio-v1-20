@@ -1,0 +1,372 @@
+{
+ "name": "anim_inbetween_wan21_vace_1_3b",
+ "kind": "anim_inbetween",
+ "version": "1.0.0",
+ "description": "In-betweening: movimento generato tra un keyframe iniziale e uno finale con Wan 2.1 VACE 1.3B (video di controllo mascherato) e il riferimento del personaggio; 832x480, 16 fps.",
+ "license": "Apache-2.0",
+ "models": [
+  "diffusion_models/wan2.1_vace_1.3B_fp16.safetensors",
+  "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+  "vae/wan_2.1_vae.safetensors"
+ ],
+ "outputs": [
+  "video"
+ ],
+ "workflow": {
+  "37": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "wan2.1_vace_1.3B_fp16.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "38": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+    "type": "wan",
+    "device": "default"
+   }
+  },
+  "39": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "wan_2.1_vae.safetensors"
+   }
+  },
+  "48": {
+   "class_type": "ModelSamplingSD3",
+   "inputs": {
+    "shift": 8.0,
+    "model": [
+     "37",
+     0
+    ]
+   }
+  },
+  "6": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "text": "",
+    "clip": [
+     "38",
+     0
+    ]
+   }
+  },
+  "7": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "text": "",
+    "clip": [
+     "38",
+     0
+    ]
+   }
+  },
+  "61": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "start.png"
+   }
+  },
+  "62": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "end.png"
+   }
+  },
+  "63": {
+   "class_type": "ImageScale",
+   "inputs": {
+    "image": [
+     "61",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "width": 832,
+    "height": 480,
+    "crop": "center"
+   }
+  },
+  "64": {
+   "class_type": "ImageScale",
+   "inputs": {
+    "image": [
+     "62",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "width": 832,
+    "height": 480,
+    "crop": "center"
+   }
+  },
+  "65": {
+   "class_type": "EmptyImage",
+   "inputs": {
+    "width": 832,
+    "height": 480,
+    "batch_size": 47,
+    "color": 8355711
+   }
+  },
+  "66": {
+   "class_type": "ImageBatch",
+   "inputs": {
+    "image1": [
+     "63",
+     0
+    ],
+    "image2": [
+     "65",
+     0
+    ]
+   }
+  },
+  "67": {
+   "class_type": "ImageBatch",
+   "inputs": {
+    "image1": [
+     "66",
+     0
+    ],
+    "image2": [
+     "64",
+     0
+    ]
+   }
+  },
+  "70": {
+   "class_type": "EmptyImage",
+   "inputs": {
+    "width": 832,
+    "height": 480,
+    "batch_size": 1,
+    "color": 0
+   }
+  },
+  "71": {
+   "class_type": "EmptyImage",
+   "inputs": {
+    "width": 832,
+    "height": 480,
+    "batch_size": 47,
+    "color": 16777215
+   }
+  },
+  "72": {
+   "class_type": "ImageBatch",
+   "inputs": {
+    "image1": [
+     "70",
+     0
+    ],
+    "image2": [
+     "71",
+     0
+    ]
+   }
+  },
+  "73": {
+   "class_type": "ImageBatch",
+   "inputs": {
+    "image1": [
+     "72",
+     0
+    ],
+    "image2": [
+     "70",
+     0
+    ]
+   }
+  },
+  "74": {
+   "class_type": "ImageToMask",
+   "inputs": {
+    "image": [
+     "73",
+     0
+    ],
+    "channel": "red"
+   }
+  },
+  "60": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "riferimento.png"
+   }
+  },
+  "55": {
+   "class_type": "WanVaceToVideo",
+   "inputs": {
+    "positive": [
+     "6",
+     0
+    ],
+    "negative": [
+     "7",
+     0
+    ],
+    "vae": [
+     "39",
+     0
+    ],
+    "width": 832,
+    "height": 480,
+    "length": 49,
+    "batch_size": 1,
+    "strength": 1.0,
+    "control_video": [
+     "67",
+     0
+    ],
+    "control_masks": [
+     "74",
+     0
+    ],
+    "reference_image": [
+     "60",
+     0
+    ]
+   }
+  },
+  "3": {
+   "class_type": "KSampler",
+   "inputs": {
+    "seed": 1,
+    "steps": 20,
+    "cfg": 6.0,
+    "sampler_name": "uni_pc",
+    "scheduler": "simple",
+    "denoise": 1.0,
+    "model": [
+     "48",
+     0
+    ],
+    "positive": [
+     "55",
+     0
+    ],
+    "negative": [
+     "55",
+     1
+    ],
+    "latent_image": [
+     "55",
+     2
+    ]
+   }
+  },
+  "58": {
+   "class_type": "TrimVideoLatent",
+   "inputs": {
+    "samples": [
+     "3",
+     0
+    ],
+    "trim_amount": [
+     "55",
+     3
+    ]
+   }
+  },
+  "8": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "58",
+     0
+    ],
+    "vae": [
+     "39",
+     0
+    ]
+   }
+  },
+  "50": {
+   "class_type": "CreateVideo",
+   "inputs": {
+    "images": [
+     "8",
+     0
+    ],
+    "fps": 16.0
+   }
+  },
+  "51": {
+   "class_type": "SaveVideo",
+   "inputs": {
+    "video": [
+     "50",
+     0
+    ],
+    "filename_prefix": "lacs/anim_inbetween",
+    "format": "mp4",
+    "codec": "h264"
+   }
+  }
+ },
+ "bindings": {
+  "prompt": [
+   "6",
+   "inputs",
+   "text"
+  ],
+  "negative_prompt": [
+   "7",
+   "inputs",
+   "text"
+  ],
+  "seed": [
+   "3",
+   "inputs",
+   "seed"
+  ],
+  "steps": [
+   "3",
+   "inputs",
+   "steps"
+  ],
+  "length": [
+   "55",
+   "inputs",
+   "length"
+  ],
+  "fps": [
+   "50",
+   "inputs",
+   "fps"
+  ],
+  "start_image": [
+   "61",
+   "inputs",
+   "image"
+  ],
+  "end_image": [
+   "62",
+   "inputs",
+   "image"
+  ],
+  "reference_image": [
+   "60",
+   "inputs",
+   "image"
+  ],
+  "gray_frames": [
+   "65",
+   "inputs",
+   "batch_size"
+  ],
+  "mask_frames": [
+   "71",
+   "inputs",
+   "batch_size"
+  ],
+  "strength": [
+   "55",
+   "inputs",
+   "strength"
+  ]
+ }
+}

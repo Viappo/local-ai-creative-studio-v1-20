@@ -16,6 +16,9 @@ STATUS_TABLES = {
     "video_shot": "video_shots",
     "music_track": "music_tracks",
     "deliverable": "deliverables",
+    "anim_sheet": "anim_sheets",
+    "anim_background": "anim_backgrounds",
+    "anim_keyframe": "anim_keyframes",
 }
 
 

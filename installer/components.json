@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "release": "1.26.0",
+  "release": "1.27.0",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali.",
   "profiles": {
     "CORE":      {"label": "Core: app, chat, Story Bible, memoria, export base", "components": ["uv", "python", "app-venv", "ollama", "ffmpeg", "llm-main", "embed"]},
@@ -9,7 +9,7 @@
     "AUDIO":     {"label": "Voce e audio: Piper + Chatterbox (casting e clonazione), effetti e ambienze Stable Audio 3", "components": ["@CORE", "piper", "voice-it-paola", "voice-it-riccardo", "chatterbox", "comfyui", "sa3-small-sfx", "sa3-text-encoder"]},
     "MUSIC":     {"label": "Musica: ACE-Step + Demucs (stems)", "components": ["@CORE", "comfyui", "ace-step", "demucs"]},
     "VIDEO":     {"label": "Film/Video: Wan 2.1 T2V 1.3B, Wan 2.2 TI2V 5B (image-to-video), Wan 2.1 VACE 1.3B (riferimento), SDXL per lo storyboard", "components": ["@CORE", "comfyui", "comfyui-ipadapter", "sdxl-base", "ipadapter-sdxl", "clip-vision-h", "wan21-t2v-1.3b", "wan21-umt5", "wan21-vae", "wan22-ti2v-5b", "wan22-vae", "wan21-vace-1.3b"]},
-    "ANIMATION": {"label": "Animazione: video + Blender (opzionale)", "components": ["@VIDEO", "blender"]},
+    "ANIMATION": {"label": "Animazione: video + ControlNet OpenPose (model sheet e pose), Rhubarb Lip Sync, Blender (opzionale)", "components": ["@VIDEO", "controlnet-openpose-sdxl", "rhubarb", "blender"]},
     "GAME":      {"label": "Videogiochi: Godot", "components": ["@CORE", "godot"]},
     "COMPLETE":  {"label": "Completo (tutti i profili)", "components": ["@CORE", "@COMIC", "@AUDIO", "@MUSIC", "@VIDEO", "@ANIMATION", "@GAME"]}
   },
@@ -34,6 +34,11 @@
                    "license": "MIT (audio con filigrana Perth)", "size_mb": 6500},
     "demucs": {"label": "Demucs (separazione stems)", "type": "pip", "venv": "comfyui", "packages": ["demucs==4.1.0"],
                "post": "demucs-weights", "license": "MIT", "size_mb": 400},
+    "rhubarb": {"label": "Rhubarb Lip Sync (forme di bocca dalla voce)", "type": "github", "repo": "DanielSWolf/rhubarb-lip-sync", "tag": "v1.14.0",
+                "asset": "^Rhubarb-Lip-Sync-1\\.14\\.0-Windows\\.zip$", "dest": "rhubarb", "exe": "rhubarb.exe", "license": "MIT", "size_mb": 60},
+    "controlnet-openpose-sdxl": {"label": "ControlNet OpenPose SDXL (xinsir, pose del model sheet)", "type": "hf",
+                "repo": "xinsir/controlnet-openpose-sdxl-1.0", "rev": "main", "file": "diffusion_pytorch_model.safetensors",
+                "dest": "controlnet/openpose_sdxl_xinsir.safetensors", "license": "Apache-2.0", "size_mb": 2500},
     "blender": {"label": "Blender (opzionale, via winget)", "type": "winget", "id": "BlenderFoundation.Blender", "optional": true, "license": "GPL-3.0", "size_mb": 900},
 
     "llm-main": {"label": "LLM principale (secondo il profilo hardware)", "type": "ollama", "model": "@profile.llm",

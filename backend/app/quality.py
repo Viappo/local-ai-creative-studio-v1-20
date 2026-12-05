@@ -200,6 +200,8 @@ def run(pid):
         missing = core.one("SELECT COUNT(*) n FROM video_shots WHERE project_id=? AND status!='generated'", (pid,))["n"]
         if missing:
             checks.append(("video_shots_pending", WARNING, {"inquadrature_da_generare": missing}))
+    if kind == "animation":
+        checks.extend(animation_checks(pid))
     if kind == "music":
         tr = core.rows("SELECT qc_json FROM music_tracks WHERE project_id=? AND status='ready'", (pid,))
         clip = sum(1 for t in tr if json.loads(t["qc_json"] or "{}").get("clipping_risk"))
@@ -210,3 +212,73 @@ def run(pid):
         "passed": all(s != FAILED for _, s, _ in checks),
         "checks": [{"type": a, "status": b, "details": c} for a, b, c in checks],
     }
+
+
+def animation_checks(pid) -> list:
+    """QC dell'animazione (sez. 19/22): model sheet approvati, stile/palette bloccati e rispettati, sfondi, lip sync."""
+    from . import animation
+
+    out = []
+    chars = animation.characters(pid)
+    used = {
+        r["character_id"]
+        for r in core.rows(
+            "SELECT DISTINCT character_id FROM anim_layers WHERE project_id=? AND character_id IS NOT NULL", (pid,)
+        )
+    }
+    no_front = [c["name"] for c in chars if c["id"] in used and not c["front_approved"]]
+    stale = [f"{c['name']}: {s['kind']}/{s['item']}" for c in chars for s in c["sheets"] if s["status"] == "stale"]
+    out.append(
+        (
+            "anim_model_sheets",
+            WARNING if (no_front or stale or not chars) else PASSED,
+            {"personaggi": len(chars), "senza_vista_frontale_approvata": no_front, "da_rigenerare": stale[:20]},
+        )
+    )
+    st = animation.style(pid)
+    out.append(
+        (
+            "anim_style_lock",
+            PASSED if st["style_locked"] and st["palette_locked"] else WARNING,
+            {
+                "stile_bloccato": bool(st["style_locked"]),
+                "palette_bloccata": bool(st["palette_locked"]),
+                "colori": len(st["palette"]),
+            },
+        )
+    )
+    low = []
+    if st["palette"]:
+        for k in core.rows(
+            "SELECT k.meta_json,s.ordinal FROM anim_keyframes k JOIN video_shots s ON s.id=k.shot_id "
+            "WHERE k.project_id=?",
+            (pid,),
+        ):
+            sc = (json.loads(k["meta_json"] or "{}").get("palette") or {}).get("score")
+            if sc is not None and sc < 0.6:
+                low.append({"inquadratura": k["ordinal"], "aderenza": sc})
+        for b in animation.backgrounds(pid):
+            sc = (b["meta"].get("palette") or {}).get("score")
+            if sc is not None and sc < 0.6:
+                low.append({"sfondo": b["name"], "aderenza": sc})
+    out.append(("anim_palette", WARNING if low else PASSED, {"sotto_soglia": low[:20], "soglia": 0.6}))
+    bgs = animation.backgrounds(pid)
+    out.append(
+        (
+            "anim_backgrounds",
+            PASSED if bgs and all(b["approved"] for b in bgs) else WARNING,
+            {"sfondi": len(bgs), "approvati": sum(1 for b in bgs if b["approved"])},
+        )
+    )
+    dialog = core.rows("SELECT id,ordinal FROM video_shots WHERE project_id=? AND dialogue!='' AND mode='anim'", (pid,))
+    synced = {
+        r["shot_id"]
+        for r in core.rows(
+            "SELECT DISTINCT shot_id FROM anim_layers WHERE project_id=? AND lipsync_json LIKE '%cues%'", (pid,)
+        )
+    }
+    miss = [d["ordinal"] for d in dialog if d["id"] not in synced]
+    out.append(("anim_lipsync", WARNING if miss else PASSED, {"battute_senza_lip_sync": miss}))
+    has_animatic = core.one("SELECT id FROM deliverables WHERE project_id=? AND type='animatic'", (pid,))
+    out.append(("anim_animatic", PASSED if has_animatic else WARNING, {"animatic": bool(has_animatic)}))
+    return out
