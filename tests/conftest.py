@@ -235,6 +235,60 @@ class FakeLLM:
                     {"type": "transition", "text": "stacco su:"},
                 ],
             }
+        elif "core_loop" in props:  # GDD del Game Studio
+            data = {
+                "title": "La luce del faro",
+                "genre": "avventura",
+                "pitch": "Ada esplora il faro. Ogni stanza nasconde un ricordo.",
+                "pillars": ["esplorazione", "dialoghi", "enigmi"],
+                "core_loop": "esplora, parla, raccogli, risolvi",
+                "controls": "tastiera",
+                "art_style": "pixel art",
+                "audience": "12+",
+                "win_condition": "accendere la lanterna",
+                "lose_condition": "nessuna",
+                "scope": "3 livelli, 30 minuti",
+            }
+        elif "quests" in props and "items" in props:  # contenuti di gioco dalla storia
+            data = {
+                "items": [
+                    {"name": "Chiave del faro", "description": "arrugginita", "type": "key"},
+                    {"name": "Olio", "description": "per la lanterna", "type": "quest"},
+                ],
+                "enemies": [{"name": "Granchio", "hp": 2, "damage": 1, "behaviour": "patrol"}],
+                "quests": [
+                    {
+                        "name": "La lanterna",
+                        "description": "Riaccendi la luce",
+                        "giver": "Ada",
+                        "objectives": [
+                            {"type": "talk", "target": "Ada", "count": 1, "text": "Parla con Ada"},
+                            {"type": "collect", "target": "Olio", "count": 1, "text": "Trova l'olio"},
+                            {"type": "talk", "target": "Fantasma", "count": 1, "text": "inesistente"},
+                        ],
+                        "reward": "Chiave del faro",
+                    }
+                ],
+            }
+        elif "nodes" in props and "start" in props:  # albero di dialogo
+            data = {
+                "start": "n1",
+                "nodes": [
+                    {
+                        "id": "n1",
+                        "speaker": "Ada",
+                        "text": "Chi sei?",
+                        "choices": [
+                            {"text": "Un amico", "target": "n2"},
+                            {"text": "Nessuno", "target": "n3"},
+                            {"text": "Rotto", "target": "n99"},
+                        ],
+                    },
+                    {"id": "n2", "speaker": "Ada", "text": "Allora aiutami.", "next": "n4"},
+                    {"id": "n3", "speaker": "Ada", "text": "Vattene."},
+                    {"id": "n4", "speaker": "Ada", "text": "Grazie.", "next": "n77"},
+                ],
+            }
         elif "lyrics" in props:
             data = {"lyrics": "[verse]\nMare di notte\n[chorus]\nLuce lontana"}
         elif "picks" in props:  # casting: i primi due candidati

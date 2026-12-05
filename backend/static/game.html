@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Game Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <link rel="stylesheet" href="/static/game.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1 id="ptitle">Game Studio</h1>
+        <div class="row" style="flex: 0 0 auto">
+          <button onclick="location.href='/static/qc.html?project=' + encodeURIComponent(pid)">DIPENDENZE E QC</button>
+          <button onclick="location.href='/'">← PROGETTI</button>
+        </div>
+      </header>
+      <nav>
+        <button data-t="gdd" onclick="tab('gdd')">GDD</button
+        ><button data-t="world" onclick="tab('world')">NPC, OGGETTI, NEMICI</button
+        ><button data-t="dlg" onclick="tab('dlg')">DIALOGHI</button
+        ><button data-t="quests" onclick="tab('quests')">MISSIONI</button
+        ><button data-t="levels" onclick="tab('levels')">LIVELLI</button
+        ><button data-t="build" onclick="tab('build')">BUILD E QA</button>
+      </nav>
+
+      <section id="gdd" class="tab hidden">
+        <div class="card">
+          <div class="ehead"><h2>Game Design Document</h2><span class="grow"></span><span id="gver" class="muted"></span></div>
+          <div class="row">
+            <label>Template <select id="gtpl"></select></label>
+            <label>Titolo <input id="g_title" /></label>
+            <label>Genere <input id="g_genre" /></label>
+          </div>
+          <label>Pitch <textarea id="g_pitch" rows="2"></textarea></label>
+          <div class="grid">
+            <label>Pilastri (uno per riga) <textarea id="g_pillars" rows="4"></textarea></label>
+            <label>Core loop <textarea id="g_core_loop" rows="4"></textarea></label>
+          </div>
+          <div class="grid">
+            <label>Comandi <input id="g_controls" /></label>
+            <label>Stile grafico <input id="g_art_style" /></label>
+            <label>Pubblico <input id="g_audience" /></label>
+            <label>Scope <input id="g_scope" /></label>
+            <label>Vittoria <input id="g_win_condition" /></label>
+            <label>Sconfitta <input id="g_lose_condition" /></label>
+          </div>
+          <label>Note <textarea id="g_notes" rows="2"></textarea></label>
+          <div class="row">
+            <button class="primary" onclick="saveGdd()">SALVA GDD</button>
+            <button onclick="gddFromStory()">PROPONI DALLA STORIA</button>
+            <button onclick="contentFromStory()">PROPONI OGGETTI, NEMICI E MISSIONI</button>
+          </div>
+          <div id="gout" class="report"></div>
+        </div>
+      </section>
+
+      <section id="world" class="tab hidden">
+        <div class="card"><div class="ehead"><h2>NPC</h2><span class="grow"></span><button onclick="npcsFromChars()">DAI PERSONAGGI DELLA STORIA</button><button onclick="newEnt('npc')">+ NPC</button></div><div id="npcs"></div></div>
+        <div class="card"><div class="ehead"><h2>Ritratti per i dialoghi</h2></div><div id="portraits"></div></div>
+        <div class="card"><div class="ehead"><h2>Oggetti</h2><span class="grow"></span><button onclick="newEnt('item')">+ OGGETTO</button></div><div id="items"></div></div>
+        <div class="card"><div class="ehead"><h2>Nemici</h2><span class="grow"></span><button onclick="newEnt('enemy')">+ NEMICO</button></div><div id="enemies"></div></div>
+        <div id="wout" class="report"></div>
+      </section>
+
+      <section id="dlg" class="tab hidden">
+        <div class="gstudio">
+          <aside class="card">
+            <h2>Dialoghi</h2>
+            <div id="dlist"></div>
+            <button onclick="newDialogue()">+ DIALOGO</button>
+            <details><summary>Genera con l'LLM</summary>
+              <select id="dgnpc"></select><textarea id="dgbrief" rows="3" placeholder="Situazione: cosa vuole l'NPC, cosa puo scegliere il giocatore"></textarea>
+              <button onclick="genDialogue()">GENERA</button>
+            </details>
+          </aside>
+          <main class="card" id="deditor"><p class="muted">Scegli un dialogo.</p></main>
+        </div>
+      </section>
+
+      <section id="quests" class="tab hidden">
+        <div class="gstudio">
+          <aside class="card"><h2>Missioni</h2><div id="qlist"></div><button onclick="newQuest()">+ MISSIONE</button></aside>
+          <main class="card" id="qeditor"><p class="muted">Scegli una missione.</p></main>
+        </div>
+      </section>
+
+      <section id="levels" class="tab hidden">
+        <div class="gstudio">
+          <aside class="card">
+            <h2>Livelli</h2>
+            <div id="llist"></div>
+            <div class="row"><select id="lgtpl"></select><button onclick="genLevel()">GENERA</button></div>
+            <button onclick="newLevel()">+ LIVELLO VUOTO</button>
+          </aside>
+          <main class="card" id="leditor"><p class="muted">Scegli o genera un livello.</p></main>
+        </div>
+      </section>
+
+      <section id="build" class="tab hidden">
+        <div class="card">
+          <h2>Progetto Godot</h2>
+          <div class="row"><label>Template <select id="btpl"></select></label><button class="primary" onclick="build()">COSTRUISCI E CONTROLLA</button></div>
+          <p class="muted" id="bhelp"></p>
+          <div id="bout" class="report"></div>
+        </div>
+        <div class="card"><h2>Controllo qualita del gioco</h2><div id="bqa"><p class="muted">Costruisci il progetto per vedere i controlli.</p></div></div>
+      </section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/game.js"></script>
+  </body>
+</html>

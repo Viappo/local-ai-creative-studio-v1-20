@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.29.0 - 6 dicembre 2026 - Fase P7 Videogioco e chiusura della P8
+
+### Nuovo
+- **Game Studio** (pulsante nella dashboard): GDD, NPC/oggetti/nemici, dialoghi, missioni, livelli, build e QA.
+- **GDD** con template, pitch, pilastri, core loop, comandi, stile, pubblico, condizioni di vittoria e sconfitta,
+  scope; proposta dall'LLM locale a partire dalla storia.
+- **NPC** dai personaggi della Story Bible, **oggetti** (chiave, consumabile, equipaggiamento, collezionabile,
+  strumento, oggetto di missione), **nemici** (punti vita, danno, velocita, comportamento, esperienza, bottino),
+  **missioni** con obiettivi (parla, raccogli, raggiungi, sconfiggi) e ricompense; oggetti, nemici e missioni
+  proposti dall'LLM e collegati per nome agli elementi del progetto.
+- **Alberi di dialogo** con scelte condizionate (oggetto o flag richiesto), azioni (flag, dai/togli oggetto, avvia
+  o completa missione, fine), espressione del ritratto per battuta, grafo del dialogo; generazione con l'LLM con
+  verifica dei collegamenti.
+- **Editor di livelli** a griglia (tile e entita: giocatore, NPC, oggetti, nemici, porte con oggetto richiesto,
+  uscite, traguardi, cartelli, punti interattivi del point & click) e **generatori procedurali**: mappe top-down
+  tutte percorribili, livelli platform con salti sempre possibili, puzzle a casse generati all'indietro dalla
+  soluzione e quindi sempre risolvibili (con il numero minimo di spinte), stanze point & click.
+- **Ritratti per i dialoghi** con l'identita del personaggio (vista frontale approvata), fondo trasparente e palette;
+  sfondi dei livelli e icone degli oggetti generati.
+- **Progetti Godot 4 giocabili** per 6 template con un runtime comune: stato di gioco, inventario, missioni con
+  avanzamento, dialoghi con ritratti, HUD, vittoria/sconfitta, salvataggio e caricamento (F5/F9), comandi da
+  tastiera configurati nel progetto. RPG e adventure top-down con collisioni, NPC, porte e combattimento (RPG);
+  platform con salto, piattaforme attraversabili, spuntoni, nemici che pattugliano e salto sulla testa; puzzle a
+  casse con annulla e ricomincia; point & click con punti interattivi, oggetti da usare sulla scena, porte chiuse.
+- **QA dei giochi** (sez. 22): collisioni (entita dentro i muri, partenza mancante, bordi aperti), raggiungibilita
+  di uscite, oggetti e NPC (anche saltando, nei platform), **risolvibilita dei puzzle** con ricerca esaustiva,
+  dialoghi (collegamenti rotti, battute irraggiungibili, cicli senza fine), missioni completabili (l'oggetto esiste
+  da qualche parte, il nemico e in un livello), comandi (mancanti o in conflitto); in Godot headless uno script di
+  QA carica ogni livello, prova i comandi, percorre tutti i dialoghi e verifica salvataggio e caricamento.
+  I sei template sono stati eseguiti con Godot 4.7.2 durante lo sviluppo.
+
+### Chiusura della P8
+- I **ritratti di gioco** sono nel Dependency Engine: cambiare l'aspetto di un personaggio li rende da rifare (e con
+  loro il progetto Godot esportato), la rigenerazione mirata li ridisegna.
+- QA dei giochi completo: collisioni, input e navigazione si aggiungono a risorse, scene, runtime e salvataggio.
+
 ## 1.28.0 - 5 dicembre 2026 - Fase P8 Dependency Engine e QC cross-media
 
 ### Nuovo

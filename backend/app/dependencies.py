@@ -33,7 +33,8 @@ TYPES = {
     "anim_sheet": ("anim_sheets", "Disegno del model sheet", "animazione"),
     "anim_background": ("anim_backgrounds", "Sfondo", "animazione"),
     "anim_keyframe": ("anim_keyframes", "Keyframe", "animazione"),
-    "game_portrait": (None, "Ritratto di gioco", "gioco"),
+    "game_portrait": ("game_portraits", "Ritratto di gioco", "gioco"),
+    "game_npc": (None, "NPC di gioco", "gioco"),
     "deliverable": ("deliverables", "Export", "export"),
 }
 STATUS_TABLES = {k: v[0] for k, v in TYPES.items() if v[0]}  # compatibilita
@@ -76,7 +77,7 @@ REVIEW_ONLY = {
     "visual_identity",
     "deliverable",
     "cover",
-    "game_portrait",
+    "game_npc",
     "music_track",
 }
 
@@ -318,6 +319,9 @@ LABEL_SQL = {
     "character": "SELECT name l FROM story_characters WHERE id=?",
     "location": "SELECT name l FROM story_locations WHERE id=?",
     "voice": "SELECT 'Voce '||name l FROM voices WHERE id=?",
+    "game_portrait": "SELECT 'Ritratto di '||c.name||' ('||g.expression||')' l FROM game_portraits g JOIN story_characters c "
+    "ON c.id=g.character_id WHERE g.id=?",
+    "game_npc": "SELECT 'NPC '||name l FROM game_entities WHERE id=?",
 }
 
 
@@ -428,6 +432,10 @@ def _regenerate_one(pid, typ, iid):
     elif typ == "anim_keyframe":
         k = core.one("SELECT * FROM anim_keyframes WHERE id=?", (iid,))
         animation.make_keyframe(pid, k["shot_id"], k["position"])
+    elif typ == "game_portrait":
+        from . import game_design
+
+        game_design.regenerate_portrait(pid, iid)
     elif typ == "voice_take":
         t = core.one("SELECT * FROM voice_takes WHERE id=? AND project_id=?", (iid, pid))
         voice.synthesize(pid, t["voice_id"], t["text"], t["node_id"])

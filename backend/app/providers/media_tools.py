@@ -129,6 +129,7 @@ class GodotProvider(Provider):
         if not exe:
             raise EngineNotInstalled("Godot non installato", hint="Profilo GAME in INSTALLA/AGGIORNA")
         if job.get("capability") == "game.qa":  # percorso automatico delle scene + salvataggio/caricamento
+            _run([exe, "--headless", "--path", str(job["project_dir"]), "--import"], timeout=300)  # immagini importate
             p = _run(
                 [exe, "--headless", "--path", str(job["project_dir"]), "--script", "res://qa_runner.gd"], timeout=180
             )

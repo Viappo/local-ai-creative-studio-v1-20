@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.28.0
+# Local AI Creative Studio 1.29.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -70,7 +70,7 @@ I profili restano "non certificati" finche non vengono provati su hardware reale
 | Musica | Music Create Studio: Simple/Custom con testo generato, varianti, libreria con preferiti; analisi (BPM, tonalita, struttura); timeline per sezioni modificabile; Replace di una sezione o di un intervallo e Extend prima/dopo con ACE-Step (repaint su maschera temporale, cucitura a dissolvenza); crop, fade, split, master; stems Demucs e mix (volume, pan, muto/solo) che ricompone il brano; versioni con lineage e confronto A/B a loudness pareggiata; export MP3/WAV/FLAC | ACE-Step (ComfyUI) + Demucs + FFmpeg |
 | Film/Animazione | Film Studio: sceneggiatura in formato standard (editor, generazione dalla storia, import/export Fountain, PDF Courier 12 con stima pagine/minuti); shot list con grammatica cinematografica (campo, angolo, movimento, obiettivo, durata, transizione); storyboard SDXL con PDF; generazione testo → video, immagine → video dal fotogramma dello storyboard e video da riferimento del personaggio; timeline con proxy 360p e filmstrip, rifilature, divisione, spostamento, transizioni (dissolvenze, tendine, iris), cartelli di testo, montaggio grezzo dalla shot list; anteprima veloce; master su preset (web 1080p, 720p, verticale 9:16, quadrato, film -24 LKFS) con QC video (risoluzione, neri, fermi immagine, sincronia, silenzi, loudness) | Wan 2.1/2.2 + VACE + SDXL (ComfyUI) + FFmpeg |
 | Animazione | Animation Studio: Character Model Sheet (fronte, tre quarti, profilo, retro) con ControlNet OpenPose e identita IP-Adapter, expression sheet, pose sheet, bocche Preston Blair; ritaglio trasparente automatico; style lock (descrizione e seme) e palette lock (estrazione, conformazione, aderenza); background bible dalla sceneggiatura con PDF; scene a livelli (sfondo, personaggi, testi) animate per chiavi con curve; lip sync con Rhubarb o dall'energia della voce; keyframe; in-betweening AI tra keyframe (Wan 2.1 VACE) o immagine → video; animatic con timecode e voci; render delle inquadrature, montaggio e master riusando il Film Studio; QC dell'animazione | SDXL + ControlNet + IP-Adapter, Wan 2.1 VACE / Wan 2.2 (ComfyUI) + Rhubarb + FFmpeg |
-| Videogioco | Visual novel Godot giocabile dalle scene scritte, con salvataggio e caricamento; QA: risorse mancanti, caricamento scene, navigazione, salvataggio, runtime con script di QA in Godot headless | Ollama + Godot |
+| Videogioco | Game Studio: GDD (anche proposto dall'LLM), NPC, oggetti, nemici, missioni, alberi di dialogo con scelte e azioni, editor di livelli a griglia con generatori procedurali, ritratti per i dialoghi; progetti Godot 4 giocabili per 6 template (visual novel, point & click, RPG top-down, platform 2D, puzzle a casse risolvibile per costruzione, adventure) con HUD, inventario, missioni, dialoghi e salvataggio; QA statico (collisioni, raggiungibilita, risolvibilita, dialoghi, missioni, comandi) e in Godot headless (comandi, dialoghi, salvataggio) | Ollama + ComfyUI + Godot |
 | Dipendenze e QC | Dependency Engine con invalidazione per aspetto (visivo, testo, audio), motivi e storico, analisi d'impatto prima della modifica, rigenerazione solo degli elementi da aggiornare, export legati alle fonti; QC cross-media per mezzo con metriche e soglie (testo, fumetto, audio, video con fps/durata/clip mancanti, animazione, gioco, coerenza tra media), storico dei controlli e rapporto PDF | motore interno + FFmpeg + Godot |
 
 Quando un motore non e installato o non risponde, l'app lo dice e blocca la fase: **nessuna generazione viene simulata**.
@@ -79,8 +79,9 @@ Non ancora disponibili (roadmap P7-P10): template di gioco oltre la visual novel
 ## Struttura
 
 ```
-backend/app/        API FastAPI, Provider Layer (providers/), pipeline, writer, voice, music, video_gen, screenplay, storyboard, media, proxies, video_qc, animation, anim_art, anim_render, dependencies, quality, game_qa, backup, hardware
-backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio, Music Studio, Film Studio, Animation Studio, Dipendenze e QC, Studio Video, Sistema, Batch, Chat, Avanzato)
+backend/app/        API FastAPI, Provider Layer (providers/), pipeline, writer, voice, music, video_gen, screenplay, storyboard, media, proxies, video_qc, animation, anim_art, anim_render, dependencies, quality, game_design, game_builder, game_qa, backup, hardware
+backend/godot_runtime/ runtime GDScript dei giochi (stato, dialoghi, HUD, livelli, QA)
+backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio, Music Studio, Film Studio, Animation Studio, Game Studio, Dipendenze e QC, Studio Video, Sistema, Batch, Chat, Avanzato)
 database/migrations SQLite + FTS5, migrazioni transazionali
 workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1 T2V, Wan 2.2 I2V, Wan 2.1 VACE, model sheet OpenPose, in-betweening VACE, ACE-Step e ACE-Step repaint, Stable Audio 3 SFX)
 installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1) e manifest componenti

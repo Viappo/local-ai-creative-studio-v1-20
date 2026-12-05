@@ -1896,6 +1896,196 @@ def screenplay_export(pid: str, fmt: Literal["pdf", "fountain"] = "pdf"):
     return screenplay.export_pdf(pid) if fmt == "pdf" else screenplay.export_fountain(pid)
 
 
+# =========================================================================== videogioco (P7)
+class GameDesignIn(BaseModel):
+    template: Literal["visual_novel", "point_click", "topdown_rpg", "platformer", "puzzle", "adventure"] | None = None
+    title: str | None = None
+    genre: str | None = None
+    pitch: str | None = None
+    pillars: list[str] | str | None = None
+    core_loop: str | None = None
+    controls: str | None = None
+    art_style: str | None = None
+    audience: str | None = None
+    win_condition: str | None = None
+    lose_condition: str | None = None
+    scope: str | None = None
+    notes: str | None = None
+
+
+class GameEntityIn(BaseModel):
+    model_config = {"extra": "allow"}
+    name: str = Field(min_length=1, max_length=200)
+
+
+class LevelGenIn(BaseModel):
+    template: str | None = None
+    name: str | None = None
+    width: int | None = Field(None, ge=4, le=256)
+    height: int | None = Field(None, ge=4, le=128)
+    seed: int | None = None
+
+
+class DialogueGenIn(BaseModel):
+    npc_id: str
+    brief: str = Field(min_length=3)
+    name: str | None = None
+
+
+@app.get("/api/game/catalog")
+def game_catalog():
+    from . import game_builder, game_design
+
+    return {
+        "templates": game_design.TEMPLATES,
+        "legend": game_design.LEGEND,
+        "item_types": game_design.ITEM_TYPES,
+        "behaviours": game_design.BEHAVIOURS,
+        "objectives": game_design.OBJECTIVES,
+        "entity_types": game_design.ENTITY_TYPES,
+        "actions": game_design.ACTIONS,
+        "help": game_builder.HELP,
+        "expressions": {k: v[0] for k, v in animation.anim_art.EXPRESSIONS.items()},
+    }
+
+
+@app.get("/api/projects/{pid}/game")
+def game_overview(pid: str):
+    from . import game_design
+
+    return game_design.overview(pid)
+
+
+@app.get("/api/projects/{pid}/game/design")
+def game_gdd(pid: str):
+    from . import game_design
+
+    return game_design.gdd(pid)
+
+
+@app.put("/api/projects/{pid}/game/design")
+def game_gdd_save(pid: str, x: GameDesignIn):
+    from . import game_design
+
+    return game_design.save_gdd(pid, x.model_dump(exclude_none=True))
+
+
+@app.post("/api/projects/{pid}/game/design/from-story")
+def game_gdd_story(pid: str, template: str | None = None):
+    from . import game_design
+
+    return game_design.gdd_from_story(pid, template)
+
+
+@app.post("/api/projects/{pid}/game/content/from-story")
+def game_content_story(pid: str):
+    from . import game_design
+
+    return game_design.content_from_story(pid)
+
+
+@app.post("/api/projects/{pid}/game/npcs/from-characters")
+def game_npcs_chars(pid: str):
+    from . import game_design
+
+    return game_design.npcs_from_characters(pid)
+
+
+@app.post("/api/projects/{pid}/game/dialogues/generate")
+def game_dialogue_gen(pid: str, x: DialogueGenIn):
+    from . import game_design
+
+    return game_design.dialogue_from_text(pid, x.npc_id, x.brief, x.name)
+
+
+@app.post("/api/projects/{pid}/game/levels/generate")
+def game_level_gen(pid: str, x: LevelGenIn):
+    from . import game_design
+
+    return game_design.generate_level(pid, x.template, x.name, x.width, x.height, x.seed)
+
+
+@app.get("/api/projects/{pid}/game/portraits")
+def game_portraits(pid: str):
+    from . import game_design
+
+    return game_design.portraits(pid)
+
+
+@app.post("/api/projects/{pid}/game/portraits/{character_id}")
+def game_portrait_gen(pid: str, character_id: str, expression: str = "neutral"):
+    from . import game_design
+
+    return game_design.generate_portrait(pid, character_id, expression)
+
+
+@app.post("/api/projects/{pid}/game/levels/{eid}/background")
+def game_level_bg(pid: str, eid: str):
+    from . import game_design
+
+    return game_design.generate_level_background(pid, eid)
+
+
+@app.post("/api/projects/{pid}/game/levels/{eid}/check")
+def game_level_check(pid: str, eid: str):
+    from . import game_qa
+
+    return game_qa.check_level(pid, eid)
+
+
+@app.post("/api/projects/{pid}/game/items/{eid}/icon")
+def game_item_icon(pid: str, eid: str):
+    from . import game_design
+
+    return game_design.generate_item_icon(pid, eid)
+
+
+@app.post("/api/projects/{pid}/game/build")
+def game_build(pid: str, template: str | None = None):
+    from . import game_builder
+
+    r = game_builder.build(pid, template)
+    if "qa" in r:
+        r["qa"] = {
+            **r["qa"],
+            "checks": [
+                {"type": a, "status": b, "details": c, "label": quality.LABELS.get(a, a)}
+                for a, b, c in r["qa"]["checks"]
+            ],
+        }
+    return r
+
+
+@app.get("/api/projects/{pid}/game/{kind}")
+def game_entities(pid: str, kind: str):
+    from . import game_design
+
+    return game_design.entities(pid, kind)
+
+
+@app.post("/api/projects/{pid}/game/{kind}")
+def game_entity_new(pid: str, kind: str, x: GameEntityIn):
+    from . import game_design
+
+    return game_design.save(pid, kind, x.model_dump())
+
+
+@app.put("/api/projects/{pid}/game/{kind}/{eid}")
+def game_entity_edit(pid: str, kind: str, eid: str, x: GameEntityIn):
+    from . import game_design
+
+    if game_design.get(pid, eid)["kind"] != kind:
+        raise HTTPException(404, "Elemento non trovato")
+    return game_design.save(pid, kind, x.model_dump(), eid)
+
+
+@app.delete("/api/projects/{pid}/game/{kind}/{eid}")
+def game_entity_delete(pid: str, kind: str, eid: str):
+    from . import game_design
+
+    return {"ok": game_design.delete(pid, eid)}
+
+
 # =========================================================================== animazione (P6)
 class AnimStyleIn(BaseModel):
     style_prompt: str | None = None
