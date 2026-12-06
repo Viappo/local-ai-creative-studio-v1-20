@@ -825,15 +825,23 @@ def ck_update(run, step):
 
 
 def ck_reinstalled(run, step):
+    """Disinstallato conservando i progetti e reinstallato: i progetti del collaudo ci sono ancora."""
+    ok, msg = _log_has("uninstall.log", "- DISINSTALLAZIONE", "DISINSTALLAZIONE COMPLETATA", "DISINSTALLAZIONE NON")
+    if not ok:
+        return False, msg
+    ok, msg = ck_install(run, step)
+    if not ok:
+        return False, msg
+    un = (settings.path("logs") / "uninstall.log").stat().st_mtime
+    ins = (settings.path("logs") / "install.log").stat().st_mtime
+    if ins < un:
+        return False, "dopo la disinstallazione non risulta una nuova installazione"
     n = core.one("SELECT COUNT(*) n FROM acceptance_projects WHERE run_id=?", (run["id"],))["n"]
     left = core.one(
         "SELECT COUNT(*) n FROM acceptance_projects a JOIN projects p ON p.id=a.project_id WHERE a.run_id=?",
         (run["id"],),
     )["n"]
-    ok, msg = ck_install(run, step)
-    if not ok:
-        return False, msg
-    return (left == n, f"reinstallato; progetti conservati {left}/{n}")
+    return left == n, f"disinstallato e reinstallato; progetti di prova conservati {left} su {n}"
 
 
 CHECKS = {

@@ -3,14 +3,20 @@
   "release": "1.34.0",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali.",
   "profiles": {
-    "CORE": {
-      "label": "Core: app, chat, Story Bible, memoria, export base",
+    "APP": {
+      "label": "Solo applicazione, senza motori AI (prova dell'installazione, PC senza GPU)",
       "components": [
         "uv",
         "python",
         "app-venv",
+        "ffmpeg"
+      ]
+    },
+    "CORE": {
+      "label": "Core: app, chat, Story Bible, memoria, export base",
+      "components": [
+        "@APP",
         "ollama",
-        "ffmpeg",
         "llm-main",
         "embed"
       ]

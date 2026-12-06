@@ -211,11 +211,14 @@ def cmd_acceptance(a):  # noqa: C901
         and all(st["status"] == "passed" for st in x["steps"])
         and (not a.only or x["scenario"] in a.only)
     ]
+    bad = []
     for sid in todo:
         print(f"- {acceptance.SCENARIOS[sid]['label']}...", flush=True)
         acceptance.execute(run["id"], [sid])
         x = acceptance._result(run["id"], sid)
         print(f"  {acceptance.STATUS_LABEL[x['status']]}: {x['message']}", flush=True)
+        if x["status"] not in acceptance.OK_STATUSES:
+            bad.append(sid)
     if a.report:
         p = acceptance.export_report(run["id"], with_samples=not a.no_samples)
         dest = Path(a.report) if a.report != "auto" else p
@@ -228,6 +231,8 @@ def cmd_acceptance(a):  # noqa: C901
         f"Scenari obbligatori accettati: {g['required_ok']}/{g['required_total']}"
         + (" - mancano i passi guidati e i giudizi da fare nella pagina Collaudo" if not g["accepted"] else "")
     )
+    if a.strict and bad:
+        sys.exit(f"Scenari non superati: {', '.join(bad)}")
 
 
 def main(argv=None):
@@ -264,6 +269,7 @@ def main(argv=None):
     ac.add_argument("--only", nargs="*", help="solo questi scenari")
     ac.add_argument("--report", default="auto", help="cartella dove copiare lo zip del rapporto ('' = nessun rapporto)")
     ac.add_argument("--no-samples", action="store_true")
+    ac.add_argument("--strict", action="store_true", help="esce con errore se uno scenario eseguito non e superato")
     ac.set_defaults(f=cmd_acceptance)
     a = p.parse_args(argv)
     a.f(a)

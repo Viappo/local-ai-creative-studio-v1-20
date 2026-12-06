@@ -4,6 +4,7 @@ import io
 import json
 import os
 import subprocess
+import time
 import zipfile
 from pathlib import Path
 
@@ -327,3 +328,37 @@ def test_release_signature_of_installed_tree(tmp_path, monkeypatch):
     (root / "VERSION").write_text("1.0.0\n")
     r = acceptance.release_signature()
     assert r["ok"] is False and "VERSION" in r["reason"]
+
+
+def test_reinstall_check_reads_uninstall_and_install_logs(fake_llm):
+    run = acceptance.create_run("terzo")
+    logs = settings.path("logs")
+    logs.mkdir(parents=True, exist_ok=True)
+    r = acceptance.step(run["id"], "install", "reinstalled", "check")
+    assert "uninstall.log" in next(x for x in r["results"] if x["scenario"] == "install")["steps"][3]["message"]
+    (logs / "install.log").write_text("  LOCAL AI CREATIVE STUDIO 1.34.0 - INSTALLAZIONE\n  INSTALLAZIONE COMPLETATA\n")
+    (logs / "uninstall.log").write_text(
+        "  LOCAL AI CREATIVE STUDIO - DISINSTALLAZIONE\n  DISINSTALLAZIONE COMPLETATA.\n"
+    )
+    r = acceptance.step(run["id"], "install", "reinstalled", "check")
+    assert "nuova installazione" in next(x for x in r["results"] if x["scenario"] == "install")["steps"][3]["message"]
+    os.utime(logs / "install.log", (time.time() + 10, time.time() + 10))
+    r = acceptance.step(run["id"], "install", "reinstalled", "check")
+    st = next(x for x in r["results"] if x["scenario"] == "install")["steps"][3]
+    assert st["status"] == "passed" and "conservati 0 su 0" in st["message"]
+
+
+def test_cli_strict_exit_code(fake_llm, tmp_path, monkeypatch):
+    from backend.app import cli
+
+    monkeypatch.setattr(
+        acceptance,
+        "SCENARIOS",
+        {
+            **acceptance.SCENARIOS,
+            "core": {**acceptance.SCENARIOS["core"], "auto": lambda ctx: acceptance._fail("rotto apposta")},
+        },
+    )
+    with pytest.raises(SystemExit) as e:
+        cli.main(["acceptance", "--bench", "terzo", "--only", "core", "--report", "", "--strict"])
+    assert "core" in str(e.value)

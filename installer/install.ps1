@@ -61,7 +61,7 @@ try {
                 $ids = Expand-Profiles $manifest @($names[$i])
                 Write-Host ("  {0}) {1,-10} {2}  (~{3} GB)" -f ($i + 1), $names[$i], $manifest.profiles.($names[$i]).label, (Get-ProfilesSizeGb $manifest $ids))
             }
-            $ans = Read-Host "  Numeri separati da virgola [invio = 9 COMPLETE]"
+            $ans = Read-Host ("  Numeri separati da virgola [invio = {0} COMPLETE]" -f $names.Count)
             if (-not $ans) { $ans = "$($names.Count)" }
             $Profili = @($ans.Split(',') | ForEach-Object { $names[[int]$_.Trim() - 1] })
         }
