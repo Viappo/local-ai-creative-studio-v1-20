@@ -71,3 +71,10 @@ class InsufficientResources(StudioError):
 
     status = 507
     code = "risorse_insufficienti"
+
+
+class StorageOffline(StudioError):
+    """Il disco di una categoria di dati non e collegato: nessuna scrittura altrove, nessuna cancellazione."""
+
+    status = 503
+    code = "disco_scollegato"

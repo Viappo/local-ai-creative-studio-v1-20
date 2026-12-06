@@ -152,3 +152,6 @@ nav {
 .ok-pill { background: #12452b; } .bad-pill { background: #4a1b1b; } .warn-pill { background: #4a3a10; }
 table.t { width: 100%; border-collapse: collapse; } table.t td, table.t th { border-bottom: 1px solid #22344b; padding: 6px; text-align: left; vertical-align: top; }
 audio, video { width: 100%; margin-top: 6px; }
+
+a { color: #38d9ff; }
+a:visited { color: #8fe7ff; }

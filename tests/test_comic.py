@@ -5,8 +5,22 @@ import zipfile
 
 from PIL import Image
 
-from backend.app import (assets, board_editor, comic_batch, comic_export, comics, core, dependencies, identity_control,
-                         review_notes, story, visual_comics, watermarks, workflow_library, writer)
+from backend.app import (
+    assets,
+    board_editor,
+    comic_batch,
+    comic_export,
+    comics,
+    core,
+    dependencies,
+    identity_control,
+    review_notes,
+    story,
+    visual_comics,
+    watermarks,
+    workflow_library,
+    writer,
+)
 
 
 def test_library_workflows_registered():
@@ -32,7 +46,9 @@ def test_script_generate_compose_export(project, fake_llm, fake_comfy):
     comics.plan(p["id"], 2, 4)
     assert writer.write_comic_script(p["id"])["written"] == 8
     panel = comics.pages(p["id"])[0]["panels"][0]
-    assert panel["prompt"].startswith("woman at lighthouse") and json.loads(panel["dialogue_json"])[0]["speaker"] == "Ada"
+    assert (
+        panel["prompt"].startswith("woman at lighthouse") and json.loads(panel["dialogue_json"])[0]["speaker"] == "Ada"
+    )
     r = visual_comics.generate_panel(p["id"], panel["id"])
     graph = fake_comfy.graphs[-1]
     assert "yellow raincoat" in graph["6"]["inputs"]["text"], "identita del personaggio nel prompt"
@@ -75,7 +91,9 @@ def test_character_change_invalidates_only_dependent_panels(project, fake_llm, f
     board_editor.save_panel(p["id"], p2["id"], {"prompt": "Bruno at the door"})
     visual_comics.generate_panel(p["id"], p1["id"])
     visual_comics.generate_panel(p["id"], p2["id"])
-    r = client.post(f"/api/projects/{p['id']}/characters", json={"name": "Ada", "description": "short blond hair"}).json()
+    r = client.post(
+        f"/api/projects/{p['id']}/characters", json={"name": "Ada", "description": "short blond hair"}
+    ).json()
     assert [x["id"] for x in r["invalidated"]] == [p1["id"]]
     st = {x["id"]: x["status"] for x in comics.pages(p["id"])[0]["panels"]}
     assert st[p1["id"]] == "stale" and st[p2["id"]] == "generated"
@@ -85,7 +103,9 @@ def test_character_change_invalidates_only_dependent_panels(project, fake_llm, f
 def test_board_editor_revisions(project):
     p = project(kind="comic")
     page = comics.plan(p["id"], 1, 4)[0]
-    e = board_editor.element(p["id"], page["id"], {"element_type": "speech", "content": "Ciao", "x": 10, "y": 10, "width": 100, "height": 50})
+    e = board_editor.element(
+        p["id"], page["id"], {"element_type": "speech", "content": "Ciao", "x": 10, "y": 10, "width": 100, "height": 50}
+    )
     board_editor.element(p["id"], page["id"], {**e, "content": "Salve", "style": {}})
     board_editor.save_layout(p["id"], page["id"], {"grid": "hero3"})
     revs = board_editor.revisions(page["id"])
@@ -100,10 +120,29 @@ def test_watermark_and_review_notes(project):
     f = core.EX / p["id"] / "comic_page_001.jpg"
     f.parent.mkdir(parents=True, exist_ok=True)
     Image.new("RGB", (500, 700), "white").save(f)
-    watermarks.save(p["id"], {"name": "PDF", "text_value": "BOZZA", "apply_pdf": True, "apply_preview": False, "position": "center", "opacity": 0.5})
+    watermarks.save(
+        p["id"],
+        {
+            "name": "PDF",
+            "text_value": "BOZZA",
+            "apply_pdf": True,
+            "apply_preview": False,
+            "position": "center",
+            "opacity": 0.5,
+        },
+    )
     d = comic_export.export_pdf(p["id"])
     assert core.resolve(d["path"]).exists()
-    n = review_notes.add(p["id"], {"subject_type": "project", "subject_id": p["id"], "note": "Correggere volto", "category": "visual", "priority": 20})
+    n = review_notes.add(
+        p["id"],
+        {
+            "subject_type": "project",
+            "subject_id": p["id"],
+            "note": "Correggere volto",
+            "category": "visual",
+            "priority": 20,
+        },
+    )
     assert n["author"] == "Autore"
     review_notes.resolve(n["id"])
     assert review_notes.list_(p["id"], status="resolved")[0]["id"] == n["id"]

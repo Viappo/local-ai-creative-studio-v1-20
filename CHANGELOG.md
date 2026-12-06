@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.32.0 - 6 dicembre 2026 - Fase P11 Installer, Storage Manager e modalita offline
+
+### Nuovo
+- **Dischi e offline**: nuova pagina (barra in alto, dashboard, Sistema) con tre schede.
+  - **Dischi**: categorie di dati con percorso, unita, tipo (interno, rimovibile, rete), spazio e stato; unita
+    rilevate; prova di una cartella (scrittura, latenza, velocita, blocchi di SQLite) con l'esito per ogni
+    categoria; spostamento guidato con verifica SHA-256 di ogni file e originale conservato; il database resta su un
+    disco interno (no rete, no rimovibile).
+  - **Dischi scollegati**: ogni cartella su un altro disco porta un marcatore. Se il disco manca la categoria risulta
+    scollegata: nessun file viene creato al suo posto (anche quando resta un punto di montaggio vuoto), nulla viene
+    cancellato, lo Studio si avvia comunque, l'API risponde "disco_scollegato" con un messaggio chiaro, i lavori che
+    ne hanno bisogno aspettano senza consumare tentativi e ripartono da soli quando il disco torna.
+  - **Ricollegamento**: se il disco torna con un'altra lettera (o un altro punto di montaggio) la pagina trova la
+    cartella con il marcatore di questa installazione e propone RICOLLEGA, con conferma; i riferimenti nel database
+    sono gia portabili. Le cartelle scelte all'installazione ricevono il marcatore al primo avvio.
+  - **Verifica offline**: prova reale di Chat, RAG, Libro, Fumetto, Audio, Musica, Video, Animazione, Gioco, Export,
+    Backup e Ripristino con la rete bloccata, su un progetto temporaneo poi eliminato; esiti "funziona offline",
+    "pronto", "non disponibile", "errore", con gli host contattati se una funzione prova a uscire. Le generazioni
+    pesanti solo su richiesta.
+  - **Modalita offline**: il backend e il worker non aprono connessioni verso Internet (proxy compresi), i download
+    dei modelli sono disattivati, i motori partono con Hugging Face e Transformers offline.
+  - **Backup automatici**: backup quando ci sono modifiche (24 ore per default), prova di ripristino settimanale in
+    una cartella temporanea (hash, integrita, chiavi esterne, conteggi, asset leggibili), storico delle prove,
+    avviso se i backup sono sullo stesso disco dei dati; con il disco degli asset scollegato il database si salva
+    comunque.
+- **Release firmate**: manifest SHA-256 di ogni file e firma RSA-3072 (`tools/release_sign.py`, Python puro);
+  INSTALLA e AGGIORNA verificano firma e file prima di procedere (file modificati, mancanti o aggiunti bloccano
+  l'operazione); AGGIORNA usa la chiave della versione installata. Copie di sviluppo solo con -ConsentiNonFirmata.
+- README: requisiti minimi e consigliati, dischi, offline e backup, impronta della chiave di firma.
+
+### Corretto (fasi precedenti)
+- Mancavano i backup automatici (sez. 27): ora il worker li crea e prova periodicamente il ripristino.
+- Cambiare un percorso dei dati da Sistema spostava la cartella senza copiare i file (lo Studio ripartiva vuoto):
+  ora si passa sempre dallo spostamento verificato.
+- Con un disco esterno scollegato le cartelle venivano ricreate vuote sul disco di sistema e il backend non partiva.
+- FastAPI: eventi di avvio e arresto sostituiti con lifespan (deprecati); import inutilizzati rimossi; annullare un
+  batch inesistente ora risponde "non trovato".
+- Controlli automatici: azioni GitHub aggiornate (Node 24), verifica delle firme con Windows PowerShell 5.1 e
+  PowerShell 7.
+
+
 ## 1.31.0 - 6 dicembre 2026 - Fase P10 Applicazione desktop e Process Supervisor
 
 ### Nuovo

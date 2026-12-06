@@ -76,7 +76,10 @@ def resume(bid):
 
 
 def cancel(bid):
-    b = core.one("SELECT * FROM comic_batch_runs WHERE id=?", (bid,))
+    if not core.one("SELECT id FROM comic_batch_runs WHERE id=?", (bid,)):
+        from .errors import NotFound
+
+        raise NotFound("Batch non trovato")
     core.exec("UPDATE comic_batch_runs SET status='canceled',finished_at=? WHERE id=?", (core.now(), bid))
     core.exec("UPDATE comic_batch_items SET status='canceled' WHERE batch_id=? AND status='pending'", (bid,))
     providers.comfyui().cancel(bid)

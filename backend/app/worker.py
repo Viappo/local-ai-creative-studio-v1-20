@@ -9,7 +9,7 @@ import time
 import traceback
 
 from . import comic_batch, core, settings, stages
-from .errors import EngineNotInstalled, NotImplementedYet, ProviderUnavailable, StudioError
+from .errors import EngineNotInstalled, NotImplementedYet, ProviderUnavailable, StorageOffline, StudioError
 
 log = logging.getLogger("lacs.worker")
 MAX_ATTEMPTS = 3
@@ -115,6 +115,10 @@ def process(j):
     try:
         result = stages.handle(j, p)
         _finish(j, "completed", result)
+    except StorageOffline as e:
+        # disco scollegato: il lavoro aspetta (nessun tentativo consumato) e riparte al ricollegamento
+        core.exec("UPDATE jobs SET attempt=MAX(0,attempt-1) WHERE id=?", (j["id"],))
+        _finish(j, "blocked", {"reason": e.code, "hint": e.hint, "details": e.details}, e.message)
     except (EngineNotInstalled, NotImplementedYet) as e:
         _finish(j, "blocked", {"reason": e.code, "hint": e.hint}, e.message)
     except ProviderUnavailable as e:
@@ -153,7 +157,9 @@ def main():
         format="%(asctime)s %(levelname)s %(message)s",
     )
     core.migrate()
-    from . import workflow_library
+    from . import offline, workflow_library
+
+    offline.apply_setting()
 
     workflow_library.sync_library()
     n = recover_stale()
@@ -161,8 +167,16 @@ def main():
     print("Worker avviato", flush=True)
     signal.signal(signal.SIGINT, _on_signal)
     signal.signal(signal.SIGTERM, _on_signal)
+    last_care = 0.0
     while not _stop:
         try:
+            if (
+                time.time() - last_care > 30
+            ):  # manutenzione: dischi ricollegati, backup e prove di ripristino pianificati
+                last_care = time.time()
+                from . import maintenance
+
+                maintenance.tick()
             if comic_batch.process_one():
                 continue
             if not once():

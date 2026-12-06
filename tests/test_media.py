@@ -21,14 +21,18 @@ def test_music_requires_models(project):
 @needs_ffmpeg
 def test_music_create_variants_and_edit(project, fake_llm, fake_comfy):
     p = project(kind="music")
-    tracks = music.create(p["id"], {"mode": "simple", "prompt": "ballata pop con pianoforte", "variants": 2, "duration": 30})
+    tracks = music.create(
+        p["id"], {"mode": "simple", "prompt": "ballata pop con pianoforte", "variants": 2, "duration": 30}
+    )
     assert len(tracks) == 2 and tracks[0]["seed"] != tracks[1]["seed"]
     assert "[verse]" in tracks[0]["lyrics"], "Simple con voce: testo generato dall'LLM locale"
     g = fake_comfy.graphs[-1]
     assert g["17"]["inputs"]["seconds"] == 30 and g["14"]["inputs"]["tags"].startswith("ballata")
     t = tracks[0]
     crop = music.edit(p["id"], t["id"], "crop", {"start": 0, "end": 1.5})
-    info = providers.ffmpeg().probe(core.resolve(core.one("SELECT path FROM assets WHERE id=?", (crop["asset_id"],))["path"]))
+    info = providers.ffmpeg().probe(
+        core.resolve(core.one("SELECT path FROM assets WHERE id=?", (crop["asset_id"],))["path"])
+    )
     assert float(info["format"]["duration"]) == pytest.approx(1.5, abs=0.1)
     a, b = music.edit(p["id"], t["id"], "split", {"at": 1})
     assert a["parent_id"] == t["id"] and b["operation"] == "split_b"

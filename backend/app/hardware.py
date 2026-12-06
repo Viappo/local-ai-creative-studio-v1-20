@@ -206,6 +206,10 @@ def detect():
     prof = profile_for(ram_total, best, b)
     disks = {}
     for k in ("database", "assets", "models", "exports", "backups", "cache"):
+        reason = settings.offline_reason(k)
+        if reason:
+            disks[k] = {"path": str(settings._configured(k)), "offline": reason}
+            continue
         p = settings.path(k)
         try:
             u = shutil.disk_usage(p)

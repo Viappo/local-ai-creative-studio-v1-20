@@ -16,7 +16,8 @@ param(
     [string]$SpostaDati,
     [string]$Destinazione,
     [switch]$Rollback,
-    [switch]$SenzaTest
+    [switch]$SenzaTest,
+    [switch]$ConsentiNonFirmata
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
 
@@ -48,10 +49,12 @@ try {
         $info.app_root = $prev; $info.version = $pv; $info.previous_app_root = $null
         [IO.File]::WriteAllText($infoFile, ($info | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
         Install-WebView2 | Out-Null
-    New-Shortcuts
+        New-Shortcuts
         Write-Host "  ROLLBACK COMPLETATO alla versione $pv" -ForegroundColor Green
         exit 0
     }
+
+    if (-not $Rollback) { Assert-ReleaseSignature -InstalledRoot $info.app_root -AllowUnsigned:$ConsentiNonFirmata }
 
     if ($SpostaDati) {
         if (-not $Destinazione) { Fail 'Indica -Destinazione <cartella>' }

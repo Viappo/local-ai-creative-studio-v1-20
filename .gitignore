@@ -12,3 +12,11 @@ venv*/
 # app desktop: compilazione e schemi generati da Tauri
 desktop/target/
 desktop/app/gen/
+
+# chiave privata di firma delle release: mai nel repository
+*PRIVATA*.json
+*private*.json
+
+# firma della release: solo nello zip ufficiale (generata al momento del rilascio)
+RELEASE_MANIFEST.json
+RELEASE_MANIFEST.sig

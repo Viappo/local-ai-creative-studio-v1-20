@@ -15,6 +15,32 @@ function Write-Warn2($msg) { Write-Host "  [!]  $msg" -ForegroundColor Yellow }
 function Write-Step($msg)  { Write-Host ""; Write-Host "== $msg" -ForegroundColor Cyan }
 function Fail($msg)        { throw "ERRORE: $msg" }
 
+. (Join-Path $PSScriptRoot 'release_signature.ps1')
+
+# Verifica della release prima di installare o aggiornare. La chiave pubblica viene dalla versione gia installata
+# (cosi un pacchetto alterato non puo portarsi dietro una chiave falsa); alla prima installazione si usa quella del
+# pacchetto e se ne mostra l'impronta, da confrontare con quella pubblicata nel README del progetto.
+function Assert-ReleaseSignature {
+    param([string]$InstalledRoot, [switch]$AllowUnsigned)
+    $keyFile = $null
+    if ($InstalledRoot -and (Test-Path (Join-Path $InstalledRoot 'installer\release_key.json'))) {
+        $keyFile = Join-Path $InstalledRoot 'installer\release_key.json'
+        Write-Info "Verifica della firma con la chiave della versione installata ($(Get-ReleaseKeyFingerprint $keyFile))"
+    } else {
+        $keyFile = Join-Path $script:AppRoot 'installer\release_key.json'
+        if (-not (Test-Path $keyFile)) {
+            if ($AllowUnsigned) { Write-Warn2 'Chiave di firma assente: release di sviluppo non verificata'; return }
+            Fail 'Chiave di firma assente nel pacchetto: usa una release ufficiale (o -ConsentiNonFirmata per una copia di sviluppo)'
+        }
+        Write-Info "Prima installazione: chiave del pacchetto, impronta $(Get-ReleaseKeyFingerprint $keyFile)"
+    }
+    $r = Test-ReleaseSignature -Root $script:AppRoot -KeyFile $keyFile
+    if ($r.Ok) { Write-Ok "Release $($r.Version) firmata e integra ($($r.Files) file verificati)"; return }
+    if (-not $r.Signed -and $AllowUnsigned) { Write-Warn2 'Release non firmata (copia di sviluppo): verifica saltata su richiesta'; return }
+    if (-not $r.Signed) { Fail 'Release non firmata: usa lo zip ufficiale oppure -ConsentiNonFirmata per una copia di sviluppo' }
+    Fail "Release alterata o danneggiata ($($r.Reason)): installazione annullata. Scarica di nuovo lo zip."
+}
+
 # ---------------------------------------------------------------------------------- impostazioni e percorsi
 function Get-Settings {
     $f = Join-Path $script:LacsHome 'settings.json'

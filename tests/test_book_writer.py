@@ -7,15 +7,39 @@ import zipfile
 import pytest
 from PIL import Image
 
-from backend.app import assets, book, core, cover, editing, exporters, memory, pipelines, quality, story, typeset, worker, writer
+from backend.app import (
+    assets,
+    book,
+    core,
+    cover,
+    editing,
+    exporters,
+    memory,
+    pipelines,
+    quality,
+    story,
+    typeset,
+    worker,
+    writer,
+)
 from backend.app.errors import Conflict, InvalidInput
 
 
 @pytest.fixture
 def novel(project, fake_llm):
     p = project(target_length="")
-    book.save_meta(p["id"], {"target_words": 12000, "pov_mode": "multiple", "author": "Autrice Prova", "dedication": "A chi resta",
-                             "publisher": "Edizioni Prova", "isbn": "978-0-306-40615-7", "synopsis": "Ada custodisce il faro."})
+    book.save_meta(
+        p["id"],
+        {
+            "target_words": 12000,
+            "pov_mode": "multiple",
+            "author": "Autrice Prova",
+            "dedication": "A chi resta",
+            "publisher": "Edizioni Prova",
+            "isbn": "978-0-306-40615-7",
+            "synopsis": "Ada custodisce il faro.",
+        },
+    )
     book.architect(p["id"], chapters_count=6, parts_count=2)
     return p
 
@@ -39,7 +63,10 @@ def test_architect_builds_outline_arcs_subplots(novel, fake_llm):
     assert chs[0]["pov"] == "Ada" and len(chs[0]["beats"]) == 3 and chs[0]["target_words"] == 2000
     assert {a["character_name"] for a in book.arcs(pid)} == {"Ada", "Bruno"}
     subs = {s["name"]: s for s in book.subplots(pid)}
-    assert subs["La lettera"]["resolution_node_id"] == chs[2]["id"] and len(json.loads(subs["La lettera"]["chapters_json"])) == 3
+    assert (
+        subs["La lettera"]["resolution_node_id"] == chs[2]["id"]
+        and len(json.loads(subs["La lettera"]["chapters_json"])) == 3
+    )
     assert subs["Il debito"]["resolution_node_id"] is None, "capitolo di risoluzione inesistente: resta aperta"
     assert story.advanced(pid)["timeline"], "collocazione temporale dei capitoli nella timeline"
     prompt = fake_llm.calls[0]["messages"][-1]["content"]
@@ -63,7 +90,12 @@ def test_write_chapter_uses_beats_pov_and_continuity(novel, fake_llm):
     r = book.write_chapter(pid, c1["id"])
     assert r["words"] > 300 and r["version"] == 1 and r["facts"] == 1
     gen = [c for c in fake_llm.calls if c["capability"] == "text.generate"][-1]["messages"][-1]["content"]
-    assert "beat 0.1" in gen and "POV del capitolo: Ada" in gen and "TEMPO VERBALE: passato" in gen and "Ada: cresce 0" in gen
+    assert (
+        "beat 0.1" in gen
+        and "POV del capitolo: Ada" in gen
+        and "TEMPO VERBALE: passato" in gen
+        and "Ada: cresce 0" in gen
+    )
     assert story.get(pid)["facts"][0]["fact_value"] == "sull'isola di Capo Nero"
     book.write_chapter(pid, c2["id"])
     gen2 = [c for c in fake_llm.calls if c["capability"] == "text.generate"][-1]["messages"][-1]["content"]
@@ -91,7 +123,10 @@ def test_chapter_management_and_versions(novel):
     new = book.add_chapter(pid, after_id=a, title="Interludio")
     order = [c["id"] for c in book.chapters(pid)]
     assert order.index(new["id"]) == order.index(a) + 1
-    layout = [{"part_id": pt["id"], "chapters": [c["id"] for c in book.chapters(pid) if c["part_id"] == pt["id"]]} for pt in book.parts(pid)]
+    layout = [
+        {"part_id": pt["id"], "chapters": [c["id"] for c in book.chapters(pid) if c["part_id"] == pt["id"]]}
+        for pt in book.parts(pid)
+    ]
     layout[0]["chapters"].reverse()
     book.reorder(pid, layout)
     assert book.chapters(pid)[0]["id"] == layout[0]["chapters"][0]
@@ -240,7 +275,7 @@ def test_book_api_flow(client, fake_llm):
     d = next(x for x in exp.json()["deliverables"] if x["type"] == "book_cover_ebook")
     assert client.get(f"/api/files?path={d['path']}").status_code == 200
     assert client.get("/api/files?path=../../etc/passwd").status_code == 422
-    assert client.get(f"/static/book.html").status_code == 200
+    assert client.get("/static/book.html").status_code == 200
 
 
 def test_scene_writing_for_film(project, fake_llm):

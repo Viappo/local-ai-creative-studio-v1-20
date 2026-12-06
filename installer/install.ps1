@@ -13,7 +13,8 @@ param(
     [ValidateSet('basic', 'balanced', 'quality')][string]$ProfiloHardware,
     [string]$Autore,
     [switch]$Silenzioso,
-    [switch]$SenzaTest
+    [switch]$SenzaTest,
+    [switch]$ConsentiNonFirmata
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
 
@@ -27,6 +28,7 @@ try {
     Write-Host "  LOCAL AI CREATIVE STUDIO $version - INSTALLAZIONE" -ForegroundColor Cyan
     Write-Host "  App: $($script:AppRoot)"
     Write-Host "  Dati e motori: $($script:LacsHome)"
+    Assert-ReleaseSignature -AllowUnsigned:$ConsentiNonFirmata
 
     if ($script:AppRoot -match 'OneDrive') {
         Write-Warn2 "L'app e in una cartella OneDrive: va bene per il codice, ma database, modelli e motori"

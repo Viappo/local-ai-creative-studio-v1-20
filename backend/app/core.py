@@ -42,6 +42,8 @@ def relpath(p: Path | str) -> str:
     """Percorso portabile da salvare nel DB: '<categoria>/<relativo>' oppure assoluto."""
     p = Path(p).resolve()
     for cat in _CATEGORIES:
+        if settings.offline_reason(cat):  # categoria su un disco scollegato: non e la sua
+            continue
         base = settings.path(cat).resolve()
         try:
             return cat + "/" + p.relative_to(base).as_posix()
@@ -161,7 +163,8 @@ def migrate():
     with _migrate_lock:
         _import_legacy_workspace()
         for d in ("logs", "assets", "exports", "backups", "cache"):
-            settings.path(d)
+            if not settings.offline_reason(d):  # un disco scollegato non impedisce l'avvio dello Studio
+                settings.path(d)
         existed = settings.db_file().exists()
         c = connect(isolation_level=None)
         try:

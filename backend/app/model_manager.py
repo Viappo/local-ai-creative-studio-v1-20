@@ -301,6 +301,11 @@ def install(cid, background=True, action="install") -> dict:
         raise InvalidInput(f"{spec['label']}: si installa con AGGIORNA.bat (motore o strumento, non un modello)")
     if cid in _running:
         raise Conflict("Operazione gia in corso per questo modello")
+    if settings.load().get("offline"):
+        raise InvalidInput(
+            "Modalita offline attiva: i download sono disattivati",
+            hint="Disattiva la modalita offline in Dischi e offline per scaricare modelli.",
+        )
     fn = _install_hf if spec["type"] == "hf" else _install_ollama
     tid = _task(cid, action, "download in corso")
     _running[cid] = tid

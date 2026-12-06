@@ -74,15 +74,15 @@ async function loadSet() {
   $("#s_voice").value = current.models.piper_voice;
   $("#s_prof").value = current.profile;
   $("#s_author").value = current.author || "";
-  $("#s_paths").innerHTML = PATHS.map((k) => `<label>${esc(k)} <input data-p="${esc(k)}" value="${esc((current.paths || {})[k] || "")}" placeholder="${esc(current.resolved_paths[k])}" /></label>`).join("");
+  const off = current.offline_paths || {};
+  $("#s_paths").innerHTML = `<table class="t">${PATHS.map((k) => `<tr><td><b>${esc(k)}</b></td><td class="mono">${esc(current.resolved_paths[k])}</td><td>${off[k] ? `<span class="pill bad-pill">scollegato</span>` : ""}</td></tr>`).join("")}</table>
+    <p class="muted">Per spostare una categoria su un altro disco (con verifica SHA-256) o ricollegare un disco: <a href="/static/storage.html">Dischi e offline</a>.</p>`;
 }
 async function saveSettings() {
-  const paths = {};
-  document.querySelectorAll("[data-p]").forEach((i) => { if (i.value.trim()) paths[i.dataset.p] = i.value.trim(); });
   await api("/api/system/settings", { method: "PUT", json: {
     services: { ollama_url: $("#s_ollama").value, comfyui_url: $("#s_comfy").value },
     models: { llm: $("#s_llm").value, embedding: $("#s_emb").value, piper_voice: $("#s_voice").value },
-    profile: $("#s_prof").value, author: $("#s_author").value, paths } });
+    profile: $("#s_prof").value, author: $("#s_author").value } });
   showError("Impostazioni salvate");
   loadSet();
 }
@@ -119,4 +119,4 @@ async function loadDiag() {
     ${Object.entries(d.logs).map(([k, v]) => `<h3>${esc(k)}</h3><pre style="max-height:240px;overflow:auto">${esc(v.slice(-60).join("\n"))}</pre>`).join("")}`;
 }
 
-tab("hw");
+tab(new URLSearchParams(location.search).get("tab") || "hw");

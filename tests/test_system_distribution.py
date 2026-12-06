@@ -3,11 +3,10 @@
 import json
 import re
 import zipfile
-from pathlib import Path
 
 import pytest
 
-from backend.app import components, core, exporters, hardware, settings, workflow_library, writer
+from backend.app import components, core, exporters, hardware, workflow_library, writer
 
 ROOT = core.ROOT
 
@@ -61,8 +60,17 @@ def test_license_table_generated():
 
 
 def test_installer_files_present_and_ascii():
-    for f in ("INSTALLA.bat", "AGGIORNA.bat", "DISINSTALLA.bat", "AVVIA.bat", "installer/install.ps1",
-              "installer/update.ps1", "installer/uninstall.ps1", "installer/common.ps1", "bin/StudioLauncher.exe"):
+    for f in (
+        "INSTALLA.bat",
+        "AGGIORNA.bat",
+        "DISINSTALLA.bat",
+        "AVVIA.bat",
+        "installer/install.ps1",
+        "installer/update.ps1",
+        "installer/uninstall.ps1",
+        "installer/common.ps1",
+        "bin/StudioLauncher.exe",
+    ):
         assert (ROOT / f).exists(), f
     for f in (ROOT / "installer").glob("*.ps1"):
         raw = f.read_bytes()
@@ -77,7 +85,12 @@ def test_powershell_scripts_reference_existing_functions():
     defined = set(re.findall(r"^function ([\w-]+)", common, re.M))
     for f in ("install.ps1", "update.ps1", "uninstall.ps1"):
         text = (ROOT / "installer" / f).read_text(encoding="utf-8-sig")
-        used = set(re.findall(r"\b((?:Get|Set|Install|Invoke|Write|Read|Save|Expand|Test|New|Register|Stop|Start)-(?:Lacs|Settings|DataPath|SettingsPatch|Manifest|Profiles|Lock\w*|GpuSummary|HardwareProfile|Uv|AppPython|VenvPython|Components|ProfilesSizeGb|Shortcuts|Uninstall|InstallInfo|Studio|Prerequisites|Info|Ok|Warn2|Step))\b", text))
+        used = set(
+            re.findall(
+                r"\b((?:Get|Set|Install|Invoke|Write|Read|Save|Expand|Test|New|Register|Stop|Start)-(?:Lacs|Settings|DataPath|SettingsPatch|Manifest|Profiles|Lock\w*|GpuSummary|HardwareProfile|Uv|AppPython|VenvPython|Components|ProfilesSizeGb|Shortcuts|Uninstall|InstallInfo|Studio|Prerequisites|Info|Ok|Warn2|Step))\b",
+                text,
+            )
+        )
         missing = used - defined
         assert not missing, f"{f}: {missing}"
 
@@ -113,7 +126,7 @@ def test_no_hardcoded_owner_or_paths():
 
 
 def test_frontend_escapes_untrusted_text():
-    js = (ROOT / "backend" / "static")
+    js = ROOT / "backend" / "static"
     for f in js.glob("*.js"):
         if f.name == "common.js":
             continue

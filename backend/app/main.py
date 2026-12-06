@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import asynccontextmanager
 import traceback
 from logging.handlers import RotatingFileHandler
 from typing import Literal
@@ -50,6 +51,7 @@ from . import (
     media,
     memory,
     model_manager,
+    offline,
     music,
     personalization,
     pipelines,
@@ -58,6 +60,7 @@ from . import (
     resources,
     review_notes,
     session,
+    storage,
     settings,
     story,
     video_gen,
@@ -93,24 +96,39 @@ async def project_guard(request: Request):
 _setup_logging()
 core.migrate()
 workflow_library.sync_library()
-app = FastAPI(title="Local AI Creative Studio", version=settings.app_version(), dependencies=[Depends(project_guard)])
-app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
-app.mount(
-    "/fonts", StaticFiles(directory=str(core.ROOT / "assets" / "fonts")), name="fonts"
-)  # font OFL per il board editor
 log = logging.getLogger("lacs.api")
 
 
-@app.on_event("startup")
 def _session_start():
+    offline.apply_setting()
+    try:
+        storage.adopt_unregistered()
+    except Exception as e:  # noqa: BLE001 - non deve impedire l'avvio
+        log.warning("Registrazione delle cartelle personalizzate: %s", e)
     s = session.start()
     if s["unclean_previous"]:
         log.warning("La sessione precedente non si e chiusa correttamente: verifica di recovery disponibile")
 
 
-@app.on_event("shutdown")
-def _session_end():
-    session.end()
+@asynccontextmanager
+async def _lifespan(_app):
+    _session_start()
+    try:
+        yield
+    finally:
+        session.end()
+
+
+app = FastAPI(
+    title="Local AI Creative Studio",
+    version=settings.app_version(),
+    dependencies=[Depends(project_guard)],
+    lifespan=_lifespan,
+)
+app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+app.mount(
+    "/fonts", StaticFiles(directory=str(core.ROOT / "assets" / "fonts")), name="fonts"
+)  # font OFL per il board editor
 
 
 @app.exception_handler(StudioError)
@@ -2675,6 +2693,13 @@ def system_settings_save(x: SettingsIn):
                 "Il database si sposta solo con lo strumento guidato di AGGIORNA.bat (-SpostaDati)",
                 hint="Evita di spostare il database su dischi rimovibili o NAS non verificati.",
             )
+        from .errors import InvalidInput
+
+        # cambiare il percorso senza copiare i dati lascerebbe lo Studio senza i suoi file
+        raise InvalidInput(
+            "I percorsi dei dati si cambiano da Dischi e offline: i file vengono copiati e verificati prima",
+            hint="POST /api/system/storage/{categoria}/move",
+        )
     return settings.save(patch)
 
 
@@ -2853,6 +2878,119 @@ def system_resources_limits(x: LimitsIn):
 @app.post("/api/system/resources/release")
 def system_resources_release():
     return resources.release()
+
+
+# ------------------------------------------------------------------------------------------------- P11: dischi e offline
+class MoveIn(BaseModel):
+    dest: str
+    force: bool = False
+
+
+class RelinkIn(BaseModel):
+    path: str
+    confirm: bool = False
+
+
+class CheckLocationIn(BaseModel):
+    path: str
+    kind: str | None = None
+
+
+class OfflineModeIn(BaseModel):
+    offline: bool
+
+
+class OfflineVerifyIn(BaseModel):
+    functions: list[str] | None = None
+    heavy: bool = False
+
+
+class BackupPlanIn(BaseModel):
+    auto_hours: float | None = None
+    restore_test_days: float | None = None
+    retention: int | None = None
+
+
+@app.get("/api/system/storage")
+def system_storage():
+    return storage.overview()
+
+
+@app.get("/api/system/storage/volumes")
+def system_storage_volumes():
+    return storage.volumes()
+
+
+@app.post("/api/system/storage/check")
+def system_storage_check(x: CheckLocationIn):
+    return storage.check_location(x.path, x.kind)
+
+
+@app.get("/api/system/storage/tasks/{tid}")
+def system_storage_task(tid: str):
+    return storage.task(tid)
+
+
+@app.post("/api/system/storage/{kind}/move")
+def system_storage_move(kind: str, x: MoveIn):
+    return storage.move(kind, x.dest, force=x.force)
+
+
+@app.get("/api/system/storage/{kind}/candidates")
+def system_storage_candidates(kind: str):
+    return storage.relink_candidates(kind)
+
+
+@app.post("/api/system/storage/{kind}/relink")
+def system_storage_relink(kind: str, x: RelinkIn):
+    return storage.relink(kind, x.path, x.confirm)
+
+
+@app.get("/api/system/offline")
+def system_offline():
+    return offline.status()
+
+
+@app.put("/api/system/offline")
+def system_offline_mode(x: OfflineModeIn):
+    return offline.set_mode(x.offline)
+
+
+@app.post("/api/system/offline/verify")
+def system_offline_verify(x: OfflineVerifyIn):
+    return offline.verify(x.functions, x.heavy)
+
+
+@app.get("/api/system/backups/restore-tests")
+def system_restore_tests(limit: int = 20):
+    from . import maintenance
+
+    s = settings.load().get("backup") or {}
+    last_auto = maintenance.last_auto_backup()
+    return {
+        "tests": backup.restore_tests(limit),
+        "plan": {k: s.get(k) for k in ("auto_hours", "restore_test_days", "retention", "include_assets")},
+        "last_auto_backup": last_auto,
+    }
+
+
+@app.post("/api/system/backups/restore-test")
+def system_restore_test(backup_id: str | None = None):
+    return backup.restore_test(backup_id)
+
+
+@app.put("/api/system/backups/plan")
+def system_backup_plan(x: BackupPlanIn):
+    from .errors import InvalidInput
+
+    patch = {k: v for k, v in x.model_dump().items() if v is not None}
+    if "auto_hours" in patch and not 0 <= patch["auto_hours"] <= 24 * 30:
+        raise InvalidInput("auto_hours: tra 0 (disattivato) e 720")
+    if "restore_test_days" in patch and not 0 <= patch["restore_test_days"] <= 90:
+        raise InvalidInput("restore_test_days: tra 0 (disattivata) e 90")
+    if "retention" in patch and not 3 <= patch["retention"] <= 500:
+        raise InvalidInput("retention: tra 3 e 500")
+    return settings.save({"backup": patch})["backup"]
 
 
 @app.post("/api/system/shutdown")

@@ -9,9 +9,15 @@ def test_health_and_info(client):
 
 
 def test_unknown_project_is_404_everywhere(client):
-    for method, url in [("get", "/api/projects/nope"), ("post", "/api/projects/nope/plan"), ("post", "/api/projects/nope/backup"),
-                        ("post", "/api/projects/nope/pipeline/start"), ("get", "/api/projects/nope/assets"),
-                        ("post", "/api/projects/nope/quality"), ("get", "/api/projects/nope/music/tracks")]:
+    for method, url in [
+        ("get", "/api/projects/nope"),
+        ("post", "/api/projects/nope/plan"),
+        ("post", "/api/projects/nope/backup"),
+        ("post", "/api/projects/nope/pipeline/start"),
+        ("get", "/api/projects/nope/assets"),
+        ("post", "/api/projects/nope/quality"),
+        ("get", "/api/projects/nope/music/tracks"),
+    ]:
         r = getattr(client, method)(url)
         assert r.status_code == 404, url
         assert r.json()["message"] == "Progetto non trovato"
@@ -48,7 +54,17 @@ def test_plan_with_llm_creates_planned_jobs(client, fake_llm):
 def test_system_endpoints(client):
     assert client.get("/api/system/hardware").json()["suggested_profile"] in ("basic", "balanced", "quality")
     comp = client.get("/api/system/components").json()
-    assert {p["name"] for p in comp["profiles"]} >= {"CORE", "BOOK", "COMIC", "AUDIO", "MUSIC", "VIDEO", "ANIMATION", "GAME", "COMPLETE"}
+    assert {p["name"] for p in comp["profiles"]} >= {
+        "CORE",
+        "BOOK",
+        "COMIC",
+        "AUDIO",
+        "MUSIC",
+        "VIDEO",
+        "ANIMATION",
+        "GAME",
+        "COMPLETE",
+    }
     assert client.get("/api/system/providers").status_code == 200
     assert len(client.get("/api/system/workflows").json()) >= 3
     b = client.post("/api/system/backups").json()
@@ -74,6 +90,15 @@ def test_diagnostics_redacts_secrets(client):
 
 
 def test_static_pages_load_common_js(client):
-    for page in ("index.html", "book.html", "board.html", "batch.html", "chat.html", "advanced.html", "media.html", "system.html"):
+    for page in (
+        "index.html",
+        "book.html",
+        "board.html",
+        "batch.html",
+        "chat.html",
+        "advanced.html",
+        "media.html",
+        "system.html",
+    ):
         r = client.get("/static/" + page)
         assert r.status_code == 200 and "/static/common.js" in r.text, page

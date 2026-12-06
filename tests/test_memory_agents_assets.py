@@ -22,7 +22,10 @@ def test_hybrid_search_degrades_without_ollama(project):
     p = project()
     story.save_bible(p["id"], {"canon_summary": "La chiave apre l'archivio"})
     memory.rebuild(p["id"])
-    core.exec("INSERT INTO memory_embeddings SELECT id,'nomic-embed-text',2,'[1,0]',created_at FROM memory_chunks WHERE project_id=?", (p["id"],))
+    core.exec(
+        "INSERT INTO memory_embeddings SELECT id,'nomic-embed-text',2,'[1,0]',created_at FROM memory_chunks WHERE project_id=?",
+        (p["id"],),
+    )
     res = advanced_memory.hybrid(p["id"], "chiave archivio")
     assert res and res[0]["semantic_score"] == 0 and res[0]["lexical_score"] > 0
 
@@ -57,7 +60,7 @@ def test_agent_chat_and_action(project, fake_llm):
 
 
 def test_quality_checks_measurable(project, fake_llm):
-    from backend.app import quality, writer
+    from backend.app import quality
 
     p = project()
     q = quality.run(p["id"])

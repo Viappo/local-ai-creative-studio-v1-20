@@ -1,5 +1,4 @@
 from PIL import Image, ImageDraw, ImageFont
-import json
 from . import core
 
 

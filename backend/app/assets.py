@@ -1,5 +1,5 @@
 from pathlib import Path
-import hashlib, json, mimetypes, shutil
+import hashlib, json, mimetypes
 from . import core
 
 

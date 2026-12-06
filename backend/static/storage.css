@@ -1,0 +1,14 @@
+/* Dischi e offline (P11) */
+.cat { display: grid; grid-template-columns: 220px minmax(0, 1fr) 300px; gap: 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid #1c2c42; }
+.cat:last-child { border-bottom: 0; }
+.cat h3 { margin: 0 0 2px; font-size: 14px; }
+.cat .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.cat .acts button { padding: 6px 10px; font-size: 12px; }
+.warn-box { background: #2a2210; border: 1px solid #5a4a1f; color: #ffe8b0; border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+.bad-box { background: #2a1015; border: 1px solid #5a1f27; color: #ffd0d0; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+.fn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 12px; }
+.fn { background: #0a1220; border: 1px solid #22344b; border-radius: 10px; padding: 12px; }
+.fn h3 { margin: 0 0 6px; font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+.fn p { margin: 0; font-size: 12px; color: #a9bdd6; }
+.lv-ready { background: #13304a; color: #bfe3ff; }
+@media (max-width: 900px) { .cat { grid-template-columns: 1fr; } .cat .acts { justify-content: flex-start; } }

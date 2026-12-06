@@ -8,7 +8,7 @@ import pytest
 from PIL import Image, ImageDraw
 from pypdf import PdfReader
 
-from backend.app import (assets, board_editor, comic_export, comic_layout, comics, core, lettering, story, visual_qa)
+from backend.app import assets, board_editor, comic_export, comic_layout, comics, core, lettering, story, visual_qa
 from backend.app.errors import Conflict
 
 MM = 72 / 25.4
@@ -47,7 +47,9 @@ def test_presets_inside_trim_and_ordered(preset):
             assert -1e-6 <= x <= 1 + 1e-6 and -1e-6 <= y <= 1 + 1e-6
         assert comic_layout.polygon_area(g["poly"]) > 0.01
     tops = [min(p[1] for p in g["poly"]) for g in panels if not g.get("inset")]
-    assert all(b >= a - 0.05 for a, b in zip(tops, tops[1:])), "ordine di lettura dall'alto (tolleranza per i tagli obliqui)"
+    assert all(
+        b >= a - 0.05 for a, b in zip(tops, tops[1:])
+    ), "ordine di lettura dall'alto (tolleranza per i tagli obliqui)"
 
 
 def test_rtl_mirrors_reading_order():
@@ -89,8 +91,14 @@ def test_auto_letter_places_balloons_inside_panels(project):
     p = project(kind="comic")
     page = comics.plan(p["id"], 1, 4)[0]
     for panel in page["panels"]:
-        board_editor.save_panel(p["id"], panel["id"], {"caption": "Quella notte.", "dialogue": [
-            {"speaker": "Ada", "text": "Chi e la?"}, {"speaker": "Bruno", "text": "Sono io, apri."}]})
+        board_editor.save_panel(
+            p["id"],
+            panel["id"],
+            {
+                "caption": "Quella notte.",
+                "dialogue": [{"speaker": "Ada", "text": "Chi e la?"}, {"speaker": "Bruno", "text": "Sono io, apri."}],
+            },
+        )
     r = lettering.auto_letter(p["id"], page["id"])
     assert r["created"] == 12
     ed = board_editor.get(p["id"], page["id"])
@@ -171,10 +179,24 @@ def test_visual_qa_detects_problems(project):
     p = project(kind="comic")
     page = comics.plan(p["id"], 1, 4)[0]
     _fill(p["id"], page, seeds={0: 5, 1: 5}, flat=(2,))
-    board_editor.element(p["id"], page["id"], {"element_type": "speech", "content": "parola " * 120,
-                                               "x": 0.1, "y": 0.1, "width": 0.15, "height": 0.05, "style": {}})
-    board_editor.element(p["id"], page["id"], {"element_type": "speech", "content": "Ehi",
-                                               "x": 0.12, "y": 0.11, "width": 0.15, "height": 0.05, "style": {}})
+    board_editor.element(
+        p["id"],
+        page["id"],
+        {
+            "element_type": "speech",
+            "content": "parola " * 120,
+            "x": 0.1,
+            "y": 0.1,
+            "width": 0.15,
+            "height": 0.05,
+            "style": {},
+        },
+    )
+    board_editor.element(
+        p["id"],
+        page["id"],
+        {"element_type": "speech", "content": "Ehi", "x": 0.12, "y": 0.11, "width": 0.15, "height": 0.05, "style": {}},
+    )
     r = visual_qa.run(p["id"])
     checks = {(x["check"], x["status"]) for x in r["results"]}
     assert ("near_duplicate", "warning") in checks
@@ -212,14 +234,18 @@ def test_comic_api_end_to_end(project, client):
     p = project(kind="comic")
     pid = p["id"]
     assert any(f["id"] == "bd" for f in client.get("/api/comic/formats").json())
-    m = client.put(f"/api/projects/{pid}/comic/meta", json={"format": "bd", "uppercase": True, "color_mode": "grayscale"}).json()
+    m = client.put(
+        f"/api/projects/{pid}/comic/meta", json={"format": "bd", "uppercase": True, "color_mode": "grayscale"}
+    ).json()
     assert m["format"] == "bd" and m["uppercase"] == 1
     assert client.put(f"/api/projects/{pid}/comic/meta", json={"lettering_font": "Arial"}).status_code == 422
     page = client.post(f"/api/projects/{pid}/comic/plan", json={"pages": 1, "panels_per_page": 4}).json()[0]
     assert len(client.get(f"/api/projects/{pid}/comic/presets").json()) == len(comic_layout.PRESETS)
     r = client.post(f"/api/projects/{pid}/comic/pages/{page['id']}/preset", json={"preset": "manga_5"}).json()
     assert len(r["panels"]) == 5
-    assert client.post(f"/api/projects/{pid}/comic/pages/{page['id']}/preset", json={"preset": "nope"}).status_code == 422
+    assert (
+        client.post(f"/api/projects/{pid}/comic/pages/{page['id']}/preset", json={"preset": "nope"}).status_code == 422
+    )
     for panel in r["panels"]:
         board_editor.save_panel(pid, panel["id"], {"dialogue": [{"speaker": "Ada", "text": "Andiamo!"}]})
     assert client.post(f"/api/projects/{pid}/comic/pages/{page['id']}/auto-letter").json()["created"] == 5

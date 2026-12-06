@@ -33,6 +33,7 @@ var version = "dev"
 
 type Settings struct {
 	Paths    map[string]string `json:"paths"`
+	Offline  bool              `json:"offline"`
 	Services struct {
 		OllamaURL string `json:"ollama_url"`
 		ComfyURL  string `json:"comfyui_url"`
@@ -227,6 +228,11 @@ func buildServices() {
 	})
 	for _, s := range services {
 		s.state = stPending
+		if settings.Offline {
+			// modalita offline: le librerie di Hugging Face non provano a scaricare o aggiornare nulla
+			s.Env = append(s.Env, "HF_HUB_OFFLINE=1", "TRANSFORMERS_OFFLINE=1", "HF_DATASETS_OFFLINE=1",
+				"HF_HUB_DISABLE_TELEMETRY=1", "DO_NOT_TRACK=1")
+		}
 	}
 }
 

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Dischi e offline · Local AI Creative Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <link rel="stylesheet" href="/static/models.css" />
+    <link rel="stylesheet" href="/static/storage.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>Dischi e offline</h1>
+        <div class="row" style="flex: 0 0 auto"><button onclick="location.href='/static/system.html'">SISTEMA</button></div>
+      </header>
+      <nav>
+        <button data-t="disks" onclick="tab('disks')">DISCHI</button
+        ><button data-t="offline" onclick="tab('offline')">VERIFICA OFFLINE</button
+        ><button data-t="backup" onclick="tab('backup')">BACKUP AUTOMATICI</button>
+      </nav>
+
+      <section id="disks" class="tab hidden">
+        <div id="offline-banner"></div>
+        <div class="card">
+          <h2>Dove sono i dati</h2>
+          <p class="muted">Ogni categoria puo stare su un disco diverso (SSD esterno, NAS). Lo spostamento copia i file, li verifica uno per uno con SHA-256 e solo allora usa la nuova cartella; l'originale resta finche non lo elimini tu. Se un disco viene scollegato la categoria risulta "scollegata": nulla viene scritto altrove e nulla viene cancellato.</p>
+          <div id="warnings"></div>
+          <div id="cats"></div>
+        </div>
+        <div class="card" id="movecard">
+          <h2>Sposta una categoria</h2>
+          <div class="row">
+            <label>Categoria <select id="m_kind"></select></label>
+            <label style="flex: 2">Nuova cartella <input id="m_dest" placeholder="es. E:\LACS\asset" /></label>
+          </div>
+          <div class="row">
+            <button onclick="checkDest()">PROVA LA CARTELLA</button>
+            <button class="primary" onclick="moveKind()">COPIA, VERIFICA E SPOSTA</button>
+          </div>
+          <div id="m_out" class="report"></div>
+        </div>
+        <div class="card"><h2>Unita rilevate</h2><div id="vols"></div></div>
+        <div class="card"><h2>Operazioni recenti</h2><div id="stasks"></div></div>
+      </section>
+
+      <section id="offline" class="tab hidden">
+        <div class="card">
+          <h2>Modalita offline</h2>
+          <p class="muted">Con la modalita offline lo Studio non apre connessioni verso Internet: restano attivi solo i motori locali (Ollama, ComfyUI, Piper, FFmpeg, Godot). I download dei modelli sono disattivati e ogni tentativo di connessione viene bloccato e registrato.</p>
+          <label class="chk"><input id="off_mode" type="checkbox" onchange="setOffline(this.checked)" /> Modalita offline attiva</label>
+          <div id="off_blocked"></div>
+        </div>
+        <div class="card">
+          <h2>Verifica offline</h2>
+          <p class="muted">Prova reale di Chat, RAG, Libro, Fumetto, Audio, Musica, Video, Animazione, Gioco, Export, Backup e Ripristino con la rete bloccata. Le prove usano un progetto temporaneo che viene eliminato alla fine.</p>
+          <label class="chk"><input id="off_heavy" type="checkbox" /> Esegui anche le generazioni di immagini, musica, video e animazione (alcuni minuti con la GPU)</label>
+          <div class="row"><button class="primary" onclick="verifyOffline()">AVVIA LA VERIFICA OFFLINE</button></div>
+          <div id="off_out" class="report"></div>
+          <div id="off_res"></div>
+        </div>
+      </section>
+
+      <section id="backup" class="tab hidden">
+        <div class="card">
+          <h2>Pianificazione</h2>
+          <p class="muted">Il worker crea un backup automatico quando ci sono modifiche e l'ultimo e piu vecchio dell'intervallo scelto, e ogni settimana prova a ripristinare l'ultimo backup in una cartella temporanea per accertarsi che funzioni davvero.</p>
+          <div class="row">
+            <label>Backup automatico ogni (ore, 0 = mai) <input id="b_hours" type="number" min="0" max="720" /></label>
+            <label>Prova di ripristino ogni (giorni, 0 = mai) <input id="b_days" type="number" min="0" max="90" /></label>
+            <label>Backup automatici da tenere <input id="b_ret" type="number" min="3" max="500" /></label>
+          </div>
+          <div class="row"><button class="primary" onclick="savePlan()">SALVA</button><button onclick="restoreTest()">PROVA ORA IL RIPRISTINO</button><button onclick="location.href='/static/system.html?tab=bk'">ELENCO BACKUP</button></div>
+          <div id="b_out" class="report"></div>
+          <p id="b_last" class="muted"></p>
+        </div>
+        <div class="card"><h2>Prove di ripristino</h2><div id="b_tests"></div></div>
+      </section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/storage.js"></script>
+  </body>
+</html>

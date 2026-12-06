@@ -50,6 +50,11 @@ def create(kind: str = "manual", project_id: str | None = None, include_assets: 
         core.require_project(project_id)
     if include_assets is None:
         include_assets = bool(settings.get("backup", "include_assets", True))
+    assets_skipped = None
+    if include_assets and settings.offline_reason("assets"):
+        # disco degli asset scollegato: il database (la parte critica) si salva comunque, e lo si dice
+        assets_skipped = settings.offline_reason("assets")
+        include_assets = False
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
     name = f"{stamp}_{kind}{'_' + project_id[:8] if project_id else ''}.zip"
     out = settings.path("backups") / name
@@ -76,6 +81,7 @@ def create(kind: str = "manual", project_id: str | None = None, include_assets: 
                         files.append({"path": arc, "sha256": _sha(f), "size": f.stat().st_size})
             with core.conn() as c:
                 schema = c.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+            counts = _counts(dbcopy)
             manifest = {
                 "format": 1,
                 "app_version": settings.app_version(),
@@ -84,6 +90,8 @@ def create(kind: str = "manual", project_id: str | None = None, include_assets: 
                 "project_id": project_id,
                 "include_assets": include_assets,
                 "created_at": core.now(),
+                "counts": counts,
+                "assets_skipped": assets_skipped,
                 "files": files,
             }
             z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
@@ -93,7 +101,111 @@ def create(kind: str = "manual", project_id: str | None = None, include_assets: 
         (core.uid(), project_id, kind, core.relpath(out), "completed", digest, core.now()),
     )
     _apply_retention()
-    return {"id": name, "path": str(out), "sha256": digest, "files": len(files), "size": out.stat().st_size}
+    out_d = {"id": name, "path": str(out), "sha256": digest, "files": len(files), "size": out.stat().st_size}
+    if assets_skipped:
+        out_d["warning"] = f"Asset non inclusi: disco degli asset scollegato ({assets_skipped})"
+    return out_d
+
+
+COUNTED = ("projects", "assets", "characters", "scenes", "jobs")
+
+
+def _counts(db: Path) -> dict:
+    c = sqlite3.connect(db)
+    try:
+        out = {}
+        for t in COUNTED:
+            try:
+                out[t] = c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]  # noqa: S608 - nomi fissi
+            except sqlite3.Error:
+                pass
+        return out
+    finally:
+        c.close()
+
+
+def restore_test(backup_id: str | None = None, trigger: str = "manual") -> dict:
+    """Prova di ripristino (sez. 27, 39): l'archivio viene ripristinato in una cartella temporanea, senza toccare i
+    dati attuali, e il database ottenuto viene controllato (integrita, chiavi esterne, conteggi, apertura degli asset).
+    """
+    import time as _t
+
+    t0 = _t.perf_counter()
+    if backup_id is None:
+        cands = [
+            b for b in listing() if "error" not in b and not b.get("project_id") and b.get("kind") != "pre_restore"
+        ]
+        if not cands:
+            raise NotFound("Nessun backup completo da provare: crea prima un backup")
+        backup_id = cands[0]["id"]
+    f = _safe_name(backup_id)
+    checks, problems = {}, []
+    v = verify(backup_id)
+    checks["hash"] = v["ok"]
+    problems += v["problems"]
+    m = v.get("manifest", {})
+    with tempfile.TemporaryDirectory(dir=settings.path("cache")) as tmp:
+        with zipfile.ZipFile(f) as z:
+            z.extractall(tmp)
+        db = Path(tmp) / "studio.db"
+        try:
+            c = sqlite3.connect(db)
+            try:
+                integ = c.execute("PRAGMA integrity_check").fetchone()[0]
+                fk = len(c.execute("PRAGMA foreign_key_check").fetchall())
+                schema = c.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+            finally:
+                c.close()
+            checks.update(integrity=integ, foreign_key_violations=fk, schema_version=schema)
+            if integ != "ok":
+                problems.append(f"integrita del database: {integ}")
+            if fk:
+                problems.append(f"{fk} violazioni di chiavi esterne")
+            counts = _counts(db)
+            checks["counts"] = counts
+            exp = m.get("counts") or {}
+            diff = {k: (exp[k], counts.get(k)) for k in exp if counts.get(k) != exp[k]}
+            if diff:
+                problems.append("conteggi diversi dal momento del backup: " + json.dumps(diff))
+        except sqlite3.Error as e:
+            problems.append(f"il database ripristinato non si apre: {e}")
+        assets = (
+            [p for p in (Path(tmp) / "assets").rglob("*") if p.is_file()] if (Path(tmp) / "assets").exists() else []
+        )
+        checks["assets_restored"] = len(assets)
+        unreadable = 0
+        for p in assets[:2000]:
+            try:
+                with open(p, "rb") as h:
+                    h.read(1)
+            except OSError:
+                unreadable += 1
+        if unreadable:
+            problems.append(f"{unreadable} asset non leggibili")
+    status = "ok" if not problems else "failed"
+    dur = round(_t.perf_counter() - t0, 2)
+    rid = core.uid()
+    core.exec(
+        "INSERT INTO restore_tests(id,backup_id,status,trigger,details_json,duration_s,created_at) VALUES(?,?,?,?,?,?,?)",
+        (rid, backup_id, status, trigger, json.dumps({"checks": checks, "problems": problems}), dur, core.now()),
+    )
+    return {
+        "id": rid,
+        "backup_id": backup_id,
+        "ok": not problems,
+        "status": status,
+        "checks": checks,
+        "problems": problems,
+        "duration_s": dur,
+        "trigger": trigger,
+    }
+
+
+def restore_tests(limit=20) -> list[dict]:
+    rows = core.rows("SELECT * FROM restore_tests ORDER BY created_at DESC LIMIT ?", (limit,))
+    for r in rows:
+        r.update(json.loads(r.pop("details_json") or "{}"))
+    return rows
 
 
 def _apply_retention():

@@ -85,7 +85,7 @@ def test_licenses_listed():
 
 
 def test_powershell_variable_references():
-    """"$nome:" dentro una stringa con doppi apici e un errore di sintassi in PowerShell (va scritto "${nome}:")."""
+    """ "$nome:" dentro una stringa con doppi apici e un errore di sintassi in PowerShell (va scritto "${nome}:")."""
     bad = []
     for f in (ROOT / "installer").glob("*.ps1"):
         for n, line in enumerate(f.read_text(encoding="utf-8-sig").splitlines(), 1):

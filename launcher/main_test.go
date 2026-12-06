@@ -307,3 +307,23 @@ func TestOwnedBy(t *testing.T) {
 		t.Fatal("ownedBy")
 	}
 }
+
+func TestOfflineEnv(t *testing.T) {
+	setupFake(t)
+	settings.Offline = true
+	defer func() { settings.Offline = false }()
+	lock = Lock{Components: map[string]LockEntry{}}
+	appRoot = t.TempDir()
+	buildServices()
+	for _, s := range services {
+		found := false
+		for _, e := range s.Env {
+			if e == "HF_HUB_OFFLINE=1" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s senza HF_HUB_OFFLINE", s.Name)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 APP_ROOT = Path(__file__).resolve().parents[2]
@@ -57,7 +58,8 @@ DEFAULTS: dict = {
     "mode": "LOCAL",  # LOCAL | HYBRID | CLOUD (solo LOCAL attivo in questa release)
     "author": "",
     "language": "it",
-    "backup": {"retention": 20, "include_assets": True},
+    "backup": {"retention": 20, "include_assets": True, "auto_hours": 24, "restore_test_days": 7},
+    "offline": False,  # True = nessuna connessione verso Internet dal backend e dal worker
     "telemetry": False,
 }
 
@@ -129,6 +131,7 @@ def save(patch: dict) -> dict:
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, f)
+        _status_cache.clear()
         return load(force=True)
 
 
@@ -140,17 +143,61 @@ def get(section: str, key: str | None = None, default=None):
     return (val or {}).get(key, default)
 
 
+MARKER = ".lacs-storage.json"
+_status_cache: dict = {}
+
+
+def _configured(kind: str) -> Path | None:
+    c = (load().get("paths") or {}).get(kind)
+    return Path(c).expanduser() if c else None
+
+
+def default_path(kind: str) -> Path:
+    return home() / "data" if kind == "database" else home() / kind
+
+
+def offline_reason(kind: str) -> str | None:
+    """Motivo per cui la cartella configurata di una categoria non e raggiungibile (None = disponibile).
+
+    Una cartella su un altro disco porta un file marcatore: se il disco e scollegato (o al suo posto c'e una
+    cartella vuota, come un punto di montaggio senza disco) la categoria risulta scollegata e non si crea nulla.
+    """
+    p = _configured(kind)
+    if p is None:
+        return None
+    now = time.monotonic()
+    hit = _status_cache.get(kind)
+    if hit and hit[0] == str(p) and now - hit[1] < 2.0:
+        return hit[2]
+    reason = None
+    reg = (load().get("storage") or {}).get(kind) or {}
+    if p.anchor and not Path(p.anchor).exists():
+        reason = f"unita {p.anchor} non disponibile"
+    elif reg.get("marker") and not (p / MARKER).is_file():
+        reason = "cartella non trovata sul disco configurato (scollegato o cambiato)"
+    _status_cache[kind] = (str(p), now, reason)
+    return reason
+
+
 def path(kind: str) -> Path:
-    """Restituisce (e crea) la cartella configurata per una categoria di dati."""
+    """Restituisce (e crea) la cartella configurata per una categoria di dati.
+
+    Se la categoria sta su un disco scollegato solleva StorageOffline: nessun file viene scritto altrove.
+    """
     if kind not in PATH_KEYS:
         raise KeyError(kind)
-    configured = (load().get("paths") or {}).get(kind)
-    if configured:
-        p = Path(configured).expanduser()
-    elif kind == "database":
-        p = home() / "data"
-    else:
-        p = home() / kind
+    p = _configured(kind) or default_path(kind)
+    if _configured(kind) is not None:
+        reason = offline_reason(kind)
+        if reason:
+            from .errors import StorageOffline
+
+            raise StorageOffline(
+                f"Il disco dei dati '{kind}' non e collegato: {reason}",
+                hint="Ricollega il disco oppure apri Dischi e offline per ricollegare la cartella (anche se la "
+                "lettera dell'unita e cambiata). Nessun dato e stato cancellato.",
+                details={"kind": kind, "path": str(p)},
+            )
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -167,7 +214,8 @@ def app_version() -> str:
 def public() -> dict:
     """Impostazioni visibili in UI, con i percorsi effettivi risolti."""
     cfg = copy.deepcopy(load())
-    cfg["resolved_paths"] = {k: str(path(k)) for k in PATH_KEYS}
+    cfg["resolved_paths"] = {k: str(_configured(k) or default_path(k)) for k in PATH_KEYS}
+    cfg["offline_paths"] = {k: r for k in PATH_KEYS if (r := offline_reason(k))}
     cfg["home"] = str(home())
     cfg["app_root"] = str(APP_ROOT)
     cfg["version"] = app_version()
@@ -178,3 +226,4 @@ def reset_cache():
     global _cache
     with _lock:
         _cache = None
+        _status_cache.clear()

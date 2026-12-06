@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.31.0
+# Local AI Creative Studio 1.32.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -61,6 +61,52 @@ AGGIORNA.bat -Rollback                             torna alla versione precedent
 **DISINSTALLA.bat** distingue motori, modelli e progetti: i progetti non vengono mai cancellati senza
 digitare esplicitamente `ELIMINA`.
 
+### Release firmate
+
+Ogni release ufficiale contiene `RELEASE_MANIFEST.json` (SHA-256 di ogni file) e `RELEASE_MANIFEST.sig` (firma
+RSA-3072). INSTALLA e AGGIORNA verificano firma e file prima di toccare qualsiasi cosa: un file modificato, mancante
+o aggiunto blocca l'operazione. AGGIORNA usa la chiave della versione gia installata, quindi un pacchetto alterato
+non puo portarsi dietro una chiave falsa. Impronta della chiave ufficiale:
+
+    119F:6819:8D71:A9F4:4072:4387:0992:EE8A
+
+Una copia di sviluppo presa da GitHub non e firmata: si installa solo con `-ConsentiNonFirmata`.
+
+## Requisiti minimi e consigliati
+
+| | Minimo | Consigliato | Qualita |
+| --- | --- | --- | --- |
+| Profilo hardware | Basic | Balanced | Quality |
+| Sistema | Windows 10/11 64 bit | Windows 11 | Windows 11 |
+| RAM | 16 GB | 32 GB | 32-64 GB |
+| GPU | nessuna (LLM e immagini su CPU, lenti) | NVIDIA 8 GB (es. RTX 4060/5070 Laptop) | NVIDIA 12-16 GB |
+| Video, musica, animazione | non disponibili su CPU | si (video Wan 1.3B al limite) | si |
+| Spazio disco | CORE 8 GB, BOOK 8 GB | COMIC 29 GB, VIDEO 48 GB | COMPLETE 75 GB |
+
+AMD/Intel con DirectML: profilo Basic completo, immagini al limite; video e musica richiedono CUDA (o ROCm su Linux).
+La matrice completa per classi di hardware e in `installer/compatibility.json` e nella pagina **Modelli e hardware**;
+i valori sono stime finche il collaudo del profilo non li misura sulla tua macchina.
+
+## Dischi, offline e backup
+
+Dalla pagina **Dischi e offline**:
+
+- **Dischi**: dove stanno database, asset, export, backup, cache, modelli e motori, su quale unita e con quanto
+  spazio. Ogni categoria (tranne database e log) si sposta su un altro disco: i file vengono copiati, verificati
+  uno per uno con SHA-256 e solo allora si usa la nuova cartella; l'originale resta finche non lo elimini tu. Prima
+  di spostare puoi provare la cartella: scrittura, latenza, velocita e blocchi di SQLite (utile per i NAS).
+- **Disco scollegato**: la categoria risulta "scollegata", nulla viene scritto altrove e nulla viene cancellato; lo
+  Studio si avvia lo stesso, i lavori che ne hanno bisogno aspettano e ripartono quando il disco torna. Se il disco
+  torna con un'altra lettera (E: diventa F:) la pagina lo trova e propone RICOLLEGA, con conferma.
+- **Verifica offline**: prova reale di Chat, RAG, Libro, Fumetto, Audio, Musica, Video, Animazione, Gioco, Export,
+  Backup e Ripristino con la rete bloccata; ogni tentativo di connessione esterna viene segnalato. Le generazioni
+  pesanti si eseguono solo se lo chiedi.
+- **Modalita offline**: lo Studio non apre connessioni verso Internet (proxy compresi); i download dei modelli sono
+  disattivati e i motori partono con Hugging Face in modalita offline.
+- **Backup automatici**: un backup quando ci sono modifiche (ogni 24 ore per default) e una prova di ripristino
+  settimanale in una cartella temporanea: integrita del database, chiavi esterne, conteggi e asset. Se i backup sono
+  sullo stesso disco dei dati la pagina lo segnala. Con il disco degli asset scollegato il database si salva comunque.
+
 ## Hardware
 
 Il programma rileva CPU, RAM, GPU, VRAM dedicata e backend disponibili (CUDA, DirectML, CPU) e sceglie i modelli:
@@ -106,7 +152,7 @@ I requisiti dei modelli sono stime del manifest finche il collaudo non li confer
 | Applicazione desktop | App Tauri 2 (WebView2) con finestra propria, area di notifica, istanza unica, avanzamento dell'avvio, stato dei servizi con log e riavvio, rientro automatico dopo un guasto, chiusura ordinata; Process Supervisor Go in modo desktop con API di controllo locale protetta da token, recovery dei processi orfani e chiusura se l'app termina | Tauri 2 / Rust + Go |
 
 Quando un motore non e installato o non risponde, l'app lo dice e blocca la fase: **nessuna generazione viene simulata**.
-Non ancora disponibili (roadmap P11-P12): aggiornamenti firmati, gestione dei dischi scollegati, collaudo E2E finale e cloud opzionale.
+Non ancora disponibili (roadmap P12): collaudo E2E finale su MSI, Ryzen e un PC terzo; cloud opzionale dopo la prima release.
 
 ## Struttura
 
@@ -117,6 +163,7 @@ backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio,
 database/migrations SQLite + FTS5, migrazioni transazionali
 workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1 T2V, Wan 2.2 I2V, Wan 2.1 VACE, model sheet OpenPose, in-betweening VACE, ACE-Step e ACE-Step repaint, Stable Audio 3 SFX)
 installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1), manifest componenti con requisiti e matrice di compatibilita
+tools/              firma delle release (release_sign.py)
 launcher/           Process Supervisor in Go -> bin/StudioLauncher.exe (modo console e modo desktop con API di controllo)
 desktop/            app desktop Tauri 2: core/ (client del supervisore) e app/ (finestra, area di notifica) -> bin/LACS.exe
 tests/              pytest (cartelle temporanee, mai i dati reali)
