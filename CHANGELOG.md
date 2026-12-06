@@ -31,6 +31,15 @@
   digitale verificata; collegamento "modo diagnostica" nel menu Start; AVVIA.bat apre l'app desktop; la
   disinstallazione rimuove anche la cache dell'app desktop; l'arresto dello Studio passa dal supervisore.
 
+### Corretto
+- La scritta ANTEPRIMA del montaggio veloce e ora un'immagine sovrapposta: l'anteprima funziona anche con build di
+  FFmpeg senza il filtro drawtext (prima falliva con "Filter not found").
+- Gli errori di FFmpeg riportano nel messaggio le ultime righe significative.
+- Test resi stabili su Windows (controlli automatici GitHub): voce sintetica di prova senza FFmpeg, attese della
+  coda GPU e dei download in background.
+- Controlli automatici: nuovo job che compila l'app desktop su Windows (MSVC) e prova il supervisore vero con il
+  backend vero su Windows; test del supervisore Go con il rilevatore di race.
+
 ### Test
 - 11 nuovi test Python (187 in totale) e 7 test Go del supervisore (anche con il rilevatore di race), piu 6 test
   Rust (uno usa il supervisore e il backend veri). Il supervisore e stato provato col backend vero: avvio, riavvio, arresto ordinato senza processi residui,

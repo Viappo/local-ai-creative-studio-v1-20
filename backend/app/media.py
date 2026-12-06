@@ -371,6 +371,23 @@ def build_video_graph(video, w, h, fps, fit, proxy=False):
     return args, filters, round(length, 3)
 
 
+def _preview_watermark():
+    """Scritta ANTEPRIMA (PNG trasparente disegnato con Pillow e il font incluso)."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    from .typeset import FONTS
+
+    f = settings.path("cache") / "watermark_anteprima.png"
+    if not f.exists():
+        font = ImageFont.truetype(str(FONTS / "Montserrat_700Bold.ttf"), 18)
+        box = ImageDraw.Draw(Image.new("RGBA", (1, 1))).textbbox((0, 0), "ANTEPRIMA", font=font)
+        im = Image.new("RGBA", (box[2] - box[0] + 4, box[3] - box[1] + 4), (0, 0, 0, 0))
+        ImageDraw.Draw(im).text((2 - box[0], 2 - box[1]), "ANTEPRIMA", font=font, fill=(255, 255, 255, 153))
+        f.parent.mkdir(parents=True, exist_ok=True)
+        im.save(f)
+    return f
+
+
 def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final", preset=None):
     """Montaggio: clip video con rifilature, dissolvenze e transizioni; audio dalle tracce o dal mixer.
     mode='preview': proxy 360p, veloce, con scritta ANTEPRIMA. mode='final': originali, preset di consegna."""
@@ -403,14 +420,8 @@ def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final
             width, height = (360, 640) if p["size"][1] > p["size"][0] else (360, 360)
     ff = providers.ffmpeg()
     args, filters, length = build_video_graph(video, width, height, fps, fit, proxy=preview)
-    if preview:
-        from .typeset import FONTS
-
-        font = str(FONTS / "Montserrat_700Bold.ttf").replace("\\", "/").replace(":", "\\:")
-        filters[-1] = filters[-1].replace(
-            "null[vout]",
-            f"drawtext=fontfile='{font}':text='ANTEPRIMA':fontsize=18:fontcolor=white@0.6:x=w-tw-12:y=12[vout]",
-        )
+    if preview:  # la scritta ANTEPRIMA viene sovrapposta dopo l'audio (non richiede FFmpeg con freetype)
+        filters[-1] = filters[-1].replace("null[vout]", "null[vpre]")
     base = len(video)
     alabels = []
     for j, c in enumerate(audio):
@@ -434,6 +445,10 @@ def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final
             + f"amix=inputs={len(alabels)}:normalize=0,alimiter=limit=0.95{master_af},apad,atrim=0:{length}[aout]"
         )
         maps += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
+    if preview:
+        wm_index = len(video) + len(audio) + (1 if mix_master is not None else 0)
+        args += ["-i", str(_preview_watermark())]
+        filters.append(f"[vpre][{wm_index}:v]overlay=W-w-12:12:format=auto[vout]")
     out = settings.path("exports") / pid
     out.mkdir(parents=True, exist_ok=True)
     f = out / (
