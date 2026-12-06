@@ -35,7 +35,9 @@
 - La scritta ANTEPRIMA del montaggio veloce e ora un'immagine sovrapposta: l'anteprima funziona anche con build di
   FFmpeg senza il filtro drawtext (prima falliva con "Filter not found").
 - Gli errori di FFmpeg riportano nel messaggio le ultime righe significative; l'audio del montaggio viene
-  consegnato all'encoder AAC in un formato esplicito (stereo, 48 kHz), come richiede FFmpeg 7.
+  consegnato all'encoder AAC in un formato esplicito (stereo, 48 kHz, frame da 1024 campioni) e dopo ogni unione
+  di clip si ripristina la frequenza dei fotogrammi: con FFmpeg 7 il montaggio con una dissolvenza dopo un taglio
+  netto falliva ("The inputs needs to be a constant frame rate").
 - Analisi della voce: un suono stazionario (vocale tenuta, tono puro) non restituiva l'intonazione, perche tutti i
   frame avevano la stessa energia e venivano scartati. Emergeva su Windows con FFmpeg 7 nei test di casting e take.
 - Test resi stabili su Windows (controlli automatici GitHub): voce sintetica di prova senza FFmpeg, attese della

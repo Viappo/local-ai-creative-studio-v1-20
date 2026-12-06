@@ -360,11 +360,12 @@ def build_video_graph(video, w, h, fps, fit, proxy=False):
         out = f"[x{i}]"
         if tr != "cut" and t >= 0.05:
             filters.append(
-                f"{cur}[v{i}]xfade=transition={tr}:duration={t:.3f}:offset={length - t:.3f},settb=1/{fps}{out}"
+                f"{cur}[v{i}]xfade=transition={tr}:duration={t:.3f}:offset={length - t:.3f},fps={fps},settb=1/{fps}{out}"
             )
             length += durs[i] - t
         else:
-            filters.append(f"{cur}[v{i}]concat=n=2:v=1:a=0,settb=1/{fps}{out}")
+            # fps dopo concat: FFmpeg 7 non propaga la frequenza dei fotogrammi e la xfade successiva la rifiuterebbe
+            filters.append(f"{cur}[v{i}]concat=n=2:v=1:a=0,fps={fps},settb=1/{fps}{out}")
             length += durs[i]
         cur = out
     filters.append(f"{cur}null[vout]")
