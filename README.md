@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.32.0
+# Local AI Creative Studio 1.33.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -86,6 +86,19 @@ Una copia di sviluppo presa da GitHub non e firmata: si installa solo con `-Cons
 AMD/Intel con DirectML: profilo Basic completo, immagini al limite; video e musica richiedono CUDA (o ROCm su Linux).
 La matrice completa per classi di hardware e in `installer/compatibility.json` e nella pagina **Modelli e hardware**;
 i valori sono stime finche il collaudo del profilo non li misura sulla tua macchina.
+
+## Regia: modifiche a parole su tutto il progetto
+
+La pagina **Regia** (prima voce della barra degli studi, e pulsante in evidenza nella dashboard) e una chat in
+italiano che coordina tutti gli studi. Scrivi per esempio "nel film allunga la scena del faro e fai la musica piu
+triste": la regia prepara un **piano** con le azioni sugli studi (scena allungata, nuova versione del brano,
+anteprima del film), gli elementi che diventeranno da aggiornare e i minuti GPU stimati. **Nulla cambia finche non
+confermi**; puoi escludere singole azioni. Dopo la conferma il lavoro va in coda e vedi lo stato di ogni azione; il
+montaggio mantiene rifilature e transizioni e l'anteprima del film si rifa da sola. Ogni piano applicato si puo
+**annullare** (testi, inquadrature, personaggi, vignette e montaggio tornano com'erano; i file generati restano in
+libreria). Il modello locale sceglie solo tra le azioni previste e solo su elementi che esistono nel progetto; se
+Ollama non e avviato, un pianificatore a regole capisce le richieste piu comuni (allunga/accorcia una scena, musica
+piu triste/allegra/cupa/tesa, aggiorna tutto).
 
 ## Dischi, offline e backup
 

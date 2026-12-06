@@ -278,6 +278,10 @@ function openBatch() {
   window.location = "/static/batch.html?project=" + encodeURIComponent(pid);
 }
 
+function openRegia() {
+  if (pid) location.href = "/static/regia.html?project=" + encodeURIComponent(pid);
+}
+
 function openChat() {
   if (pid) location.href = "/static/chat.html?project=" + encodeURIComponent(pid);
 }

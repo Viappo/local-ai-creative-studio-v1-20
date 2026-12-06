@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Regia · Local AI Creative Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <link rel="stylesheet" href="/static/models.css" />
+    <link rel="stylesheet" href="/static/regia.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <div>
+          <h1>Regia</h1>
+          <p class="muted sub" id="ptitle">Scrivi in italiano cosa vuoi cambiare: preparo il piano, tu confermi.</p>
+        </div>
+      </header>
+      <div class="rg">
+        <section class="card chat">
+          <div id="thread" aria-live="polite"></div>
+          <div class="composer">
+            <textarea
+              id="input"
+              rows="3"
+              placeholder="Es. nel film allunga la scena del faro e fai la musica più triste"
+              aria-label="Richiesta per la regia"
+            ></textarea>
+            <div class="row composer-bar">
+              <div id="examples" class="examples"></div>
+              <button class="primary send" id="send" onclick="send()">PREPARA IL PIANO</button>
+            </div>
+          </div>
+        </section>
+        <div class="card side">
+          <h2>Cosa può fare la regia</h2>
+          <p class="muted">Ogni richiesta diventa un piano di azioni sugli studi. Nulla cambia finché non confermi, e ogni piano applicato si può annullare.</p>
+          <ul id="tools" class="tools"></ul>
+          <h2>Come funziona</h2>
+          <ol class="how">
+            <li>Scrivi la richiesta, anche con più modifiche insieme.</li>
+            <li>Controlla il piano: azioni, elementi coinvolti, minuti GPU stimati. Puoi escludere singole azioni.</li>
+            <li>Conferma: il lavoro va in coda e vedi lo stato di ogni azione.</li>
+            <li>Montaggio e anteprima del film si aggiornano da soli.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/regia.js"></script>
+  </body>
+</html>

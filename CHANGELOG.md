@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.33.0 - 6 dicembre 2026 - Regia unica
+
+### Nuovo
+- **Regia**: chat in italiano che trasforma una richiesta in un piano di modifiche su tutti gli studi, con anteprima,
+  conferma, esecuzione in coda e annullamento.
+  - Azioni disponibili: riscrittura di un capitolo, modifica di un personaggio (con gli elementi collegati segnati da
+    aggiornare), scena del film allungata o accorciata (inquadrature di continuazione quando servono piu di 10 s),
+    inquadratura modificata, nuova versione di un brano con un altro stile, sezione rifatta, brano allungato,
+    vignetta modificata e rigenerata, elemento di gioco modificato, rigenerazione di tutto cio che e da aggiornare,
+    anteprima del film.
+  - Il piano mostra per ogni azione cosa cambiera, quanti elementi diventano da aggiornare e i minuti GPU stimati;
+    le singole azioni si possono escludere.
+  - Il montaggio si aggiorna senza perdere rifilature, transizioni e cartelli; il brano nuovo prende il posto del
+    vecchio nella traccia musicale; dopo modifiche a film o musica l'anteprima del film si rifa da sola.
+  - Annullamento dell'intero piano (dal piu recente): testi, campi, clip e preferiti tornano com'erano.
+  - Il modello locale lavora su riferimenti brevi (S1, M2, P3...) tradotti negli id reali; azioni o bersagli
+    inesistenti vengono scartati con una nota; richiesta ambigua -> domanda di chiarimento.
+  - Senza Ollama, pianificatore a regole per le richieste piu comuni.
+- API `/api/projects/{pid}/director` (piano, conferma, scarto, annullamento); migrazione 0025.
+
 ## 1.32.0 - 6 dicembre 2026 - Fase P11 Installer, Storage Manager e modalita offline
 
 ### Nuovo

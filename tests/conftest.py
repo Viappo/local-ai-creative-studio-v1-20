@@ -324,6 +324,46 @@ class FakeLLM:
                 "score": 0.9 if ok else 0.3,
                 "differences": [] if ok else ["capelli di colore diverso"],
             }
+        elif "clarification" in props:  # regia unica: piano sugli studi a partire dai riferimenti del contesto
+            req = user.split("RICHIESTA DELLA REGIA:\n", 1)[1].lower()
+            ctx = user.split("CONTESTO DEL PROGETTO:\n", 1)[1].split("RICHIESTA DELLA REGIA:", 1)[0]
+
+            def ref(pattern):
+                m = re.search(r"^\s+([A-Z]\d+(?:\.\d+)?) .*" + pattern, ctx, re.M | re.I)
+                return m.group(1) if m else ""
+
+            acts = []
+            if "allunga" in req:
+                acts.append(
+                    {"tool": "film_scene_extend", "target": ref("faro"), "instructions": "allunga", "seconds": 4}
+                )
+            if "musica" in req:
+                acts.append(
+                    {
+                        "tool": "music_restyle",
+                        "target": ref(r"\[nel montaggio\]") or ref(r"stile:"),
+                        "instructions": "piu triste",
+                        "text": "sad, melancholic, slow piano",
+                    }
+                )
+            if "capitolo" in req:
+                acts.append({"tool": "book_revise_chapter", "target": ref("capitolo") or "C1", "instructions": req})
+            if "descrizione" in req:
+                acts.append(
+                    {"tool": "character_update", "target": "Ada", "instructions": req, "text": "Ada, capelli rossi"}
+                )
+            if "vignetta" in req:
+                acts.append(
+                    {"tool": "comic_panel_edit", "target": "F1.1", "instructions": "notte", "caption": "Era notte."}
+                )
+            if "inventa" in req:
+                acts.append({"tool": "film_shot_edit", "target": "I99", "instructions": "x"})
+                acts.append({"tool": "delete_everything", "target": "", "instructions": "x"})
+            data = {
+                "summary": "Allungo la scena e cambio la musica" if acts else "",
+                "actions": acts,
+                "clarification": "" if acts else "Quale scena intendi?",
+            }
         elif "answer" in props:
             data = {
                 "answer": "Ho controllato il canone.",

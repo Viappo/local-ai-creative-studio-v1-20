@@ -39,7 +39,7 @@ window.addEventListener("error", (e) => e.message && showError(e.message));
 // con lo stato della coda GPU. Si inserisce da sola in ogni pagina tranne la dashboard (che ha la barra laterale).
 (function () {
   const STUDIOS = [
-    ["book", "Libro"], ["board", "Tavole"], ["batch", "Fumetto"], ["audio", "Audio"], ["music", "Musica"],
+    ["regia", "Regia"], ["book", "Libro"], ["board", "Tavole"], ["batch", "Fumetto"], ["audio", "Audio"], ["music", "Musica"],
     ["film", "Film"], ["anim", "Animazione"], ["game", "Gioco"], ["media", "Media"], ["qc", "Dipendenze e QC"],
     ["chat", "Agenti"], ["advanced", "Avanzato"],
   ];

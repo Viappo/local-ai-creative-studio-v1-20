@@ -33,6 +33,7 @@ from . import (
     mixer,
     sound,
     agent_orchestrator,
+    director,
     ai,
     assets,
     backup,
@@ -1095,6 +1096,46 @@ def chat_messages(sid: str):
 @app.post("/api/projects/{pid}/chat/sessions/{sid}/messages")
 def chat_send(pid: str, sid: str, x: ChatIn):
     return agent_orchestrator.chat(pid, sid, x.text)
+
+
+class DirectorIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    model: str | None = None
+
+
+class DirectorApply(BaseModel):
+    skip: list[int] = Field(default_factory=list)
+
+
+# Regia unica: richiesta in italiano -> piano con anteprima -> conferma -> applicazione in coda -> annullamento
+@app.get("/api/projects/{pid}/director")
+def director_overview(pid: str):
+    return director.overview(pid)
+
+
+@app.post("/api/projects/{pid}/director/plan")
+def director_plan(pid: str, x: DirectorIn):
+    return director.plan(pid, x.text, x.model)
+
+
+@app.get("/api/projects/{pid}/director/plans/{plan_id}")
+def director_get(pid: str, plan_id: str):
+    return director.get_plan(pid, plan_id)
+
+
+@app.post("/api/projects/{pid}/director/plans/{plan_id}/apply")
+def director_apply(pid: str, plan_id: str, x: DirectorApply = DirectorApply()):
+    return director.apply(pid, plan_id, x.skip)
+
+
+@app.post("/api/projects/{pid}/director/plans/{plan_id}/discard")
+def director_discard(pid: str, plan_id: str):
+    return director.discard(pid, plan_id)
+
+
+@app.post("/api/projects/{pid}/director/plans/{plan_id}/undo")
+def director_undo(pid: str, plan_id: str):
+    return director.undo(pid, plan_id)
 
 
 @app.post("/api/agent-actions/{aid}/execute")

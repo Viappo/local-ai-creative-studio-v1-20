@@ -88,6 +88,10 @@ HANDLERS = {
 
 
 def handle(job: dict, project: dict):
+    if job["queue"] == "director":  # regia unica: il piano confermato dall'utente
+        from . import director
+
+        return director.run_job(job)
     h = HANDLERS.get(job["queue"])
     if not h:
         raise NotImplementedYet(f"Coda '{job['queue']}' senza gestore")

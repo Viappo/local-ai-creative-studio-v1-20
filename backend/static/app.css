@@ -155,3 +155,8 @@ audio, video { width: 100%; margin-top: 6px; }
 
 a { color: #38d9ff; }
 a:visited { color: #8fe7ff; }
+
+button.primary {
+  background: #38d9ff;
+  color: #04111f;
+}
