@@ -510,9 +510,9 @@ def relink_candidates(kind: str) -> list[dict]:
             continue
         cand = Path(v["root"]) / rel
         m = cand / settings.MARKER
-        if os.path.normcase(str(cand)) == os.path.normcase(str(conf)) or not m.is_file():
-            continue
-        try:
+        try:  # su alcuni volumi (es. partizioni di sistema) anche il solo controllo e vietato
+            if os.path.normcase(str(cand)) == os.path.normcase(str(conf)) or not m.is_file():
+                continue
             meta = json.loads(m.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue

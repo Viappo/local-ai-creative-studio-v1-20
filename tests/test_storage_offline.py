@@ -346,3 +346,24 @@ def test_adopt_paths_chosen_at_install(tmp_path):
     custom.rename(tmp_path / "D" / "altro")
     settings.reset_cache()
     assert settings.offline_reason("models")
+
+
+def test_candidates_ignore_unreadable_volumes(project, tmp_path, monkeypatch):
+    """Un volume non leggibile (es. la partizione EFI) non deve rompere la ricerca del disco da ricollegare."""
+    project()
+    storage.move("exports", str(tmp_path / "ext" / "export"), background=False)
+    (tmp_path / "ext").rename(tmp_path / "via")
+    settings.reset_cache()
+    real_is_file = Path.is_file
+
+    def is_file(self):
+        if str(self).startswith("/vietato"):
+            raise PermissionError(13, "Permission denied")
+        return real_is_file(self)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    monkeypatch.setattr(
+        storage, "volumes", lambda: [{"root": "/vietato", "type": "interno", "id": "x", "online": True}]
+    )
+    assert storage.relink_candidates("exports") == []
+    assert storage.overview()["offline"] == ["exports"]
