@@ -331,7 +331,7 @@ def _video_chain(i, c, meta, w, h, fps, fit):
     else:
         geo = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"
     # la clip dura esattamente d: se la sorgente e piu corta si tiene l'ultimo fotogramma
-    chain = f"[{i}:v]{trim}{geo},setsar=1,fps={fps},format=yuv420p,tpad=stop_mode=clone:stop_duration={d},trim=duration={d},setpts=PTS-STARTPTS,settb=1/{fps}"
+    chain = f"[{i}:v]{trim}{geo},setsar=1,fps={fps},format=yuv420p,tpad=stop_mode=clone:stop_duration={d},trim=duration={d},setpts=PTS-STARTPTS,settb=1/{fps},fps={fps}"
     if meta.get("fade_in"):
         chain += f",fade=t=in:st=0:d={meta['fade_in']}"
     if meta.get("fade_out"):
