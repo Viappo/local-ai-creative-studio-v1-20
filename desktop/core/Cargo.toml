@@ -1,0 +1,12 @@
+[package]
+name = "lacs-desktop-core"
+description = "Client del Process Supervisor per l'app desktop di Local AI Creative Studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["json"] }
+getrandom = "0.2"

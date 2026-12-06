@@ -13,6 +13,12 @@ impercettibile (Perth) che identifica il parlato come generato: non va rimossa. 
 il consenso della persona registrata, che lo Studio salva insieme alla voce.
 FFmpeg (build GPL), ComfyUI, Piper e Blender sono GPL-3.0: vengono eseguiti come programmi separati.
 
+**App desktop** (`bin/LACS.exe`): Tauri 2 (MIT OR Apache-2.0) e 253 librerie Rust con licenze permissive o
+MPL-2.0, elencate in `desktop/LICENZE_RUST.md`. `bin/WebView2Loader.dll` e il caricatore distribuibile del
+Microsoft WebView2 SDK (licenza del WebView2 SDK, codice ridistribuibile); il **WebView2 Runtime** non e incluso:
+e quello di Windows, o viene installato dall'installer ufficiale Microsoft (firma digitale verificata).
+`bin/StudioLauncher.exe` e compilato dal sorgente in `launcher/` (Go, libreria standard BSD-3-Clause).
+
 | Componente | Tipo | Versione | Licenza |
 | --- | --- | --- | --- |
 | uv (gestore Python e pacchetti) | github | 0.13.13 | MIT OR Apache-2.0 |

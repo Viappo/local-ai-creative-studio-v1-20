@@ -1,8 +1,13 @@
 // StudioLauncher: Process Supervisor di Local AI Creative Studio (sez. 24, P10).
 //
 // Avvia e sorveglia Ollama, ComfyUI, backend FastAPI e worker; controlla lo stato di salute,
-// riavvia i processi caduti con backoff, scrive i log, apre il browser e alla chiusura arresta
-// tutti i processi figli (anche in caso di chiusura della finestra).
+// riavvia i processi caduti con backoff, scrive i log e alla chiusura arresta tutti i processi figli
+// (anche in caso di chiusura della finestra o di crash del processo padre).
+//
+// Due modi d'uso:
+//   - console (AVVIA.bat, diagnostica): finestra di testo e browser, come nelle release precedenti;
+//   - desktop (-desktop): avviato dall'app desktop Tauri, senza finestre; espone un'API di controllo locale
+//     protetta da token (stato dei servizi, log, riavvio, arresto) e si chiude se l'app desktop termina.
 package main
 
 import (
@@ -51,6 +56,20 @@ type Lock struct {
 	Components map[string]LockEntry `json:"components"`
 }
 
+// Stati di un servizio (l'interfaccia li traduce).
+const (
+	stPending   = "pending"   // non ancora avviato
+	stStarting  = "starting"  // processo avviato, in attesa del controllo di salute
+	stReady     = "ready"     // risponde (o avviato, se non ha un controllo di salute)
+	stUnhealthy = "unhealthy" // processo vivo ma non risponde
+	stCrashed   = "crashed"   // terminato inaspettatamente, riavvio in corso
+	stGaveUp    = "gave_up"   // caduto troppe volte: non viene piu riavviato
+	stStopped   = "stopped"   // arrestato
+	stExternal  = "external"  // gia attivo al nostro avvio: non lo gestiamo
+	stMissing   = "missing"   // non installato
+	stFailed    = "failed"    // avvio non riuscito
+)
+
 type Service struct {
 	Name      string
 	Cmd       []string
@@ -60,21 +79,30 @@ type Service struct {
 	Optional  bool
 	External  bool // gia in esecuzione al nostro avvio: non lo gestiamo
 
-	mu       sync.Mutex
-	proc     *exec.Cmd
-	restarts []time.Time
-	stopped  bool
+	mu        sync.Mutex
+	proc      *exec.Cmd
+	restarts  []time.Time
+	stopped   bool
+	state     string
+	lastError string
+	startedAt time.Time
+	healthyAt time.Time
+	alive     bool
+	done      chan struct{}
 }
 
 var (
-	home     string
-	appRoot  string
-	logsDir  string
-	settings Settings
-	lock     Lock
-	services []*Service
-	logger   *log.Logger
-	stopOnce sync.Once
+	home        string
+	appRoot     string
+	logsDir     string
+	settings    Settings
+	lock        Lock
+	services    []*Service
+	logger      *log.Logger
+	stopOnce    sync.Once
+	desktopMode bool
+	exitFn      = os.Exit
+	httpClient  = http.Client{Timeout: 2 * time.Second}
 )
 
 func lacsHome() string {
@@ -115,6 +143,9 @@ func loadJSON(path string, v any) error {
 }
 
 func findAppRoot() string {
+	if r := os.Getenv("LACS_APP_ROOT"); r != "" {
+		return r
+	}
 	exe, err := os.Executable()
 	if err == nil {
 		dir := filepath.Dir(exe)
@@ -145,8 +176,7 @@ func healthy(url string) bool {
 	if url == "" {
 		return false
 	}
-	c := http.Client{Timeout: 2 * time.Second}
-	r, err := c.Get(url)
+	r, err := httpClient.Get(url)
 	if err != nil {
 		return false
 	}
@@ -159,8 +189,12 @@ func hostPort(url string) string {
 	return strings.TrimSuffix(s, "/")
 }
 
+func appURL() string {
+	return fmt.Sprintf("http://%s:%d", settings.Services.AppHost, settings.Services.AppPort)
+}
+
 func buildServices() {
-	appURL := fmt.Sprintf("http://%s:%d", settings.Services.AppHost, settings.Services.AppPort)
+	services = nil
 	py := venvPython("app")
 	if e, ok := lock.Components["app-venv"]; ok && e.Python != "" {
 		py = e.Python
@@ -181,8 +215,9 @@ func buildServices() {
 			HealthURL: strings.TrimSuffix(settings.Services.ComfyURL, "/") + "/system_stats",
 		})
 	}
+	// /api/system/health e leggero (non scansiona il database come /api/system/info)
 	services = append(services, &Service{
-		Name: "backend", Dir: appRoot, HealthURL: appURL + "/api/system/info",
+		Name: "backend", Dir: appRoot, HealthURL: appURL() + "/api/system/health",
 		Cmd: []string{py, "-m", "uvicorn", "backend.app.main:app", "--host", settings.Services.AppHost,
 			"--port", fmt.Sprint(settings.Services.AppPort), "--log-level", "warning"},
 		Env: []string{"PYTHONUTF8=1"},
@@ -190,16 +225,45 @@ func buildServices() {
 	services = append(services, &Service{
 		Name: "worker", Dir: appRoot, Cmd: []string{py, "-m", "backend.app.worker"}, Env: []string{"PYTHONUTF8=1"},
 	})
+	for _, s := range services {
+		s.state = stPending
+	}
+}
+
+func serviceByName(name string) *Service {
+	for _, s := range services {
+		if s.Name == name {
+			return s
+		}
+	}
+	return nil
+}
+
+func (s *Service) setState(st, errMsg string) {
+	s.mu.Lock()
+	s.state = st
+	if errMsg != "" {
+		s.lastError = errMsg
+	}
+	s.mu.Unlock()
 }
 
 func (s *Service) start() error {
+	started := false
+	defer func() {
+		if started {
+			writePids() // dopo il rilascio di s.mu (le defer girano in ordine inverso)
+		}
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.stopped {
 		return nil
 	}
 	if _, err := os.Stat(s.Cmd[0]); err != nil {
-		return fmt.Errorf("%s: eseguibile non trovato (%s): eseguire INSTALLA.bat", s.Name, s.Cmd[0])
+		s.state = stMissing
+		s.lastError = fmt.Sprintf("eseguibile non trovato (%s): eseguire INSTALLA.bat", s.Cmd[0])
+		return fmt.Errorf("%s: %s", s.Name, s.lastError)
 	}
 	lf, err := os.OpenFile(filepath.Join(logsDir, s.Name+".log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -214,31 +278,51 @@ func (s *Service) start() error {
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		lf.Close()
+		s.state = stFailed
+		s.lastError = err.Error()
 		return fmt.Errorf("%s: avvio non riuscito: %w", s.Name, err)
 	}
 	attachToJob(cmd)
 	s.proc = cmd
-	logger.Printf("%s avviato (pid %d)", s.Name, cmd.Process.Pid)
+	s.alive = true
+	done := make(chan struct{})
+	s.done = done
+	s.startedAt = time.Now()
+	if s.HealthURL == "" {
+		s.state = stReady
+	} else {
+		s.state = stStarting
+	}
+	event("%s avviato (pid %d)", s.Name, cmd.Process.Pid)
 	go func(c *exec.Cmd, f io.Closer) {
 		err := c.Wait()
 		f.Close()
 		s.mu.Lock()
-		stopped := s.stopped
+		if s.proc == c {
+			s.alive = false
+		}
 		s.mu.Unlock()
-		if stopped {
+		close(done)
+		s.mu.Lock()
+		stopped := s.stopped
+		current := s.proc == c
+		s.mu.Unlock()
+		if stopped || !current {
 			return
 		}
 		req := filepath.Join(logsDir, "shutdown.request")
-		if _, e := os.Stat(req); e == nil {
+		if _, e := os.Stat(req); e == nil && s.Name == "backend" {
 			_ = os.Remove(req)
-			logger.Printf("%s: arresto richiesto dall'applicazione", s.Name)
+			event("%s: arresto richiesto dall'applicazione", s.Name)
 			shutdown()
-			os.Exit(0)
+			exitFn(0)
+			return
 		}
-		logger.Printf("%s terminato inaspettatamente: %v", s.Name, err)
+		s.setState(stCrashed, fmt.Sprintf("terminato inaspettatamente: %v", err))
+		event("%s terminato inaspettatamente: %v", s.Name, err)
 		s.restartWithBackoff()
 	}(cmd, lf)
-	go writePids() // eseguito dopo il rilascio di s.mu
+	started = true
 	return nil
 }
 
@@ -256,15 +340,49 @@ func (s *Service) restartWithBackoff() {
 	s.mu.Unlock()
 	if n > 5 {
 		msg := fmt.Sprintf("%s caduto %d volte in 10 minuti: non viene piu riavviato. Vedi %s", s.Name, n, filepath.Join(logsDir, s.Name+".log"))
-		logger.Print(msg)
-		fmt.Println("  [!] " + msg)
+		s.setState(stGaveUp, msg)
+		event("%s", msg)
+		say("  [!] " + msg)
 		return
 	}
 	wait := time.Duration(n*n) * time.Second
-	fmt.Printf("  [!] %s si e fermato: riavvio tra %s\n", s.Name, wait)
+	say(fmt.Sprintf("  [!] %s si e fermato: riavvio tra %s", s.Name, wait))
 	time.Sleep(wait)
 	if err := s.start(); err != nil {
-		logger.Print(err)
+		event("%v", err)
+	}
+}
+
+// restart: riavvio manuale richiesto dall'utente (azzera il conteggio delle cadute).
+func (s *Service) restart() error {
+	s.mu.Lock()
+	s.stopped = true
+	p := s.proc
+	done := s.done
+	s.proc = nil
+	s.alive = false
+	s.restarts = nil
+	s.External = false
+	s.mu.Unlock()
+	if p != nil && p.Process != nil {
+		killTree(p.Process.Pid)
+		waitDone(done, 10*time.Second)
+	}
+	s.mu.Lock()
+	s.stopped = false
+	s.lastError = ""
+	s.mu.Unlock()
+	event("%s: riavvio richiesto", s.Name)
+	return s.start()
+}
+
+func waitDone(done chan struct{}, d time.Duration) {
+	if done == nil {
+		return
+	}
+	select {
+	case <-done:
+	case <-time.After(d):
 	}
 }
 
@@ -272,6 +390,7 @@ func (s *Service) stop() {
 	s.mu.Lock()
 	s.stopped = true
 	p := s.proc
+	s.state = stStopped
 	s.mu.Unlock()
 	if p != nil && p.Process != nil {
 		killTree(p.Process.Pid)
@@ -294,23 +413,72 @@ func waitHealthy(s *Service, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		if healthy(s.HealthURL) {
+			s.mu.Lock()
+			s.state = stReady
+			s.healthyAt = time.Now()
+			s.mu.Unlock()
 			return true
 		}
-		time.Sleep(time.Second)
+		s.mu.Lock()
+		st := s.state
+		s.mu.Unlock()
+		if st == stMissing || st == stFailed || st == stGaveUp {
+			return false
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
 	return false
 }
 
+// shutdown: chiusura ordinata. Il backend chiude la sessione (nessun falso allarme di crash al prossimo avvio),
+// poi i processi vengono arrestati in ordine inverso.
 func shutdown() {
 	stopOnce.Do(func() {
-		fmt.Println("\n  Arresto dello Studio in corso...")
+		say("\n  Arresto dello Studio in corso...")
+		setOverall("stopping")
+		if b := serviceByName("backend"); b != nil && !b.External {
+			b.mu.Lock()
+			p, done := b.proc, b.done
+			b.stopped = true
+			b.mu.Unlock()
+			if p != nil {
+				c := http.Client{Timeout: 3 * time.Second}
+				if r, err := c.Post(appURL()+"/api/system/shutdown", "application/json", nil); err == nil {
+					r.Body.Close()
+					waitDone(done, 5*time.Second)
+				}
+			}
+		}
+		type pending struct {
+			pid  int
+			done chan struct{}
+		}
+		var waits []pending
 		for i := len(services) - 1; i >= 0; i-- {
-			if !services[i].External {
-				services[i].stop()
+			s := services[i]
+			if s.External {
+				continue
+			}
+			s.mu.Lock()
+			if s.proc != nil && s.proc.Process != nil && s.alive {
+				waits = append(waits, pending{s.proc.Process.Pid, s.done})
+			}
+			s.mu.Unlock()
+			s.stop()
+		}
+		// chi non si chiude entro 8 secondi viene terminato d'autorita
+		deadline := time.Now().Add(8 * time.Second)
+		for _, w := range waits {
+			waitDone(w.done, time.Until(deadline))
+			if processAlive(w.pid) {
+				forceKill(w.pid)
+				event("processo %d terminato forzatamente durante l'arresto", w.pid)
 			}
 		}
 		_ = os.Remove(filepath.Join(logsDir, "launcher.pids"))
-		logger.Print("Launcher arrestato")
+		_ = os.Remove(filepath.Join(logsDir, "shutdown.request"))
+		setOverall("stopped")
+		event("Launcher arrestato")
 	})
 }
 
@@ -351,12 +519,14 @@ func openBrowser(url string) {
 	_ = cmd.Start()
 }
 
-func main() {
-	checkOnly := flag.Bool("check", false, "mostra lo stato dei componenti ed esce")
-	noBrowser := flag.Bool("no-browser", false, "non aprire il browser")
-	stopOnly := flag.Bool("stop", false, "arresta uno Studio in esecuzione")
-	flag.Parse()
+// say scrive sulla console (solo nel modo console).
+func say(msg string) {
+	if !desktopMode {
+		fmt.Println(msg)
+	}
+}
 
+func setup() {
 	home = lacsHome()
 	settings.Services.OllamaURL = "http://127.0.0.1:11434"
 	settings.Services.ComfyURL = "http://127.0.0.1:8188"
@@ -381,86 +551,84 @@ func main() {
 		logger.Printf("components.lock.json non leggibile: %v", err)
 	}
 	buildServices()
+}
 
-	if *checkOnly {
-		os.Exit(check())
-	}
-	appURL := fmt.Sprintf("http://%s:%d", settings.Services.AppHost, settings.Services.AppPort)
-	if *stopOnly {
-		http.Post(appURL+"/api/system/shutdown", "application/json", nil)
-		if b, err := os.ReadFile(filepath.Join(logsDir, "launcher.pids")); err == nil {
-			for _, l := range strings.Fields(string(b)) {
-				var pid int
-				fmt.Sscan(l, &pid)
-				if pid > 0 {
-					killTree(pid)
-				}
-			}
-		}
-		fmt.Println("Studio arrestato")
-		return
-	}
-
-	fmt.Printf("\n  LOCAL AI CREATIVE STUDIO %s\n  Chiudi questa finestra (o premi Ctrl+C) per arrestare lo Studio.\n\n", version)
-	logger.Printf("Launcher %s avviato. App=%s Home=%s", version, appRoot, home)
-	if healthy(appURL + "/api/system/info") {
-		fmt.Println("  Lo Studio e gia in esecuzione: apro il browser.")
-		openBrowser(appURL)
-		return
-	}
-	initJob()
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	go func() { <-sig; shutdown(); os.Exit(0) }()
-
+// startAll avvia i servizi in ordine; restituisce un errore se un servizio obbligatorio non parte.
+func startAll() error {
 	for _, s := range services {
 		if s.HealthURL != "" && healthy(s.HealthURL) {
 			s.External = true
-			fmt.Printf("  [OK] %s gia attivo: uso l'istanza esistente\n", s.Name)
+			s.setState(stExternal, "")
+			say(fmt.Sprintf("  [OK] %s gia attivo: uso l'istanza esistente", s.Name))
+			event("%s gia attivo: uso l'istanza esistente", s.Name)
 			continue
 		}
 		if err := s.start(); err != nil {
 			if s.Optional {
-				fmt.Printf("  [!] %v\n", err)
+				say(fmt.Sprintf("  [!] %v", err))
+				event("%v", err)
 				continue
 			}
-			fmt.Printf("  [ERRORE] %v\n", err)
-			logger.Print(err)
-			shutdown()
-			fmt.Println("  Premi Invio per chiudere.")
-			fmt.Scanln()
-			os.Exit(1)
+			say(fmt.Sprintf("  [ERRORE] %v", err))
+			event("%v", err)
+			return err
 		}
-		if s.HealthURL != "" {
-			limit := 60 * time.Second
-			if s.Name == "comfyui" {
-				limit = 240 * time.Second
-			}
-			if waitHealthy(s, limit) {
-				fmt.Printf("  [OK] %s pronto\n", s.Name)
-			} else {
-				fmt.Printf("  [!] %s non risponde dopo %s (log: %s)\n", s.Name, limit, filepath.Join(logsDir, s.Name+".log"))
-				if !s.Optional {
-					shutdown()
-					fmt.Println("  Premi Invio per chiudere.")
-					fmt.Scanln()
-					os.Exit(1)
-				}
-			}
-		} else {
-			fmt.Printf("  [OK] %s avviato\n", s.Name)
+		if s.HealthURL == "" {
+			say(fmt.Sprintf("  [OK] %s avviato", s.Name))
+			continue
+		}
+		limit := 60 * time.Second
+		if s.Name == "comfyui" {
+			limit = 240 * time.Second
+		}
+		if waitHealthy(s, limit) {
+			say(fmt.Sprintf("  [OK] %s pronto", s.Name))
+			continue
+		}
+		msg := fmt.Sprintf("%s non risponde dopo %s (log: %s)", s.Name, limit, filepath.Join(logsDir, s.Name+".log"))
+		s.setState(stUnhealthy, msg)
+		say("  [!] " + msg)
+		event("%s", msg)
+		if !s.Optional {
+			return errors.New(msg)
 		}
 	}
-	fmt.Printf("\n  Studio pronto su %s\n", appURL)
-	if !*noBrowser {
-		openBrowser(appURL)
-	}
-	// il backend puo chiedere lo spegnimento (/api/system/shutdown): il launcher se ne accorge e chiude tutto
-	backend := services[len(services)-2]
+	return nil
+}
+
+// monitor: controllo di salute continuo; nel modo console chiude tutto se il backend sparisce.
+func monitor() {
+	backend := serviceByName("backend")
 	misses := 0
 	for {
-		time.Sleep(5 * time.Second)
-		if healthy(backend.HealthURL) {
+		time.Sleep(2 * time.Second)
+		if overall() == "stopping" || overall() == "stopped" {
+			return
+		}
+		for _, s := range services {
+			if s.HealthURL == "" {
+				continue
+			}
+			s.mu.Lock()
+			st := s.state
+			s.mu.Unlock()
+			if st != stReady && st != stUnhealthy && st != stExternal && st != stStarting {
+				continue
+			}
+			if healthy(s.HealthURL) {
+				s.mu.Lock()
+				if s.state == stUnhealthy || s.state == stStarting {
+					s.state = stReady // anche dopo un riavvio automatico
+				}
+				s.healthyAt = time.Now()
+				s.mu.Unlock()
+			} else if st == stReady {
+				s.setState(stUnhealthy, "non risponde al controllo di salute")
+			} else if st == stStarting && time.Since(startedOf(s)) > 4*time.Minute {
+				s.setState(stUnhealthy, "non risponde dopo il riavvio")
+			}
+		}
+		if backend == nil || healthy(backend.HealthURL) {
 			misses = 0
 			continue
 		}
@@ -468,10 +636,94 @@ func main() {
 		backend.mu.Lock()
 		gaveUp := len(backend.restarts) > 5
 		backend.mu.Unlock()
-		if gaveUp || misses > 24 {
-			fmt.Println("  Backend non piu disponibile: arresto.")
+		if !desktopMode && (gaveUp || misses > 60) {
+			say("  Backend non piu disponibile: arresto.")
 			shutdown()
 			return
 		}
 	}
+}
+
+func main() {
+	checkOnly := flag.Bool("check", false, "mostra lo stato dei componenti ed esce")
+	noBrowser := flag.Bool("no-browser", false, "non aprire il browser")
+	stopOnly := flag.Bool("stop", false, "arresta uno Studio in esecuzione")
+	desktop := flag.Bool("desktop", false, "modo app desktop: nessuna finestra, API di controllo locale")
+	controlAddr := flag.String("control-addr", "127.0.0.1:0", "indirizzo dell'API di controllo (modo desktop)")
+	parentPID := flag.Int("parent-pid", 0, "termina se questo processo (l'app desktop) si chiude")
+	flag.Parse()
+	desktopMode = *desktop
+
+	setup()
+
+	if *checkOnly {
+		os.Exit(check())
+	}
+	if *stopOnly {
+		stopRunning()
+		fmt.Println("Studio arrestato")
+		return
+	}
+	if desktopMode {
+		runDesktop(*controlAddr, *parentPID)
+		return
+	}
+
+	fmt.Printf("\n  LOCAL AI CREATIVE STUDIO %s\n  Chiudi questa finestra (o premi Ctrl+C) per arrestare lo Studio.\n\n", version)
+	event("Launcher %s avviato. App=%s Home=%s", version, appRoot, home)
+	if healthy(appURL() + "/api/system/health") {
+		fmt.Println("  Lo Studio e gia in esecuzione: apro il browser.")
+		openBrowser(appURL())
+		return
+	}
+	recoverOrphans()
+	initJob()
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	go func() { <-sig; shutdown(); os.Exit(0) }()
+
+	if err := startAll(); err != nil {
+		shutdown()
+		fmt.Println("  Premi Invio per chiudere.")
+		fmt.Scanln()
+		os.Exit(1)
+	}
+	setOverall("ready")
+	fmt.Printf("\n  Studio pronto su %s\n", appURL())
+	if !*noBrowser {
+		openBrowser(appURL())
+	}
+	// il backend puo chiedere lo spegnimento (/api/system/shutdown): il launcher se ne accorge e chiude tutto
+	monitor()
+}
+
+func stopRunning() {
+	// istanza desktop: chiusura ordinata tramite l'API di controllo
+	var info supervisorInfo
+	if loadJSON(filepath.Join(logsDir, "supervisor.json"), &info) == nil && info.ControlURL != "" {
+		req, _ := http.NewRequest("POST", info.ControlURL+"/v1/shutdown", nil)
+		req.Header.Set("X-LACS-Token", info.Token)
+		if r, err := httpClient.Do(req); err == nil {
+			r.Body.Close()
+			time.Sleep(2 * time.Second)
+		}
+	}
+	if r, err := httpClient.Post(appURL()+"/api/system/shutdown", "application/json", nil); err == nil {
+		r.Body.Close()
+	}
+	if b, err := os.ReadFile(filepath.Join(logsDir, "launcher.pids")); err == nil {
+		for _, l := range strings.Fields(string(b)) {
+			var pid int
+			fmt.Sscan(l, &pid)
+			if pid > 0 {
+				killTree(pid)
+			}
+		}
+	}
+}
+
+func startedOf(s *Service) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.startedAt
 }

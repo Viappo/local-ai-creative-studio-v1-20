@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.31.0 - 6 dicembre 2026 - Fase P10 Applicazione desktop e Process Supervisor
+
+### Nuovo
+- **Applicazione desktop** (`bin/LACS.exe`, Tauri 2 con WebView2): lo Studio si apre in una finestra propria,
+  senza browser e senza file .bat da aprire a mano. I collegamenti sul Desktop e nel menu Start puntano all'app.
+  - Pagina di avvio con l'avanzamento dei servizi (Ollama, ComfyUI, backend, worker), poi passaggio automatico
+    allo Studio.
+  - Icona nell'area di notifica: apri lo Studio, stato dei servizi, apri nel browser, cartella dei log, riavvia i
+    servizi non attivi, esci. Istanza unica: un secondo avvio porta in primo piano la finestra gia aperta.
+  - Stato dei servizi con log consultabili nell'app, riavvio del singolo servizio e "Riprova".
+  - Se il backend smette di rispondere la finestra mostra lo stato dei servizi e rientra da sola nello Studio
+    appena il supervisore lo ha riavviato.
+  - Chiusura ordinata: chiudendo la finestra (o con "Esci") il backend chiude la sessione e tutti i servizi si
+    arrestano; in alternativa l'app puo restare nell'area di notifica. Dimensione e posizione della finestra
+    vengono ricordate.
+  - I link esterni e quelli che aprono una nuova finestra (PDF, export) vanno nel browser di sistema; le pagine
+    servite dal backend non possono chiamare i comandi dell'app.
+  - Senza WebView2 l'app avvia il launcher in modo console e lo Studio si apre nel browser.
+- **Process Supervisor in modo desktop** (`StudioLauncher -desktop`): nessuna finestra, API di controllo locale
+  (stato dei servizi, eventi, log, riavvio, riprova, arresto) protetta da token e accessibile solo da
+  127.0.0.1; si arresta da solo se l'app desktop termina, anche in modo brusco.
+- **Recovery**: dopo una chiusura anomala il supervisore arresta i processi rimasti attivi della sessione
+  precedente (solo quelli dello Studio), il backend segnala la chiusura anomala, controlla l'integrita del database
+  e indica i lavori ripresi e l'ultimo backup utilizzabile (`/api/system/recovery`).
+- Controllo di salute leggero `/api/system/health` (il supervisore non scansiona piu il database ogni pochi
+  secondi); i servizi riavviati automaticamente tornano "attivi" appena rispondono; all'arresto i processi che
+  non si chiudono entro 8 secondi vengono terminati.
+- **Installer**: verifica e, se manca, installa il WebView2 Runtime dal programma ufficiale Microsoft con firma
+  digitale verificata; collegamento "modo diagnostica" nel menu Start; AVVIA.bat apre l'app desktop; la
+  disinstallazione rimuove anche la cache dell'app desktop; l'arresto dello Studio passa dal supervisore.
+
+### Test
+- 11 nuovi test Python (187 in totale) e 7 test Go del supervisore (anche con il rilevatore di race), piu 6 test
+  Rust (uno usa il supervisore e il backend veri). Il supervisore e stato provato col backend vero: avvio, riavvio, arresto ordinato senza processi residui,
+  crash del launcher con recovery degli orfani, chiusura dell'app padre.
+- L'app desktop e stata provata in una finestra reale (Linux, WebKitGTK sotto Xvfb): avvio, passaggio allo Studio,
+  tre crash di fila del backend con rientro automatico, chiusura ordinata con codice 0 e nessun processo rimasto.
+  L'eseguibile Windows e compilato ma non ancora eseguito su Windows.
+
 ## 1.30.0 - 6 dicembre 2026 - Fase P9 Model Manager e Hardware Compatibility Manager
 
 ### Nuovo

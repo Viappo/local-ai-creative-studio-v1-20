@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.30.0
+# Local AI Creative Studio 1.31.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -9,7 +9,21 @@ partendo da una conversazione, con motori open source installati sul tuo PC. Nes
    `%LOCALAPPDATA%\LocalAICreativeStudio`, fuori dalla sincronizzazione).
 2. Esegui **INSTALLA.bat** e scegli i profili dal menu. Non servono Python, Git o privilegi di amministratore:
    l'installer scarica tutto dalle fonti ufficiali e verifica lo SHA-256 di ogni file.
-3. Avvia dal collegamento **Local AI Creative Studio** sul Desktop (oppure **AVVIA.bat**).
+3. Avvia dal collegamento **Local AI Creative Studio** sul Desktop o nel menu Start.
+
+Lo Studio si apre come **applicazione desktop** con una finestra propria: nessun browser e nessun file .bat da
+aprire a mano. All'avvio la finestra mostra i servizi che partono (Ollama, ComfyUI, backend, worker), poi passa da
+sola allo Studio. L'icona nell'area di notifica offre: apri lo Studio, stato dei servizi, apri nel browser,
+cartella dei log, riavvia i servizi non attivi, esci. Chiudendo la finestra tutti i servizi si arrestano in ordine
+(oppure, se lo scegli, l'app resta nell'area di notifica).
+
+- Se un servizio cade, il supervisore lo riavvia; se il backend non risponde la finestra mostra lo stato dei
+  servizi e rientra da sola nello Studio appena torna disponibile.
+- Dopo una chiusura anomala (crash, spegnimento) il successivo avvio arresta i processi rimasti attivi, controlla
+  l'integrita del database e riprende i lavori interrotti.
+- Serve **Microsoft Edge WebView2 Runtime** (gia presente in Windows 11 e quasi sempre in Windows 10): se manca,
+  INSTALLA lo installa dal programma ufficiale Microsoft. Senza WebView2 lo Studio si apre nel browser.
+- Il collegamento "modo diagnostica" nel menu Start avvia lo stesso Studio con la finestra di testo del supervisore.
 
 | Profilo | Contenuto | Spazio indicativo |
 | --- | --- | --- |
@@ -89,9 +103,10 @@ I requisiti dei modelli sono stime del manifest finche il collaudo non li confer
 | Videogioco | Game Studio: GDD (anche proposto dall'LLM), NPC, oggetti, nemici, missioni, alberi di dialogo con scelte e azioni, editor di livelli a griglia con generatori procedurali, ritratti per i dialoghi; progetti Godot 4 giocabili per 6 template (visual novel, point & click, RPG top-down, platform 2D, puzzle a casse risolvibile per costruzione, adventure) con HUD, inventario, missioni, dialoghi e salvataggio; QA statico (collisioni, raggiungibilita, risolvibilita, dialoghi, missioni, comandi) e in Godot headless (comandi, dialoghi, salvataggio) | Ollama + ComfyUI + Godot |
 | Dipendenze e QC | Dependency Engine con invalidazione per aspetto (visivo, testo, audio), motivi e storico, analisi d'impatto prima della modifica, rigenerazione solo degli elementi da aggiornare, export legati alle fonti; QC cross-media per mezzo con metriche e soglie (testo, fumetto, audio, video con fps/durata/clip mancanti, animazione, gioco, coerenza tra media), storico dei controlli e rapporto PDF | motore interno + FFmpeg + Godot |
 | Modelli e hardware | Model Manager (installazione, aggiornamento, verifica SHA-256, rimozione con avviso), compatibilita di modelli, workflow e profili con l'hardware rilevato, matrice di riferimento, collaudo dei profili su questa macchina, verifica preventiva delle risorse, coda GPU e rilascio della VRAM; barra di navigazione comune a tutte le pagine | motore interno + Hugging Face + Ollama + ComfyUI |
+| Applicazione desktop | App Tauri 2 (WebView2) con finestra propria, area di notifica, istanza unica, avanzamento dell'avvio, stato dei servizi con log e riavvio, rientro automatico dopo un guasto, chiusura ordinata; Process Supervisor Go in modo desktop con API di controllo locale protetta da token, recovery dei processi orfani e chiusura se l'app termina | Tauri 2 / Rust + Go |
 
 Quando un motore non e installato o non risponde, l'app lo dice e blocca la fase: **nessuna generazione viene simulata**.
-Non ancora disponibili (roadmap P10-P12): desktop app Tauri, integrazioni e cloud opzionale.
+Non ancora disponibili (roadmap P11-P12): aggiornamenti firmati, gestione dei dischi scollegati, collaudo E2E finale e cloud opzionale.
 
 ## Struttura
 
@@ -102,7 +117,8 @@ backend/static/     interfaccia web (Progetti, Book Editor, Board, Audio Studio,
 database/migrations SQLite + FTS5, migrazioni transazionali
 workflows/library/  workflow ComfyUI versionati (SDXL, IP-Adapter, Wan 2.1 T2V, Wan 2.2 I2V, Wan 2.1 VACE, model sheet OpenPose, in-betweening VACE, ACE-Step e ACE-Step repaint, Stable Audio 3 SFX)
 installer/          INSTALLA/AGGIORNA/DISINSTALLA (PowerShell 5.1), manifest componenti con requisiti e matrice di compatibilita
-launcher/           Process Supervisor in Go -> bin/StudioLauncher.exe
+launcher/           Process Supervisor in Go -> bin/StudioLauncher.exe (modo console e modo desktop con API di controllo)
+desktop/            app desktop Tauri 2: core/ (client del supervisore) e app/ (finestra, area di notifica) -> bin/LACS.exe
 tests/              pytest (cartelle temporanee, mai i dati reali)
 assets/fonts/       EB Garamond, Montserrat, Comic Neue, Bangers, Courier Prime (OFL) per libri, fumetti e sceneggiature
 ```
@@ -113,7 +129,9 @@ assets/fonts/       EB Garamond, Montserrat, Comic Neue, Bangers, Courier Prime 
 pip install -r requirements-dev.txt
 python -m pytest -q                      # tutti i test
 python -m pytest -q -m "not engine"      # senza FFmpeg
-cd launcher && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o ../bin/StudioLauncher.exe .
+cd launcher && go test ./...           # supervisore: API di controllo, riavvii, recovery, arresto
+cd desktop && cargo test                 # app desktop (con LACS_TEST_LAUNCHER/PYTHON/APP_ROOT anche col backend vero)
+desktop/build-windows.sh                 # bin/LACS.exe, bin/WebView2Loader.dll e bin/StudioLauncher.exe
 ```
 
 I dati di sviluppo si separano con la variabile `LACS_HOME`. Licenze: vedi `LICENZE_COMPONENTI.md`.

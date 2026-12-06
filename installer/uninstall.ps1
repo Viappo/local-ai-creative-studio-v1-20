@@ -38,7 +38,9 @@ foreach ($dir in @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environ
     $l = Join-Path $dir 'Local AI Creative Studio.lnk'
     if (Test-Path $l) { Remove-Item -Force $l }
 }
-Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Programs')) 'Local AI Creative Studio')
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Programs')) 'Local AI Creative Studio')
+# cache del WebView2 dell'app desktop (nessun dato dei progetti)
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $env:LOCALAPPDATA 'it.sv.localaicreativestudio')
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LocalAICreativeStudio'
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $script:LacsHome 'install.json')
 Write-Host ""

@@ -88,6 +88,7 @@ try {
     }
 
     Write-InstallInfo $Profili $version
+    Install-WebView2 | Out-Null
     New-Shortcuts
     Register-Uninstall $version
 

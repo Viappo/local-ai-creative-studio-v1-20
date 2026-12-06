@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["core", "app"]
+
+[workspace.package]
+version = "1.31.0"
+edition = "2021"
+license = "MIT"
+authors = ["Local AI Creative Studio"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

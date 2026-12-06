@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Local AI Creative Studio</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>Local AI Creative Studio</h1>
+          <p id="sub" class="muted">Avvio in corso…</p>
+        </div>
+      </header>
+
+      <section id="banner" class="banner hidden" role="status"></section>
+
+      <section class="card">
+        <div class="row head">
+          <h2 id="title">Avvio dei servizi</h2>
+          <span id="overall" class="pill">…</span>
+        </div>
+        <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+        <ul id="services" class="services" aria-live="polite"></ul>
+        <div class="actions">
+          <button id="b-open" class="primary hidden" onclick="act('open_studio')">APRI LO STUDIO</button>
+          <button id="b-retry" class="hidden" onclick="act('retry_all')">RIPROVA</button>
+          <button onclick="act('open_logs')">CARTELLA DEI LOG</button>
+          <button id="b-browser" class="hidden" onclick="act('open_in_browser')">APRI NEL BROWSER</button>
+          <button class="danger" onclick="act('quit_app')">ESCI</button>
+        </div>
+      </section>
+
+      <section id="recovery" class="card hidden">
+        <h2>Ripristino dopo una chiusura anomala</h2>
+        <p id="rec-text"></p>
+      </section>
+
+      <section id="logcard" class="card hidden">
+        <div class="row head">
+          <h2>Log: <span id="logname"></span></h2>
+          <button onclick="closeLog()">CHIUDI</button>
+        </div>
+        <pre id="log" tabindex="0"></pre>
+      </section>
+
+      <section class="card small">
+        <label class="chk"><input id="tray" type="checkbox" onchange="setTray(this.checked)" /> Chiudendo la finestra resta attivo nell'area di notifica (i servizi continuano a girare)</label>
+        <p class="muted" id="paths"></p>
+      </section>
+    </main>
+    <div id="closing" class="closing hidden" role="alertdialog" aria-label="Chiusura">
+      <div class="spinner" aria-hidden="true"></div>
+      <h2>Chiusura in corso</h2>
+      <p class="muted">Arresto ordinato di backend, worker e motori AI…</p>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>

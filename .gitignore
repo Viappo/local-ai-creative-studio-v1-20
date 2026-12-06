@@ -8,3 +8,7 @@ venv*/
 *.db
 *.db-wal
 *.db-shm
+
+# app desktop: compilazione e schemi generati da Tauri
+desktop/target/
+desktop/app/gen/

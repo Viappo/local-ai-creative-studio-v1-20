@@ -57,6 +57,7 @@ from . import (
     quality,
     resources,
     review_notes,
+    session,
     settings,
     story,
     video_gen,
@@ -98,6 +99,18 @@ app.mount(
     "/fonts", StaticFiles(directory=str(core.ROOT / "assets" / "fonts")), name="fonts"
 )  # font OFL per il board editor
 log = logging.getLogger("lacs.api")
+
+
+@app.on_event("startup")
+def _session_start():
+    s = session.start()
+    if s["unclean_previous"]:
+        log.warning("La sessione precedente non si e chiusa correttamente: verifica di recovery disponibile")
+
+
+@app.on_event("shutdown")
+def _session_end():
+    session.end()
 
 
 @app.exception_handler(StudioError)
@@ -2610,6 +2623,17 @@ def system_info():
     return {"version": settings.app_version(), "settings": settings.public(), "database": core.db_status()}
 
 
+@app.get("/api/system/health")
+def system_health():
+    """Controllo leggero usato dal supervisore dei processi e dall'app desktop."""
+    return session.health()
+
+
+@app.get("/api/system/recovery")
+def system_recovery(check: bool = False):
+    return session.recovery(force_check=check)
+
+
 @app.get("/api/system/hardware")
 def system_hardware():
     return hardware.detect()
@@ -2838,6 +2862,7 @@ def shutdown():
     import threading
 
     (settings.path("logs") / "shutdown.request").write_text(core.now(), encoding="utf-8")
+    session.end()
     threading.Timer(0.5, lambda: os._exit(0)).start()
     return {"ok": True}
 

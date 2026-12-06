@@ -17,6 +17,8 @@ var (
 	procSetInformationJob  = kernel32.NewProc("SetInformationJobObject")
 	procAssignProcessToJob = kernel32.NewProc("AssignProcessToJobObject")
 	procOpenProcess        = kernel32.NewProc("OpenProcess")
+	procQueryImageName     = kernel32.NewProc("QueryFullProcessImageNameW")
+	procGetExitCode        = kernel32.NewProc("GetExitCodeProcess")
 	jobHandle              uintptr
 )
 
@@ -80,3 +82,40 @@ func killTree(pid int) {
 	hideWindow(c)
 	_ = c.Run()
 }
+
+const processQueryLimitedInformation = 0x1000
+
+func processAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	h, _, _ := procOpenProcess.Call(processQueryLimitedInformation, 0, uintptr(pid))
+	if h == 0 {
+		return false
+	}
+	defer syscall.CloseHandle(syscall.Handle(h))
+	var code uint32
+	r, _, _ := procGetExitCode.Call(h, uintptr(unsafe.Pointer(&code)))
+	return r != 0 && code == 259 // STILL_ACTIVE
+}
+
+// processImage: percorso completo dell'eseguibile di un processo (per riconoscere i processi orfani dello Studio).
+func processImage(pid int) string {
+	h, _, _ := procOpenProcess.Call(processQueryLimitedInformation, 0, uintptr(pid))
+	if h == 0 {
+		return ""
+	}
+	defer syscall.CloseHandle(syscall.Handle(h))
+	buf := make([]uint16, 1024)
+	size := uint32(len(buf))
+	r, _, _ := procQueryImageName.Call(h, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
+	if r == 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf[:size])
+}
+
+// processCommand: su Windows basta il percorso dell'eseguibile (i venv hanno il proprio python.exe).
+func processCommand(pid int) string { return "" }
+
+func forceKill(pid int) { killTree(pid) } // taskkill /F e gia forzato

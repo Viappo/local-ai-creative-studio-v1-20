@@ -499,19 +499,66 @@ function Get-ProfilesSizeGb($manifest, [string[]]$ids) {
     return [math]::Round($mb / 1024 * 1.3, 1)  # +30%: archivi temporanei e cache
 }
 
+# WebView2 Runtime: serve all'app desktop (gia presente in Windows 11 e nella maggior parte dei Windows 10).
+function Test-WebView2 {
+    $guid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    $keys = @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$guid", "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$guid",
+              "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$guid")
+    foreach ($k in $keys) {
+        $pv = (Get-ItemProperty -Path $k -Name pv -ErrorAction SilentlyContinue).pv
+        if ($pv -and $pv -ne '0.0.0.0') { return $pv }
+    }
+    return $null
+}
+
+function Install-WebView2 {
+    $pv = Test-WebView2
+    if ($pv) { Write-Ok "WebView2 Runtime $pv presente"; return $true }
+    Write-Info 'WebView2 Runtime assente: installazione dal programma ufficiale Microsoft (Evergreen bootstrapper)'
+    $tmp = Join-Path $env:TEMP 'MicrosoftEdgeWebview2Setup.exe'
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $tmp -TimeoutSec 120
+        $sig = Get-AuthenticodeSignature $tmp
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation') {
+            throw "firma digitale non valida ($($sig.Status))"
+        }
+        $p = Start-Process -FilePath $tmp -ArgumentList '/silent', '/install' -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "codice di uscita $($p.ExitCode)" }
+    } catch {
+        Write-Warn2 "WebView2 non installato ($_): lo Studio si aprira nel browser finche non lo installi"
+        return $false
+    } finally {
+        Remove-Item -Force -ErrorAction SilentlyContinue $tmp
+    }
+    $pv = Test-WebView2
+    if ($pv) { Write-Ok "WebView2 Runtime $pv installato"; return $true }
+    Write-Warn2 'WebView2 non rilevato dopo l''installazione: lo Studio si aprira nel browser'
+    return $false
+}
+
 function New-Shortcuts {
+    $desktopApp = Join-Path $script:AppRoot 'bin\LACS.exe'
     $launcher = Join-Path $script:AppRoot 'bin\StudioLauncher.exe'
     if (-not (Test-Path $launcher)) { Write-Warn2 'Launcher non trovato: collegamenti non creati'; return }
+    # l'app desktop (finestra propria, area di notifica) e il punto d'ingresso; senza WebView2 ripiega da sola sul launcher
+    $target = if (Test-Path $desktopApp) { $desktopApp } else { $launcher }
     $shell = New-Object -ComObject WScript.Shell
-    $targets = @([Environment]::GetFolderPath('Desktop'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Local AI Creative Studio'))
-    foreach ($dir in $targets) {
+    $programs = Join-Path ([Environment]::GetFolderPath('Programs')) 'Local AI Creative Studio'
+    foreach ($dir in @([Environment]::GetFolderPath('Desktop'), $programs)) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         $lnk = $shell.CreateShortcut((Join-Path $dir 'Local AI Creative Studio.lnk'))
-        $lnk.TargetPath = $launcher
-        $lnk.WorkingDirectory = $script:AppRoot
+        $lnk.TargetPath = $target
+        $lnk.WorkingDirectory = Join-Path $script:AppRoot 'bin'
+        $lnk.IconLocation = "$target,0"
         $lnk.Description = 'Workstation creativa AI locale'
         $lnk.Save()
     }
+    # diagnostica: lo stesso Studio con la finestra di testo del supervisore e il browser
+    $diag = $shell.CreateShortcut((Join-Path $programs 'Local AI Creative Studio (modo diagnostica).lnk'))
+    $diag.TargetPath = $launcher
+    $diag.WorkingDirectory = $script:AppRoot
+    $diag.Description = 'Avvio con finestra di console e browser, per la diagnostica'
+    $diag.Save()
     Write-Ok 'Collegamenti creati sul Desktop e nel menu Start'
 }
 
@@ -538,11 +585,14 @@ function Write-InstallInfo([string[]]$profiles, [string]$version) {
 }
 
 function Stop-Studio {
+    # chiusura ordinata: il supervisore (anche quello dell'app desktop) arresta backend, worker e motori
+    $launcher = Join-Path $script:AppRoot 'bin\StudioLauncher.exe'
+    if (Test-Path $launcher) { try { & $launcher -stop | Out-Null } catch { } }
     try { $null = Invoke-RestMethod -UseBasicParsing -Method Post -Uri 'http://127.0.0.1:8080/api/system/shutdown' -TimeoutSec 3 } catch { }
     $pidFile = Join-Path (Get-DataPath 'logs') 'launcher.pids'
     if (Test-Path $pidFile) {
         Get-Content $pidFile | ForEach-Object { if ($_ -match '^\d+$') { Stop-Process -Id ([int]$_) -Force -ErrorAction SilentlyContinue } }
         Remove-Item -Force $pidFile
     }
-    Get-Process StudioLauncher -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-Process LACS, StudioLauncher -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }

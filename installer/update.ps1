@@ -47,7 +47,8 @@ try {
         }
         $info.app_root = $prev; $info.version = $pv; $info.previous_app_root = $null
         [IO.File]::WriteAllText($infoFile, ($info | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
-        New-Shortcuts
+        Install-WebView2 | Out-Null
+    New-Shortcuts
         Write-Host "  ROLLBACK COMPLETATO alla versione $pv" -ForegroundColor Green
         exit 0
     }
@@ -110,6 +111,7 @@ try {
         $info2 | Add-Member -Force -NotePropertyName previous_app_root -NotePropertyValue $prevRoot
         [IO.File]::WriteAllText($infoFile, ($info2 | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
     }
+    Install-WebView2 | Out-Null
     New-Shortcuts
     Register-Uninstall $version
     Write-Host ""
