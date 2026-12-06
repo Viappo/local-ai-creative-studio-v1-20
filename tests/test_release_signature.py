@@ -52,6 +52,10 @@ def test_sign_and_verify(tmp_path, key):
     bad = rs.verify_release(r, pub)
     assert not bad["ok"] and "file non previsto backend/app/extra.py" in bad["reason"]
     (r / "backend" / "app" / "extra.py").unlink()
+    # file creati da Esplora risorse: ignorati
+    (r / "backend" / "Thumbs.db").write_bytes(b"x")
+    (r / "desktop.ini").write_text("[.ShellClassInfo]")
+    assert rs.verify_release(r, pub)["ok"]
     # manifest modificato (es. hash sostituiti): la firma non torna
     (r / rs.MANIFEST).write_bytes((r / rs.MANIFEST).read_bytes().replace(b"9.9.9", b"9.9.8"))
     assert rs.verify_release(r, pub)["reason"] == "firma non valida"
@@ -82,6 +86,8 @@ def test_shipped_public_key_and_installer_rules():
     assert dirs == rs.SKIP_DIRS
     suf = set(re.search(r"ReleaseSkipSuffix = @\(([^)]*)\)", ps).group(1).replace("'", "").replace(" ", "").split(","))
     assert suf == rs.SKIP_SUFFIX
+    names = set(re.search(r"ReleaseSkipNames = @\(([^)]*)\)", ps).group(1).replace("'", "").replace(" ", "").split(","))
+    assert names == rs.SKIP_NAMES
     common = (ROOT / "installer" / "common.ps1").read_text(encoding="utf-8-sig")
     assert ". (Join-Path $PSScriptRoot 'release_signature.ps1')" in common
     for f in ("install.ps1", "update.ps1"):

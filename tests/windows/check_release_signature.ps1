@@ -17,6 +17,11 @@ if ($LASTEXITCODE) { throw 'sign' }
 $r = Test-ReleaseSignature -Root $rel -KeyFile $pub
 if (-not $r.Ok) { throw "release firmata non riconosciuta: $($r.Reason)" }
 Write-Host "OK: $($r.Files) file verificati, versione $($r.Version)"
+# file creati da Esplora risorse (miniature, impostazioni della cartella): non contano
+Set-Content -LiteralPath (Join-Path $rel 'desktop\app\icons\Thumbs.db') -Value 'x'
+Set-Content -LiteralPath (Join-Path $rel 'desktop.ini') -Value '[.ShellClassInfo]'
+$r = Test-ReleaseSignature -Root $rel -KeyFile $pub
+if (-not $r.Ok) { throw "Thumbs.db o desktop.ini respinti: $($r.Reason)" }
 
 # 2) file alterato, file aggiunto, chiave diversa, release senza firma
 $f = Join-Path $rel 'backend\app\main.py'

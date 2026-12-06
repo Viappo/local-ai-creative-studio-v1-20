@@ -3,6 +3,7 @@
 
 $script:ReleaseSkipDirs = @('.git', '__pycache__', '.pytest_cache', 'target', 'gen', 'node_modules', '.github')
 $script:ReleaseSkipSuffix = @('.pyc', '.pyo')
+$script:ReleaseSkipNames = @('thumbs.db', 'ehthumbs.db', 'desktop.ini', '.ds_store')
 
 function Get-ReleaseFiles {
     param([Parameter(Mandatory)][string]$Root)
@@ -15,6 +16,7 @@ function Get-ReleaseFiles {
         for ($i = 0; $i -lt $parts.Length - 1; $i++) { if ($script:ReleaseSkipDirs -contains $parts[$i]) { $skip = $true; break } }
         if ($skip) { continue }
         if ($script:ReleaseSkipSuffix -contains $f.Extension.ToLower()) { continue }
+        if ($script:ReleaseSkipNames -contains $f.Name.ToLower()) { continue }
         if ($rel -eq 'RELEASE_MANIFEST.json' -or $rel -eq 'RELEASE_MANIFEST.sig') { continue }
         $out.Add($rel)
     }

@@ -24,6 +24,8 @@ KEY_FILE = Path("installer") / "release_key.json"
 # cartelle e file che non fanno parte della release
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "target", "gen", "node_modules", ".github"}
 SKIP_SUFFIX = {".pyc", ".pyo"}
+# file creati da Windows Esplora risorse (o macOS) nelle cartelle sfogliate: non fanno parte della release
+SKIP_NAMES = {"thumbs.db", "ehthumbs.db", "desktop.ini", ".ds_store"}
 DIGEST_INFO_SHA256 = bytes.fromhex("3031300d060960864801650304020105000420")
 
 
@@ -126,7 +128,7 @@ def release_files(root: Path) -> list[Path]:
         rel = f.relative_to(root)
         if any(part in SKIP_DIRS for part in rel.parts[:-1]) or f.is_dir():
             continue
-        if f.suffix in SKIP_SUFFIX or rel.as_posix() in (MANIFEST, SIGNATURE):
+        if f.suffix in SKIP_SUFFIX or f.name.lower() in SKIP_NAMES or rel.as_posix() in (MANIFEST, SIGNATURE):
             continue
         out.append(f)
     return out

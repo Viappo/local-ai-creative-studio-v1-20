@@ -1367,7 +1367,8 @@ def enqueue(rid, scenarios: list[str] | None = None) -> dict:
 
 def run_job(job: dict) -> dict:
     payload = json.loads(job["payload_json"] or "{}")
-    return execute(payload["run_id"], payload["scenarios"])
+    # ripreso dopo un riavvio del worker: si rifanno solo gli scenari non ancora conclusi
+    return execute(payload["run_id"], payload["scenarios"], only_open=True)
 
 
 class _VramSampler:
@@ -1402,12 +1403,14 @@ class _VramSampler:
             self.t.join(timeout=5)
 
 
-def execute(rid, scenarios: list[str]) -> dict:
+def execute(rid, scenarios: list[str], only_open: bool = False) -> dict:
     get_run(rid)
     done = {}
     for sid in scenarios:
         s = SCENARIOS.get(sid)
         if not s or not s["auto"]:
+            continue
+        if only_open and _result(rid, sid)["status"] not in ("queued", "running"):
             continue
         ctx = Ctx(rid)
         core.exec(

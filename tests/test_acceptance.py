@@ -398,3 +398,21 @@ def test_summary_tool_reads_exported_reports(fake_llm, capsys):
     assert "## PC terzo - versione" in out and "| Core, database e backup | superato |" in out
     assert "| P0 | da collaudare | da collaudare | 1/2 |" in out
     assert "[terzo] Hardware, modelli e profili: saltato - nessun motivo" in out
+
+
+def test_resumed_job_skips_finished_scenarios(fake_llm, monkeypatch):
+    run = acceptance.create_run("terzo")
+    q = acceptance.enqueue(run["id"], ["core"])
+    core.exec(
+        "UPDATE acceptance_results SET status='passed',message='gia fatto' WHERE run_id=? AND scenario='core'",
+        (run["id"],),
+    )
+    calls = []
+    monkeypatch.setattr(
+        acceptance,
+        "SCENARIOS",
+        {**acceptance.SCENARIOS, "core": {**acceptance.SCENARIOS["core"], "auto": lambda ctx: calls.append(1) or "ok"}},
+    )
+    job = core.one("SELECT * FROM jobs WHERE id=?", (q["job_id"],))
+    acceptance.run_job(job)
+    assert not calls and acceptance._result(run["id"], "core")["message"] == "gia fatto"

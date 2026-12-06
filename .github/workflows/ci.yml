@@ -100,27 +100,41 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v5
-      - name: Installazione pulita (INSTALLA, profilo APP)
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Release firmate con una chiave di prova (come lo zip ufficiale)
         shell: powershell
         run: |
-          Copy-Item -Recurse -Force $PWD C:\lacs-v1
-          powershell -NoProfile -ExecutionPolicy Bypass -File C:\lacs-v1\installer\install.ps1 -Profili APP -Silenzioso -ConsentiNonFirmata
+          New-Item -ItemType Directory -Force C:\lacs-key | Out-Null
+          python tools\release_sign.py keygen C:\lacs-key\priv.json C:\lacs-key\pub.json
+          foreach ($d in 'C:\lacs-v1', 'C:\lacs-v2') {
+            robocopy $PWD $d /E /XD .git .github __pycache__ .pytest_cache target /NFL /NDL /NJH /NJS /NP | Out-Null
+            Copy-Item -Force C:\lacs-key\pub.json "$d\installer\release_key.json"
+            python tools\release_sign.py sign $d C:\lacs-key\priv.json
+            if ($LASTEXITCODE -ne 0) { throw "firma non riuscita" }
+          }
+          exit 0
+      - name: Installazione pulita (INSTALLA, profilo APP, release firmata)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\lacs-v1\installer\install.ps1 -Profili APP -Silenzioso
           if ($LASTEXITCODE -ne 0) { Get-Content C:\lacs-home\logs\install.log -Tail 80; throw "installazione non riuscita" }
       - name: Collaudo automatico (core, hardware) e esito dell'installazione
         shell: powershell
         run: |
           $py = 'C:\lacs-home\tools\venvs\app\Scripts\python.exe'
           Set-Location C:\lacs-v1
-          & $py -m backend.app.cli acceptance --bench terzo --only core hardware --report C:\lacs-report --no-samples --strict
+          & $py -m backend.app.cli acceptance --bench terzo --only core hardware --report C:\lacs-report --no-samples --strict | Tee-Object -Variable out
           if ($LASTEXITCODE -ne 0) { throw "collaudo non superato" }
+          if (-not ($out -match 'release \S+ firmata \(')) { throw "la firma della copia installata non e stata verificata" }
           & $py -c "from backend.app import acceptance as a; ok, m = a.ck_install({}, {}); print(m); raise SystemExit(0 if ok else 1)"
           if ($LASTEXITCODE -ne 0) { throw "esito dell'installazione non riconosciuto" }
           if (-not (Get-ChildItem C:\lacs-report -Filter 'LACS_collaudo_terzo_*.zip')) { throw "rapporto non prodotto" }
       - name: Aggiornamento (AGGIORNA da una seconda cartella)
         shell: powershell
         run: |
-          Copy-Item -Recurse -Force $PWD C:\lacs-v2
-          powershell -NoProfile -ExecutionPolicy Bypass -File C:\lacs-v2\installer\update.ps1 -ConsentiNonFirmata -SenzaTest
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\lacs-v2\installer\update.ps1 -SenzaTest
           if ($LASTEXITCODE -ne 0) { Get-Content C:\lacs-home\logs\update.log -Tail 80; throw "aggiornamento non riuscito" }
           Set-Location C:\lacs-v2
           & 'C:\lacs-home\tools\venvs\app\Scripts\python.exe' -c "from backend.app import acceptance as a; ok, m = a.ck_update({}, {}); print(m); raise SystemExit(0 if ok else 1)"
@@ -133,7 +147,7 @@ jobs:
           if (Test-Path C:\lacs-home\tools\venvs) { throw "i motori non sono stati rimossi" }
           if (-not (Get-ChildItem C:\lacs-home\data -Recurse -File)) { throw "il database e stato cancellato" }
           Start-Sleep -Seconds 2
-          powershell -NoProfile -ExecutionPolicy Bypass -File C:\lacs-v2\installer\install.ps1 -Profili APP -Silenzioso -SenzaTest -ConsentiNonFirmata
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\lacs-v2\installer\install.ps1 -Profili APP -Silenzioso -SenzaTest
           if ($LASTEXITCODE -ne 0) { throw "reinstallazione non riuscita" }
           Set-Location C:\lacs-v2
           & 'C:\lacs-home\tools\venvs\app\Scripts\python.exe' -c "from backend.app import acceptance as a, core; r = core.one('SELECT id FROM acceptance_runs'); assert r, 'collaudo perso'; ok, m = a.ck_reinstalled(a.get_run(r['id']), {}); print(m); raise SystemExit(0 if ok else 1)"
