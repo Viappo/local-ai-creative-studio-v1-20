@@ -275,3 +275,15 @@ def test_quality_gate_reports_audio(project, fake_chatterbox, tmp_path):
     mixer.render(p["id"], s["id"], stems=False)
     names = {c["type"] if "type" in c else c.get("check_type") for c in quality.run(p["id"])["checks"]}
     assert {"voice_takes", "voice_consistency", "audio_master_qc"} <= names
+
+
+def test_f0_on_stationary_tone():
+    """Una vocale tenuta (tono esattamente periodico) ha energia identica in ogni frame: l'intonazione va trovata."""
+    import numpy as np
+
+    from backend.app.audio_analysis import _f0_track
+
+    sr = 16000
+    t = np.arange(int(sr * 2.5)) / sr
+    f0 = _f0_track((0.075 * np.sin(2 * np.pi * 150 * t)).astype(np.float32))
+    assert f0.size > 50 and abs(float(np.median(f0)) - 150) < 3

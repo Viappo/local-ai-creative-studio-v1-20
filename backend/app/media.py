@@ -371,6 +371,10 @@ def build_video_graph(video, w, h, fps, fit, proxy=False):
     return args, filters, round(length, 3)
 
 
+# formato esplicito per l'encoder AAC (FFmpeg 7 non converte piu da solo l'uscita di alimiter/apad in ogni caso)
+AOUT = ",aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS"
+
+
 def _preview_watermark():
     """Scritta ANTEPRIMA (PNG trasparente disegnato con Pillow e il font incluso)."""
     from PIL import Image, ImageDraw, ImageFont
@@ -436,13 +440,13 @@ def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final
     if mix_master is not None:
         args += ["-i", str(mix_master)]
         filters.append(
-            f"[{base}:a]aformat=sample_rates=48000:channel_layouts=stereo{master_af},apad,atrim=0:{length}[aout]"
+            f"[{base}:a]aformat=sample_rates=48000:channel_layouts=stereo{master_af},apad,atrim=0:{length}{AOUT}[aout]"
         )
         maps += ["-map", "[aout]", "-c:a", "aac", "-b:a", "256k"]
     elif alabels:
         filters.append(
             "".join(alabels)
-            + f"amix=inputs={len(alabels)}:normalize=0,alimiter=limit=0.95{master_af},apad,atrim=0:{length}[aout]"
+            + f"amix=inputs={len(alabels)}:normalize=0,alimiter=limit=0.95{master_af},apad,atrim=0:{length}{AOUT}[aout]"
         )
         maps += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
     if preview:

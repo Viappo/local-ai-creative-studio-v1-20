@@ -233,7 +233,8 @@ def _f0_track(mono16: np.ndarray, sr=16000, fmin=60.0, fmax=420.0, win=0.04, hop
     idx = np.arange(n)[None, :] + h * np.arange(k)[:, None]
     fr = mono16[idx] * np.hanning(n)[None, :]
     energy = np.sqrt(np.mean(fr**2, axis=1))
-    keep = energy > max(1e-4, np.percentile(energy, 30))
+    # >= e non >: in un suono stazionario (vocale tenuta, tono puro) tutti i frame hanno la stessa energia
+    keep = energy >= max(1e-4, np.percentile(energy, 30))
     fr = fr[keep]
     if fr.size == 0:
         return np.array([])

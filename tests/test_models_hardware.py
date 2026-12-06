@@ -255,7 +255,8 @@ def test_preflight_blocks_and_queues(fake_comfy, project, monkeypatch):
         resources.set_limits({"gpu_jobs": 9})
 
 
-def test_gpu_slot_serializes():
+def test_gpu_slot_serializes(monkeypatch):
+    monkeypatch.setattr(compat, "machine", lambda force=False: FAKE_HW)  # niente rilevamento reale (lento su Windows)
     order, active, peak = [], [0], [0]
 
     def job(i):
