@@ -1142,6 +1142,11 @@ async def acceptance_import(file: UploadFile = File(...)):
     return acceptance.import_report(data, file.filename or "")
 
 
+@app.get("/api/acceptance/readiness")
+def acceptance_readiness(bench: str):
+    return acceptance.readiness(bench)
+
+
 @app.get("/api/acceptance/matrix")
 def acceptance_matrix():
     return acceptance.matrix()

@@ -56,6 +56,35 @@ const load = guard(async () => {
   if (S.run && S.run.results.some((x) => x.status === "queued" || x.status === "running")) S.poll = setTimeout(load, 4000);
 });
 
+// ------------------------------------------------------------------------------------------- prontezza
+const READY = { ready: ["ok", "pronto"], blocked: ["blocked", "manca qualcosa"], declared: ["declared", "limite dichiarato"] };
+const readyCache = {};
+async function loadReadiness(bench, target, open, useCache) {
+  const el = $(target);
+  if (!el) return;
+  const key = target + bench;
+  if (useCache && readyCache[key]) {
+    el.innerHTML = readyCache[key];
+    return;
+  }
+  el.innerHTML = '<p class="muted"><i class="spin"></i> Controllo motori e modelli...</p>';
+  try {
+    const r = await api(`/api/acceptance/readiness?bench=${encodeURIComponent(bench)}`);
+    const rows = r.scenarios
+      .map((x) => {
+        const [cls, txt] = READY[x.state];
+        const miss = x.items.filter((i) => i.status !== "ok");
+        return `<li><span>${esc(x.label)}${x.required ? "" : ' <span class="opt">(facoltativo)</span>'}</span>${chipT(cls, txt)}${miss.length ? `<small>${miss.map((i) => esc(i.message) + (i.status === "blocked" ? ` → profilo ${esc(i.profile)}` : "")).join("<br>")}</small>` : ""}</li>`;
+      })
+      .join("");
+    el.innerHTML = `<details class="ready" ${open ? "open" : ""}><summary>Motori e modelli: ${r.ready} scenari su ${r.total} pronti${r.profiles_to_install.length ? " · da installare: " + esc(r.profiles_to_install.join(", ")) : ""}</summary>
+      <p class="${r.profiles_to_install.length ? "warnline" : "muted"}">${esc(r.advice)}</p><ul>${rows}</ul></details>`;
+    readyCache[key] = el.innerHTML;
+  } catch (e) {
+    el.innerHTML = `<p class="muted">Controllo non riuscito: ${esc(e.message)}</p>`;
+  }
+}
+
 // ------------------------------------------------------------------------------------------- avvio
 function renderStart() {
   const sug = S.ov.suggested_bench;
@@ -67,6 +96,10 @@ function renderStart() {
       <p>${S.ov.scenarios.filter((s) => s.benches.includes(b.id)).length} scenari obbligatori</p></label>`,
     )
     .join("");
+  if (S.readyFor !== S.bench) {
+    S.readyFor = S.bench;
+    loadReadiness(S.bench, "#ready-start", true);
+  }
 }
 
 const createRun = guard(async () => {
@@ -164,8 +197,10 @@ function renderRun() {
       <div class="muted">${r.accepted ? "<b>Accettato</b>: tutti gli scenari obbligatori superati e giudicati" : `Scenari obbligatori accettati: <b>${r.required_ok} su ${r.required_total}</b>`}${busy ? ' · <i class="spin"></i> scenari in esecuzione' : ""}</div>
     </div><div class="acts">${acts.join("")}</div></div>
     ${r.origin === "local" && !ro ? `<p class="muted">Ordine consigliato: scenari automatici, giudizio dei risultati, poi i passi guidati (rete staccata, disco esterno, app desktop, installazione) e infine il rapporto. ${esc(S.ov.release.label)}.</p>` : ""}
-    ${ro && r.origin === "imported" ? '<p class="ro">Rapporto importato da un altro PC: si consulta, non si modifica.</p>' : ""}</div>
+    ${ro && r.origin === "imported" ? '<p class="ro">Rapporto importato da un altro PC: si consulta, non si modifica.</p>' : ""}
+    ${!ro ? '<div id="ready-run"></div>' : ""}</div>
     ${r.results.map((x) => scenarioHtml(r, x)).join("")}`;
+  if (!ro) loadReadiness(r.bench, "#ready-run", false, true);
 }
 
 const runAll = guard(async () => {

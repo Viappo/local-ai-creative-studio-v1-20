@@ -264,7 +264,7 @@ def _piper():
     from . import providers
 
     h = providers.piper().health()
-    _need(h.get("ok"), "Piper non installato (profilo AUDIO)")
+    _need(h.get("ok"), "Piper non installato")
     return h
 
 
@@ -1073,6 +1073,109 @@ SCENARIOS = {
 }
 assert all(s["auto"] or s["steps"] for s in SCENARIOS.values())
 assert all(st["check"] in (None, *CHECKS) for s in SCENARIOS.values() for st in s["steps"])
+
+
+# ------------------------------------------------------------------------------------------------- prontezza
+def _rq_llm():
+    return _llm()
+
+
+def _rq_wf(key):
+    return lambda: _workflow(key)
+
+
+def _rq_piper():
+    _piper()
+    return "Piper"
+
+
+def _rq_godot():
+    from . import providers
+
+    _need(providers.godot().exe(), "Godot non installato")
+    return "Godot"
+
+
+def _rq_rhubarb():
+    from . import providers
+
+    _need(providers.rhubarb().health().get("ok"), "Rhubarb non installato (il lip sync usera l'energia della voce)")
+    return "Rhubarb"
+
+
+# cosa serve a ogni scenario: (etichetta, controllo, profilo da installare, obbligatorio)
+REQUIREMENTS = {
+    "book": [("Modello linguistico (Ollama)", _rq_llm, "CORE", True)],
+    "comic": [
+        ("Modello linguistico (Ollama)", _rq_llm, "CORE", True),
+        ("Immagini SDXL (ComfyUI)", _rq_wf("comic_panel"), "COMIC", True),
+    ],
+    "audio": [
+        ("Voci Piper", _rq_piper, "AUDIO", True),
+        ("Effetti e ambienze Stable Audio", _rq_wf("sound_effect"), "AUDIO", False),
+    ],
+    "music": [
+        ("Musica ACE-Step", _rq_wf("music_track"), "MUSIC", True),
+        ("Estensione ACE-Step (repaint)", _rq_wf("music_repaint"), "MUSIC", False),
+    ],
+    "film": [("Video Wan 2.1 (ComfyUI)", _rq_wf("video_shot"), "VIDEO", True)],
+    "animation": [
+        ("Model sheet SDXL + OpenPose", _rq_wf("anim_character"), "ANIMATION", True),
+        ("Voci Piper", _rq_piper, "AUDIO", True),
+        ("Rhubarb Lip Sync", _rq_rhubarb, "ANIMATION", False),
+    ],
+    "game": [("Godot 4", _rq_godot, "GAME", True)],
+    "dependencies": [("Immagini SDXL (ComfyUI)", _rq_wf("comic_panel"), "COMIC", True)],
+    "director": [("Modello linguistico (Ollama)", _rq_llm, "CORE", True)],
+}
+
+
+def readiness(bench: str) -> dict:
+    """Prima del collaudo: per ogni scenario, cosa manca su questo PC e quale profilo installare (nessuna prova)."""
+    if bench not in BENCHES:
+        raise InvalidInput(f"Banco di prova sconosciuto: {bench}")
+    cache, out = {}, []
+    for sid, s in SCENARIOS.items():
+        if bench not in s["benches"] and bench not in s["optional"]:
+            continue
+        items = []
+        for label, fn, profile, required in REQUIREMENTS.get(sid, []):
+            if label not in cache:
+                try:
+                    fn()
+                    cache[label] = ("ok", "pronto")
+                except Blocked as e:
+                    cache[label] = (e.status, e.message)
+                except Exception as e:  # noqa: BLE001
+                    cache[label] = ("blocked", str(e)[:200])
+            st, msg = cache[label]
+            items.append({"label": label, "status": st, "message": msg, "profile": profile, "required": required})
+        req = [i for i in items if i["required"]]
+        state = "ready"
+        if any(i["status"] == "blocked" for i in req):
+            state = "blocked"
+        elif any(i["status"] == "declared" for i in req):
+            state = "declared"
+        out.append(
+            {"scenario": sid, "label": s["label"], "required": bench in s["benches"], "state": state, "items": items}
+        )
+    missing = sorted({i["profile"] for x in out for i in x["items"] if i["status"] == "blocked" and i["required"]})
+    return {
+        "bench": bench,
+        "scenarios": out,
+        "ready": sum(1 for x in out if x["state"] != "blocked"),
+        "total": len(out),
+        "profiles_to_install": missing,
+        "advice": (
+            "Tutto pronto: puoi iniziare."
+            if not missing
+            else "Prima del collaudo installa i profili "
+            + ", ".join(missing)
+            + " (AGGIORNA.bat -Profili "
+            + ",".join(missing)
+            + ", oppure da Modelli e hardware)."
+        ),
+    }
 
 
 # ------------------------------------------------------------------------------------------------- esecuzioni

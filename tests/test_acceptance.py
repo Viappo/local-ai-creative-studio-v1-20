@@ -340,6 +340,7 @@ def test_reinstall_check_reads_uninstall_and_install_logs(fake_llm):
     (logs / "uninstall.log").write_text(
         "  LOCAL AI CREATIVE STUDIO - DISINSTALLAZIONE\n  DISINSTALLAZIONE COMPLETATA.\n"
     )
+    os.utime(logs / "install.log", (time.time() - 60, time.time() - 60))  # installazione prima della disinstallazione
     r = acceptance.step(run["id"], "install", "reinstalled", "check")
     assert "nuova installazione" in next(x for x in r["results"] if x["scenario"] == "install")["steps"][3]["message"]
     os.utime(logs / "install.log", (time.time() + 10, time.time() + 10))
@@ -362,3 +363,21 @@ def test_cli_strict_exit_code(fake_llm, tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         cli.main(["acceptance", "--bench", "terzo", "--only", "core", "--report", "", "--strict"])
     assert "core" in str(e.value)
+
+
+def test_readiness_lists_what_to_install(engines, client):
+    r = acceptance.readiness("msi")
+    by = {x["scenario"]: x for x in r["scenarios"]}
+    assert by["book"]["state"] == "ready" and by["comic"]["state"] == "ready"
+    assert by["animation"]["state"] == "ready"  # Rhubarb manca ma e facoltativo
+    assert any(i["label"] == "Rhubarb Lip Sync" and i["status"] == "blocked" for i in by["animation"]["items"])
+    assert "storage" in by and by["storage"]["items"] == []
+    assert client.get("/api/acceptance/readiness?bench=ryzen").status_code == 200
+    assert client.get("/api/acceptance/readiness?bench=boh").status_code == 422
+
+
+def test_readiness_without_engines():
+    r = acceptance.readiness("ryzen")
+    by = {x["scenario"]: x for x in r["scenarios"]}
+    assert by["book"]["state"] == "blocked" and "CORE" in r["profiles_to_install"]
+    assert "AGGIORNA.bat -Profili" in r["advice"]

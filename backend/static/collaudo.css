@@ -67,3 +67,9 @@
 @keyframes sp { to { transform: rotate(360deg); } }
 .review .row button, .sc .acts button { flex: 0 0 auto; }
 .mxt th small { display: block; font-weight: 400; color: #8aa0ba; font-size: 11px; }
+.ready { margin: 10px 0 4px; background: #0d1729; border: 1px solid #1c2c42; border-radius: 8px; padding: 8px 12px; }
+.ready summary { cursor: pointer; font-size: 13px; }
+.ready ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.ready li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 6px 0; border-top: 1px solid #17263b; font-size: 13px; }
+.ready li small { grid-column: 1 / -1; color: #8aa0ba; font-size: 12px; }
+.warnline { color: #ffe2a0; font-size: 13px; }
