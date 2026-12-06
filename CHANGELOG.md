@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.34.1 - 7 dicembre 2026 - Collaudo: prontezza e ciclo dell'installer
+
+### Nuovo
+- **Motori e modelli** nella pagina Collaudo: prima di iniziare, per ogni scenario, cosa manca su questo PC e quali
+  profili installare (con il comando AGGIORNA da usare).
+- Profilo **APP** dell'installer: solo l'applicazione, senza motori AI (prova dell'installazione o PC senza GPU).
+  Il profilo CORE ora lo include.
+- `DISINSTALLA.bat -Silenzioso` (scelte predefinite, nessuna domanda, progetti sempre conservati) e log
+  `uninstall.log`, usato dal collaudo per verificare disinstallazione e reinstallazione.
+- `COLLAUDO.bat --strict` per i controlli automatici; `tools/acceptance_summary.py` riassume i rapporti ricevuti
+  (esiti, tempi, VRAM, giudizi, matrice, cosa correggere).
+- CI: ciclo completo di un PC terzo su Windows pulito a ogni modifica (installazione vera con download e verifica
+  SHA-256, autotest, collaudo automatico, aggiornamento, disinstallazione conservando i dati, reinstallazione).
+
+### Corretto
+- Le schede video virtuali (Hyper-V, VMware, desktop remoto...) non risultano piu GPU dedicate.
+- Il menu dell'installer indica il numero giusto per COMPLETE.
+
 ## 1.34.0 - 6 dicembre 2026 - Fase P12 Collaudo di accettazione
 
 ### Nuovo

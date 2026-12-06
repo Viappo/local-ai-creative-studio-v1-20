@@ -381,3 +381,20 @@ def test_readiness_without_engines():
     by = {x["scenario"]: x for x in r["scenarios"]}
     assert by["book"]["state"] == "blocked" and "CORE" in r["profiles_to_install"]
     assert "AGGIORNA.bat -Profili" in r["advice"]
+
+
+def test_summary_tool_reads_exported_reports(fake_llm, capsys):
+    import importlib.util
+
+    run = acceptance.create_run("terzo", "PC di prova")
+    acceptance.execute(run["id"], ["core"])
+    acceptance.skip(run["id"], "hardware", "nessun motivo")
+    z = acceptance.export_report(run["id"], with_samples=False)
+    spec = importlib.util.spec_from_file_location("acs", core.ROOT / "tools" / "acceptance_summary.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.main(["x", str(z)])
+    out = capsys.readouterr().out
+    assert "## PC terzo - versione" in out and "| Core, database e backup | superato |" in out
+    assert "| P0 | da collaudare | da collaudare | 1/2 |" in out
+    assert "[terzo] Hardware, modelli e profili: saltato - nessun motivo" in out

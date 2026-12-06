@@ -341,3 +341,21 @@ def test_api_models_compat_resources(client, net, monkeypatch):
         assert t in html
     assert "lacs-nav" in client.get("/static/common.js").text
     assert "models.html" in client.get("/static/index.html").text
+
+
+def test_windows_registry_gpus_skip_virtual_adapters(monkeypatch):
+    from backend.app import hardware
+
+    data = [
+        {"name": "Microsoft Hyper-V Video", "vram": 0, "driver": "10.0"},
+        {"name": "VMware SVGA 3D", "vram": 0, "driver": "9"},
+        {"name": "AMD Radeon RX 6600", "vram": 8 * 1024**3, "driver": "31.0"},
+        {"name": "Intel(R) UHD Graphics 770", "vram": 128 * 1024**2, "driver": "31"},
+        {"name": "Strana Scheda", "vram": None, "driver": "1"},
+    ]
+    monkeypatch.setattr(hardware.sys, "platform", "win32")
+    monkeypatch.setattr(hardware, "_powershell", lambda script, timeout=20: json.dumps(data))
+    g = {x["name"]: x for x in hardware.windows_gpus()}
+    assert set(g) == {"AMD Radeon RX 6600", "Intel(R) UHD Graphics 770", "Strana Scheda"}
+    assert g["AMD Radeon RX 6600"]["dedicated"] and g["AMD Radeon RX 6600"]["vram_total_gb"] == 8
+    assert not g["Intel(R) UHD Graphics 770"]["dedicated"] and not g["Strana Scheda"]["dedicated"]

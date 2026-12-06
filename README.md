@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.34.0
+# Local AI Creative Studio 1.34.1
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -42,6 +42,7 @@ Opzioni utili:
 INSTALLA.bat -Profili COMPLETE -Silenzioso
 INSTALLA.bat -Profili CORE,COMIC -CartellaModelli D:\ModelliAI -Autore "Nome Cognome"
 INSTALLA.bat -ProfiloHardware balanced
+INSTALLA.bat -Profili APP -Silenzioso      solo l'applicazione, senza motori AI (prova o PC senza GPU)
 ```
 
 ## Aggiornamento
@@ -59,7 +60,8 @@ AGGIORNA.bat -Rollback                             torna alla versione precedent
 ```
 
 **DISINSTALLA.bat** distingue motori, modelli e progetti: i progetti non vengono mai cancellati senza
-digitare esplicitamente `ELIMINA`.
+digitare esplicitamente `ELIMINA`. `DISINSTALLA.bat -Silenzioso` usa le scelte predefinite (rimuove motori e cache,
+conserva modelli e progetti) senza domande; l'esito resta in `logs\uninstall.log` nella cartella dati.
 
 ### Release firmate
 
@@ -109,6 +111,12 @@ PC terzo); la pagina propone quello adatto all'hardware rilevato.
   `exports\collaudo` dentro la cartella dati.
 - **Matrice di accettazione**: importa i rapporti degli altri PC; per ogni fase P0-P11 mostra se il gradino E2E e
   superato su tutti i banchi. La P12 e completa con i tre banchi accettati.
+
+Prima di iniziare la pagina controlla **motori e modelli**: per ogni scenario dice cosa manca su questo PC e quali
+profili installare (`AGGIORNA.bat -Profili ...`), cosi il collaudo non si ferma a meta.
+
+Il ciclo di installazione di un PC terzo (installazione pulita, collaudo automatico, aggiornamento, disinstallazione
+conservando i dati, reinstallazione) gira anche a ogni modifica nella CI su una macchina Windows pulita.
 
 In alternativa, con lo Studio aperto, `COLLAUDO.bat` esegue gli scenari automatici e salva lo zip del rapporto sul
 Desktop (i passi guidati e i giudizi restano nella pagina).

@@ -98,8 +98,8 @@ $out | ConvertTo-Json -Compress
     gpus = []
     for g in data:
         name = g.get("name") or ""
-        if "Basic Display" in name or "Remote" in name:
-            continue
+        if any(v in name for v in VIRTUAL_ADAPTERS):
+            continue  # schede video virtuali (macchine virtuali, desktop remoto, monitor indiretti): niente GPU
         vendor = (
             "NVIDIA"
             if "NVIDIA" in name.upper()
@@ -121,11 +121,26 @@ $out | ConvertTo-Json -Compress
                 "vram_total_gb": round(int(vram) / GB, 2) if vram else None,
                 "vram_free_gb": None,
                 "driver": g.get("driver"),
-                "dedicated": not integrated,
+                "dedicated": not integrated and (vendor != "Altro" or bool(vram and int(vram) >= GB)),
                 "source": "registro",
             }
         )
     return gpus
+
+
+VIRTUAL_ADAPTERS = (
+    "Basic Display",
+    "Remote",
+    "Hyper-V",
+    "VMware",
+    "VirtualBox",
+    "Parallels",
+    "Virtual Display",
+    "Virtual Monitor",
+    "Indirect Display",
+    "Parsec",
+    "Citrix",
+)
 
 
 def gpus():
