@@ -34,6 +34,9 @@
 ### Corretto
 - La scritta ANTEPRIMA del montaggio veloce e ora un'immagine sovrapposta: l'anteprima funziona anche con build di
   FFmpeg senza il filtro drawtext (prima falliva con "Filter not found").
+- **Installer**: una stringa in `common.ps1` ("SHA-256 di $f: ...") era un errore di sintassi di PowerShell che
+  impediva il caricamento degli script di INSTALLA e AGGIORNA (presente dalla 1.21.0). Corretta, con un test
+  che controlla tutti gli script.
 - Gli errori di FFmpeg riportano nel messaggio le ultime righe significative; l'audio del montaggio viene
   consegnato all'encoder AAC in un formato esplicito (stereo, 48 kHz, frame da 1024 campioni) e dopo ogni unione
   di clip si ripristina la frequenza dei fotogrammi: con FFmpeg 7 il montaggio con una dissolvenza dopo un taglio
@@ -46,7 +49,7 @@
   backend vero su Windows; test del supervisore Go con il rilevatore di race.
 
 ### Test
-- 12 nuovi test Python (188 in totale) e 7 test Go del supervisore (anche con il rilevatore di race), piu 6 test
+- 13 nuovi test Python (189 in totale) e 7 test Go del supervisore (anche con il rilevatore di race), piu 6 test
   Rust (uno usa il supervisore e il backend veri). Il supervisore e stato provato col backend vero: avvio, riavvio, arresto ordinato senza processi residui,
   crash del launcher con recovery degli orfani, chiusura dell'app padre.
 - L'app desktop e stata provata in una finestra reale (Linux, WebKitGTK sotto Xvfb): avvio, passaggio allo Studio,

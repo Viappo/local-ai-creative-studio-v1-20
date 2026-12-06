@@ -82,3 +82,15 @@ def test_licenses_listed():
     allowed = re.compile(r"MIT|Apache|BSD|Zlib|Unicode|Unlicense|MPL-2.0|CC0|0BSD|ISC|BSL-1.0")
     bad = [r for r in rows if not allowed.search(r.split("|")[3])]
     assert not bad, bad
+
+
+def test_powershell_variable_references():
+    """"$nome:" dentro una stringa con doppi apici e un errore di sintassi in PowerShell (va scritto "${nome}:")."""
+    bad = []
+    for f in (ROOT / "installer").glob("*.ps1"):
+        for n, line in enumerate(f.read_text(encoding="utf-8-sig").splitlines(), 1):
+            for m in re.finditer(r'"[^"]*"', line):
+                for v in re.finditer(r"\$([A-Za-z_][A-Za-z0-9_]*):", m.group(0)):
+                    if v.group(1).lower() not in ("env", "script", "global", "local", "private", "using"):
+                        bad.append(f"{f.name}:{n}: {m.group(0)}")
+    assert not bad, bad

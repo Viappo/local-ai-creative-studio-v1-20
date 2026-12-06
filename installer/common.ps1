@@ -428,7 +428,7 @@ function Install-HfFile([string]$id, $spec) {
         if ($spec.PSObject.Properties['dest'] -and $f -eq $spec.file) { $dest = Join-Path $models ("comfyui\" + ($spec.dest -replace '/', '\')) }
         else { $dest = Join-Path $models ("{0}\{1}" -f $spec.dest_root, (Split-Path $f -Leaf)) }
         $sha = Get-HfSha256 $spec.repo $spec.rev $f
-        if (-not $sha -and $f.EndsWith('.safetensors')) { Fail "Hugging Face non ha restituito lo SHA-256 di $f: download annullato per sicurezza" }
+        if (-not $sha -and $f.EndsWith('.safetensors')) { Fail "Hugging Face non ha restituito lo SHA-256 di ${f}: download annullato per sicurezza" }
         $got = Invoke-Download ("https://huggingface.co/{0}/resolve/{1}/{2}" -f $spec.repo, $spec.rev, $f) $dest $sha
         $recorded += @{ path = $dest; sha256 = $got }
     }
