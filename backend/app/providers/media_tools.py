@@ -68,7 +68,9 @@ class FFmpegProvider(Provider):
             lines = [
                 x.strip() for x in p.stderr.splitlines() if x.strip() and not x.lstrip().startswith(("frame=", "size="))
             ]
-            tail = " | ".join(lines[-3:])[-400:]
+            key = [x for x in lines if re.search(r"(?i)error|invalid|not found|no such|unable|failed", x)]
+            pick = list(dict.fromkeys(key[:2] + lines[-2:]))
+            tail = " | ".join(pick)[-600:]
             raise ProviderError(
                 "FFmpeg ha segnalato un errore" + (f": {tail}" if tail else ""), details={"stderr": p.stderr[-1500:]}
             )

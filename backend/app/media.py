@@ -372,7 +372,10 @@ def build_video_graph(video, w, h, fps, fit, proxy=False):
 
 
 # formato esplicito per l'encoder AAC (FFmpeg 7 non converte piu da solo l'uscita di alimiter/apad in ogni caso)
-AOUT = ",aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS"
+# e in blocchi da 1024 campioni (la dimensione del frame AAC)
+AOUT = (
+    ",aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asetnsamples=n=1024:p=0,asetpts=PTS-STARTPTS"
+)
 
 
 def _preview_watermark():
