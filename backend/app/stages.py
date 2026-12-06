@@ -92,6 +92,10 @@ def handle(job: dict, project: dict):
         from . import director
 
         return director.run_job(job)
+    if job["queue"] == "acceptance":  # collaudo P12: scenari automatici con i motori reali
+        from . import acceptance
+
+        return acceptance.run_job(job)
     h = HANDLERS.get(job["queue"])
     if not h:
         raise NotImplementedYet(f"Coda '{job['queue']}' senza gestore")

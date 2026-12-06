@@ -109,7 +109,7 @@ def process(j):
         _finish(j, "blocked", {"reason": "previous_stage"}, problem)
         return
     p = core.project(j["project_id"]) if j["project_id"] else None
-    if not p:
+    if not p and j["queue"] != "acceptance":  # il collaudo crea i propri progetti di prova
         _finish(j, "failed", error="Progetto inesistente")
         return
     try:

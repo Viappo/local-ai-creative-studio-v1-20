@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.34.0 - 6 dicembre 2026 - Fase P12 Collaudo di accettazione
+
+### Nuovo
+- **Collaudo** (pagina nuova, barra in alto e dashboard): prove end-to-end sui PC reali per i tre banchi della
+  sez. 44.1 (portatile MSI, desktop Ryzen/RX 6600, PC terzo), con il banco consigliato in base all'hardware.
+  - 11 scenari automatici con i motori reali (core e backup, hardware e modelli, libro, fumetto, voce e audio,
+    musica, film, animazione, videogioco, dipendenze, regia) che producono risultati veri e li verificano con
+    controlli oggettivi su PDF, EPUB, DOCX, CBZ, immagini, audio e video; tempi e picco di VRAM registrati.
+  - Giudizio dell'utente sui risultati creativi (approvato / da rifare con nota), richiesto per l'accettazione.
+  - 4 scenari guidati con controlli automatici: funzionamento offline con la rete davvero staccata, SSD esterno
+    (spostamento, scollegamento, ricollegamento), app desktop (avvio da LACS.exe, riavvio del worker, recovery dopo
+    una chiusura forzata), installazione, aggiornamento e disinstallazione con i progetti conservati.
+  - Limiti dichiarati: se la compatibilita dice che l'hardware non regge un workflow, lo scenario risulta "limite
+    dichiarato" e vale come superato; se manca un motore o un modello risulta "bloccato" con cosa installare.
+  - Rapporto da inviare: zip con PDF, JSON con impronta SHA-256, campioni ridotti e diagnostica senza dati personali.
+  - Importazione dei rapporti degli altri PC (controllo dello SHA-256) e matrice di accettazione per fase e banco:
+    gradino E2E per P0-P11 e stato della P12.
+  - `COLLAUDO.bat` e `cli acceptance`: scenari automatici e rapporto dalla riga di comando.
+- Il supervisore indica ai servizi l'avvio dall'app desktop (verificato dal collaudo).
+- Migrazione 0026.
+
 ## 1.33.0 - 6 dicembre 2026 - Regia unica
 
 ### Nuovo

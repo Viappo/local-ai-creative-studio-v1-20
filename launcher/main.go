@@ -280,6 +280,9 @@ func (s *Service) start() error {
 	cmd.Dir = s.Dir
 	cmd.Env = append(os.Environ(), s.Env...)
 	cmd.Env = append(cmd.Env, "LACS_HOME="+home)
+	if desktopMode {
+		cmd.Env = append(cmd.Env, "LACS_DESKTOP=1") // il collaudo P12 verifica l'avvio dall'app desktop
+	}
 	cmd.Stdout, cmd.Stderr = lf, lf
 	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {

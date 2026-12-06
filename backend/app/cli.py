@@ -189,6 +189,47 @@ def cmd_selftest(_):
     sys.exit(r.returncode)
 
 
+def cmd_acceptance(a):  # noqa: C901
+    """Collaudo dalla riga di comando (COLLAUDO.bat): crea o riprende il collaudo del banco, esegue gli scenari
+    automatici e scrive il rapporto da inviare."""
+    from . import acceptance, core
+
+    core.migrate()
+    bench = a.bench if a.bench != "auto" else acceptance.suggest_bench()
+    r = core.one(
+        "SELECT id FROM acceptance_runs WHERE bench=? AND origin='local' AND status='open' "
+        "ORDER BY started_at DESC LIMIT 1",
+        (bench,),
+    )
+    run = acceptance.get_run(r["id"]) if r else acceptance.create_run(bench, "riga di comando")
+    print(f"Collaudo {run['bench_label']} ({run['id']})")
+    todo = [
+        x["scenario"]
+        for x in run["results"]
+        if x["has_auto"]
+        and x["status"] in ("pending", "failed", "blocked")
+        and all(st["status"] == "passed" for st in x["steps"])
+        and (not a.only or x["scenario"] in a.only)
+    ]
+    for sid in todo:
+        print(f"- {acceptance.SCENARIOS[sid]['label']}...", flush=True)
+        acceptance.execute(run["id"], [sid])
+        x = acceptance._result(run["id"], sid)
+        print(f"  {acceptance.STATUS_LABEL[x['status']]}: {x['message']}", flush=True)
+    if a.report:
+        p = acceptance.export_report(run["id"], with_samples=not a.no_samples)
+        dest = Path(a.report) if a.report != "auto" else p
+        if dest != p:
+            dest.mkdir(parents=True, exist_ok=True)
+            dest = Path(shutil.copy2(p, dest / p.name))
+        print(f"Rapporto: {dest}")
+    g = acceptance.get_run(run["id"])
+    print(
+        f"Scenari obbligatori accettati: {g['required_ok']}/{g['required_total']}"
+        + (" - mancano i passi guidati e i giudizi da fare nella pagina Collaudo" if not g["accepted"] else "")
+    )
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="lacs")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -218,6 +259,12 @@ def main(argv=None):
     c.add_argument("comfy_dir")
     c.set_defaults(f=cmd_comfy_paths)
     sub.add_parser("selftest").set_defaults(f=cmd_selftest)
+    ac = sub.add_parser("acceptance", help="collaudo P12: scenari automatici e rapporto")
+    ac.add_argument("--bench", default="auto", choices=["auto", "msi", "ryzen", "terzo"])
+    ac.add_argument("--only", nargs="*", help="solo questi scenari")
+    ac.add_argument("--report", default="auto", help="cartella dove copiare lo zip del rapporto ('' = nessun rapporto)")
+    ac.add_argument("--no-samples", action="store_true")
+    ac.set_defaults(f=cmd_acceptance)
     a = p.parse_args(argv)
     a.f(a)
 

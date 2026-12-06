@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.33.0
+# Local AI Creative Studio 1.34.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -86,6 +86,32 @@ Una copia di sviluppo presa da GitHub non e firmata: si installa solo con `-Cons
 AMD/Intel con DirectML: profilo Basic completo, immagini al limite; video e musica richiedono CUDA (o ROCm su Linux).
 La matrice completa per classi di hardware e in `installer/compatibility.json` e nella pagina **Modelli e hardware**;
 i valori sono stime finche il collaudo del profilo non li misura sulla tua macchina.
+
+## Collaudo sui PC reali (fase P12)
+
+La pagina **Collaudo** (barra in alto e dashboard) verifica lo Studio end-to-end su questo PC con i motori veri e
+produce un rapporto da inviare. Si sceglie il banco di prova (portatile MSI con NVIDIA, desktop Ryzen con RX 6600,
+PC terzo); la pagina propone quello adatto all'hardware rilevato.
+
+- **Scenari automatici** (con lo Studio aperto): core e backup, hardware e modelli, libro, fumetto, voce e audio,
+  musica, film, animazione, videogioco, dipendenze, regia. Ogni scenario crea un progetto "[Collaudo]", produce
+  risultati veri e li verifica: PDF (pagine), EPUB, DOCX e CBZ (struttura), immagini (dimensioni, non vuote), audio
+  (durata, loudness, true peak), video (tracce, durata, QC). Registra tempi e picco di VRAM (NVIDIA).
+- **Il tuo giudizio**: per i risultati creativi apri i file e scegli APPROVA o DA RIFARE con una nota; senza giudizio
+  lo scenario non conta come accettato.
+- **Passi guidati** con controllo automatico: rete staccata (poi la verifica offline con le generazioni pesanti),
+  SSD esterno spostato, scollegato e ricollegato, avvio da LACS.exe, riavvio automatico del worker, recovery dopo
+  una chiusura forzata, installazione, aggiornamento e disinstallazione con reinstallazione.
+- **Esiti**: superato, non superato, bloccato (manca un motore o un modello: va installato), limite dichiarato
+  (l'hardware non e adatto e lo Studio lo dice: vale come superato), saltato (con il motivo).
+- **Rapporto**: GENERA IL RAPPORTO crea uno zip con rapporto PDF e JSON (con SHA-256), campioni ridotti dei risultati
+  (immagini a 768 px, 20 s di audio, 8 s di video) e diagnostica senza dati personali, in
+  `exports\collaudo` dentro la cartella dati.
+- **Matrice di accettazione**: importa i rapporti degli altri PC; per ogni fase P0-P11 mostra se il gradino E2E e
+  superato su tutti i banchi. La P12 e completa con i tre banchi accettati.
+
+In alternativa, con lo Studio aperto, `COLLAUDO.bat` esegue gli scenari automatici e salva lo zip del rapporto sul
+Desktop (i passi guidati e i giudizi restano nella pagina).
 
 ## Regia: modifiche a parole su tutto il progetto
 

@@ -59,6 +59,7 @@ window.addEventListener("error", (e) => e.message && showError(e.message));
     html += `<span class="grow"></span>` + a("/static/system.html", "Sistema", page === "system");
     html += a("/static/models.html", "Modelli e hardware", page === "models");
     html += a("/static/storage.html", "Dischi e offline", page === "storage");
+    html += a("/static/collaudo.html", "Collaudo", page === "collaudo");
     html += `<span id="lacs-gpu" class="gpu" title="Coda dei lavori GPU"></span>`;
     const nav = document.createElement("div");
     nav.id = "lacs-nav";

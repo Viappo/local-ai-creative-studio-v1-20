@@ -6,6 +6,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 import traceback
+from pathlib import Path
 from logging.handlers import RotatingFileHandler
 from typing import Literal
 
@@ -32,6 +33,7 @@ from . import (
     dialogue,
     mixer,
     sound,
+    acceptance,
     agent_orchestrator,
     director,
     ai,
@@ -1096,6 +1098,114 @@ def chat_messages(sid: str):
 @app.post("/api/projects/{pid}/chat/sessions/{sid}/messages")
 def chat_send(pid: str, sid: str, x: ChatIn):
     return agent_orchestrator.chat(pid, sid, x.text)
+
+
+class AcceptanceNew(BaseModel):
+    bench: str
+    note: str = Field(default="", max_length=500)
+
+
+class AcceptanceRun(BaseModel):
+    scenarios: list[str] | None = None
+
+
+class AcceptanceStep(BaseModel):
+    action: str = Field(pattern="^(start|check|pass|fail)$")
+    note: str = Field(default="", max_length=1000)
+
+
+class AcceptanceReview(BaseModel):
+    verdict: str = Field(pattern="^(approved|rejected)$")
+    note: str = Field(default="", max_length=1500)
+
+
+class AcceptanceSkip(BaseModel):
+    note: str = Field(min_length=1, max_length=500)
+
+
+# P12 collaudo di accettazione: banchi di prova, scenari E2E con i motori reali, rapporto da inviare, matrice
+@app.get("/api/acceptance")
+def acceptance_overview():
+    return acceptance.overview()
+
+
+@app.post("/api/acceptance/runs")
+def acceptance_create(x: AcceptanceNew):
+    return acceptance.create_run(x.bench, x.note)
+
+
+@app.post("/api/acceptance/import")
+async def acceptance_import(file: UploadFile = File(...)):
+    data = await file.read()
+    if len(data) > 300 * 1024 * 1024:
+        raise HTTPException(413, "File troppo grande")
+    return acceptance.import_report(data, file.filename or "")
+
+
+@app.get("/api/acceptance/matrix")
+def acceptance_matrix():
+    return acceptance.matrix()
+
+
+@app.get("/api/acceptance/runs/{rid}")
+def acceptance_get(rid: str):
+    return acceptance.get_run(rid)
+
+
+@app.delete("/api/acceptance/runs/{rid}")
+def acceptance_delete(rid: str):
+    return acceptance.delete_run(rid)
+
+
+@app.post("/api/acceptance/runs/{rid}/run")
+def acceptance_run(rid: str, x: AcceptanceRun = AcceptanceRun()):
+    return acceptance.enqueue(rid, x.scenarios)
+
+
+@app.post("/api/acceptance/runs/{rid}/scenarios/{sid}/steps/{step_id}")
+def acceptance_step(rid: str, sid: str, step_id: str, x: AcceptanceStep):
+    return acceptance.step(rid, sid, step_id, x.action, x.note)
+
+
+@app.post("/api/acceptance/runs/{rid}/scenarios/{sid}/review")
+def acceptance_review(rid: str, sid: str, x: AcceptanceReview):
+    return acceptance.review(rid, sid, x.verdict, x.note)
+
+
+@app.post("/api/acceptance/runs/{rid}/scenarios/{sid}/skip")
+def acceptance_skip(rid: str, sid: str, x: AcceptanceSkip):
+    return acceptance.skip(rid, sid, x.note)
+
+
+@app.get("/api/acceptance/runs/{rid}/scenarios/{sid}/outputs/{index}")
+def acceptance_output(rid: str, sid: str, index: int):
+    p = acceptance.output_file(rid, sid, index)
+    return FileResponse(p, filename=p.name, content_disposition_type="inline")
+
+
+@app.post("/api/acceptance/runs/{rid}/close")
+def acceptance_close(rid: str):
+    return acceptance.close_run(rid)
+
+
+@app.post("/api/acceptance/runs/{rid}/delete-projects")
+def acceptance_delete_projects(rid: str):
+    return acceptance.delete_projects(rid)
+
+
+@app.post("/api/acceptance/runs/{rid}/report")
+def acceptance_report(rid: str, samples: bool = True):
+    p = acceptance.export_report(rid, with_samples=samples)
+    return {"path": str(p), "name": p.name, "bytes": p.stat().st_size}
+
+
+@app.get("/api/acceptance/runs/{rid}/report")
+def acceptance_report_download(rid: str):
+    r = acceptance.get_run(rid)
+    p = Path(r["last_report"] or "")
+    if not r["last_report"] or not p.exists():
+        raise HTTPException(404, "Genera prima il rapporto")
+    return FileResponse(p, filename=p.name)
 
 
 class DirectorIn(BaseModel):

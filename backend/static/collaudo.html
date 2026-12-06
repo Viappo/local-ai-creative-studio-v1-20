@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Collaudo · Local AI Creative Studio</title>
+    <link rel="stylesheet" href="/static/app.css" />
+    <link rel="stylesheet" href="/static/models.css" />
+    <link rel="stylesheet" href="/static/collaudo.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <div>
+          <h1>Collaudo</h1>
+          <p class="muted sub">Prove end-to-end con i motori reali su questo PC (fase P12): risultati veri, controlli oggettivi, il tuo giudizio, un rapporto da inviare.</p>
+        </div>
+      </header>
+      <nav>
+        <button data-t="run" onclick="tab('run')">QUESTO PC</button
+        ><button data-t="matrix" onclick="tab('matrix')">MATRICE DI ACCETTAZIONE</button
+        ><button data-t="history" onclick="tab('history')">RAPPORTI</button>
+      </nav>
+
+      <section id="run" class="tab hidden">
+        <div id="start" class="card hidden">
+          <h2>Inizia il collaudo di questo PC</h2>
+          <p class="muted">Scegli il banco di prova. Gli scenari automatici creano progetti di prova "[Collaudo]" e usano davvero Ollama, ComfyUI, Piper, FFmpeg e Godot: sulla GPU possono servire da 30 a 90 minuti. Puoi continuare a usare il PC, ma non avviare altre generazioni nel frattempo.</p>
+          <div id="benches" class="benches"></div>
+          <label>Nota (facoltativa) <input id="note" maxlength="500" placeholder="es. driver NVIDIA 581.xx, SSD esterno Samsung T7" /></label>
+          <div class="row"><button class="primary" onclick="createRun()">INIZIA IL COLLAUDO</button></div>
+        </div>
+        <div id="current"></div>
+      </section>
+
+      <section id="matrix" class="tab hidden">
+        <div class="card">
+          <h2>Matrice di accettazione</h2>
+          <p class="muted">Per ogni fase, il gradino E2E è superato quando tutti gli scenari obbligatori della fase sono accettati sul collaudo più recente di ogni banco (anche importato da un altro PC). Un "limite dichiarato" vale come superato: l'hardware non è adatto e lo Studio lo dice. La P12 è completa quando i tre banchi sono accettati.</p>
+          <div id="mx"></div>
+        </div>
+        <div class="card">
+          <h2>Importa il rapporto di un altro PC</h2>
+          <p class="muted">Lo zip esportato dalla pagina Collaudo dell'altro PC (o il suo rapporto.json). Il rapporto viene controllato con lo SHA-256 registrato all'esportazione.</p>
+          <div class="row"><input type="file" id="imp" accept=".zip,.json" aria-label="Rapporto da importare" /><button onclick="importReport()">IMPORTA</button></div>
+        </div>
+      </section>
+
+      <section id="history" class="tab hidden">
+        <div class="card"><h2>Collaudi e rapporti</h2><div id="runs"></div></div>
+      </section>
+    </div>
+    <script src="/static/common.js"></script>
+    <script src="/static/collaudo.js"></script>
+  </body>
+</html>
