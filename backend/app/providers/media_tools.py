@@ -64,7 +64,14 @@ class FFmpegProvider(Provider):
     def ffmpeg(self, args: list[str], timeout=7200) -> str:
         p = _run([self.exe(), "-hide_banner", "-nostdin", *args], timeout=timeout)
         if p.returncode:
-            raise ProviderError("FFmpeg ha segnalato un errore", details={"stderr": p.stderr[-1500:]})
+            # nel messaggio le ultime righe significative, cosi l'errore si capisce anche senza aprire i dettagli
+            lines = [
+                x.strip() for x in p.stderr.splitlines() if x.strip() and not x.lstrip().startswith(("frame=", "size="))
+            ]
+            tail = " | ".join(lines[-3:])[-400:]
+            raise ProviderError(
+                "FFmpeg ha segnalato un errore" + (f": {tail}" if tail else ""), details={"stderr": p.stderr[-1500:]}
+            )
         return p.stderr
 
     def execute(self, job):

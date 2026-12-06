@@ -192,7 +192,7 @@ def test_background_install_progress(net, monkeypatch):
     orig = model_manager._download
 
     def slow(tid, url, dest, sha):
-        gate.wait(5)
+        gate.wait(60)  # su Windows components.status() puo richiedere alcuni secondi
         return orig(tid, url, dest, sha)
 
     monkeypatch.setattr(model_manager, "_download", slow)
@@ -202,7 +202,7 @@ def test_background_install_progress(net, monkeypatch):
     with pytest.raises(Conflict):
         model_manager.install("wan21-vae")
     gate.set()
-    for _ in range(100):
+    for _ in range(1200):  # fino a 60 s su macchine lente
         if model_manager.task(t["id"])["status"] != "running":
             break
         time.sleep(0.05)
@@ -263,15 +263,20 @@ def test_gpu_slot_serializes():
             active[0] += 1
             peak[0] = max(peak[0], active[0])
             order.append(i)
-            time.sleep(0.05)
+            time.sleep(0.2)
             active[0] -= 1
 
     ts = [threading.Thread(target=job, args=(i,)) for i in range(4)]
     [t.start() for t in ts]
-    time.sleep(0.02)
-    st = resources.status()
-    assert len(st["active"]) == 1 and len(st["waiting"]) >= 1
+    seen = None
+    for _ in range(200):  # i thread partono con tempi diversi su ogni sistema
+        st = resources.status()
+        if len(st["active"]) == 1 and len(st["waiting"]) >= 1:
+            seen = st
+            break
+        time.sleep(0.005)
     [t.join() for t in ts]
+    assert seen, "coda GPU non osservata"
     assert peak[0] == 1 and sorted(order) == [0, 1, 2, 3]
     resources.set_limits({"gpu_jobs": 2})
     ts = [threading.Thread(target=job, args=(i,)) for i in range(4)]
@@ -286,7 +291,7 @@ def test_api_models_compat_resources(client, net, monkeypatch):
     d = client.get("/api/system/models").json()
     assert {"models", "disk", "tasks"} <= set(d) and any(m["id"] == "sdxl-base" for m in d["models"])
     t = client.post("/api/system/models/wan21-vae/install").json()
-    for _ in range(100):
+    for _ in range(1200):  # fino a 60 s su macchine lente
         t = client.get(f"/api/system/models/tasks/{t['id']}").json()
         if t["status"] != "running":
             break

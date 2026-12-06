@@ -531,11 +531,17 @@ def fake_piper(monkeypatch):
                 [FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=220:duration=2", str(out)],
                 check=True,
             )
-        else:
+        else:  # senza FFmpeg: la stessa sinusoide a 220 Hz scritta in Python (l'analisi della voce resta valida)
+            import math
+            import struct
             import wave
 
+            sr = 22050
+            frames = b"".join(
+                struct.pack("<h", int(12000 * math.sin(2 * math.pi * 220 * i / sr))) for i in range(sr * 2)
+            )
             with wave.open(str(out), "wb") as w:
-                w.setnchannels(1), w.setsampwidth(2), w.setframerate(22050), w.writeframes(b"\x00\x00" * 22050)
+                w.setnchannels(1), w.setsampwidth(2), w.setframerate(sr), w.writeframes(frames)
         return {"output": str(out), "outputs_meta": []}
 
     monkeypatch.setattr(p, "execute", execute)
