@@ -48,3 +48,36 @@ jobs:
         run: |
           go vet ./...
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../bin/StudioLauncher.exe .
+      - name: Test del supervisore
+        working-directory: launcher
+        run: go test -race -count=1 ./...
+  desktop:
+    # app desktop compilata nativamente su Windows (MSVC) e prova del supervisore vero con il backend vero
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Dipendenze
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Supervisore per Windows
+        working-directory: launcher
+        run: go build -o ../bin/StudioLauncher-ci.exe .
+      - name: Test dell'app desktop (Job Object, taskkill e processi veri)
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $env:LACS_TEST_LAUNCHER = (Resolve-Path ../bin/StudioLauncher-ci.exe).Path
+          $env:LACS_TEST_PYTHON = (Get-Command python).Source
+          $env:LACS_TEST_APP_ROOT = (Resolve-Path ..).Path
+          cargo test -p lacs-desktop-core -- --nocapture
+      - name: Compilazione dell'app desktop
+        working-directory: desktop
+        run: cargo build --release -p lacs-desktop

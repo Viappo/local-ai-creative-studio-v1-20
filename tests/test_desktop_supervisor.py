@@ -18,7 +18,11 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-pytestmark = pytest.mark.skipif(not shutil.which("go"), reason="Go non installato")
+pytestmark = [
+    pytest.mark.skipif(not shutil.which("go"), reason="Go non installato"),
+    # su Windows la stessa prova gira in Rust (desktop/core/tests), con Job Object e taskkill veri
+    pytest.mark.skipif(sys.platform == "win32", reason="segnali POSIX"),
+]
 
 
 def _port():
