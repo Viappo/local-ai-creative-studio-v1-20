@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "release": "1.34.1",
+  "release": "1.34.2",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali.",
   "profiles": {
     "APP": {

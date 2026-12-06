@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.34.2 - 7 dicembre 2026 - Verifica delle release piu robusta
+
+### Corretto
+- La verifica delle release ignora i file che Esplora risorse crea nelle cartelle sfogliate (Thumbs.db,
+  desktop.ini): prima facevano risultare "file non previsto" la copia installata (collaudo Core) e potevano
+  bloccare AGGIORNA.
+- Un collaudo ripreso dopo un riavvio del worker non rifa gli scenari gia conclusi.
+
+### Verificato
+- La CI installa ora una release firmata (chiave di prova) senza -ConsentiNonFirmata: installazione, autotest,
+  collaudo Core con la firma della copia installata verificata, aggiornamento con la chiave della versione installata,
+  disinstallazione e reinstallazione.
+
 ## 1.34.1 - 7 dicembre 2026 - Collaudo: prontezza e ciclo dell'installer
 
 ### Nuovo
