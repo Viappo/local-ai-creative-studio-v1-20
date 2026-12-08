@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.35.2 - 8 dicembre 2026 - Modelli Hugging Face e controllo in anticipo dei passi di COMPLETE
+
+### Corretto
+- INSTALLA si fermava su ACE-Step con "Hugging Face non ha restituito lo SHA-256": i repository passati allo
+  storage Xet non mandano piu l'header X-Linked-Etag. Ora l'impronta si legge dall'API di Hugging Face (paths-info,
+  poi elenco della cartella, poi header), con tre tentativi; il download resta annullato se non c'e un'impronta.
+- Demucs si installa nell'ambiente di ComfyUI con i vincoli di PyTorch gia installati: non puo sostituire il
+  PyTorch DirectML/CUDA di ComfyUI.
+
+### Verificato
+- Nuovo controllo in CI su Windows di tutte le fonti dei 30 componenti di COMPLETE senza scaricare i modelli:
+  release GitHub e asset, archivi git, impronte SHA-256 di tutti i 15 file Hugging Face (tutte trovate), e
+  risoluzione dei pacchetti di ComfyUI + Demucs con torch-directml.
+
 ## 1.35.1 - 8 dicembre 2026 - ComfyUI su AMD (DirectML)
 
 ### Corretto
