@@ -176,7 +176,7 @@ def profile_for(ram_gb, best_vram, backend_list):
 
 PROFILES = {
     "basic": {
-        "llm": "qwen3:4b",
+        "llm": "qwen3:8b",
         "image": "sdxl",
         "video": False,
         "music": False,
@@ -190,7 +190,7 @@ PROFILES = {
         "note": "Adatto a GPU NVIDIA da 8 GB (es. RTX 5070 Laptop)",
     },
     "quality": {
-        "llm": "qwen3:14b",
+        "llm": "qwen3:8b",
         "image": "flux-schnell",
         "video": "wan2.1-1.3b",
         "music": "ace-step",

@@ -5,7 +5,7 @@ Controlli deterministici (sempre disponibili, nessun modello):
   - immagini mancanti, vuote o piatte (deviazione standard minima);
   - vignette quasi duplicate (hash percettivo medio 8x8, distanza di Hamming);
   - lettering: testo che non entra, testo fuori dall'area di sicurezza, balloon sovrapposti.
-Controllo di identita (facoltativo): un modello vision locale (Ollama, qwen2.5vl) confronta la vignetta con la
+Controllo di identita (facoltativo): un modello vision locale (Ollama), se configurato in Impostazioni confronta la vignetta con la
 descrizione e il riferimento del personaggio. Se il modello non e installato il controllo e 'skipped', mai bloccante.
 """
 

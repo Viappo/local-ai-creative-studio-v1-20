@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from . import providers, settings
+from .errors import EngineNotInstalled
 
 
 def structured(system, user, schema, project_id=None, model=None, temperature=None, timeout=900):
@@ -26,10 +27,16 @@ def vision(system, user, images: list[bytes], schema, project_id=None, model=Non
     """Domanda strutturata a un modello vision locale (Ollama), con immagini allegate al messaggio."""
     import base64
 
+    model = model or settings.get("models", "vision")
+    if not model:
+        raise EngineNotInstalled(
+            "Nessun modello vision tra quelli ammessi (qwen3:8b, gpt-oss:20b, qwen3-coder:30b, nomic-embed-text): "
+            "il controllo d'identita dei personaggi viene saltato."
+        )
     r = providers.ollama().run(
         {
             "capability": "vision.structured",
-            "model": model or settings.get("models", "vision"),
+            "model": model,
             "schema": schema,
             "temperature": 0,
             "timeout": timeout,

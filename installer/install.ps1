@@ -50,7 +50,7 @@ try {
     if ($gpu.vendor -eq 'none') { Write-Warn2 'Nessuna GPU dedicata rilevata: verra usata la CPU' }
     else { Write-Ok ("GPU: {0} {1} GB VRAM dedicata - backend {2}" -f $gpu.name, $gpu.vram_gb, $gpu.backend) }
     Write-Ok "Profilo hardware: $hw (modificabile da Sistema > Impostazioni)"
-    Save-SettingsPatch @{ profile = $hw; models = @{ llm = $manifest.components.'llm-main'.choices.$hw } }
+    Save-SettingsPatch @{ profile = $hw; models = @{ llm = $manifest.components.'llm-main'.model; llm_fast = $manifest.components.'llm-main'.model; embedding = $manifest.components.'embed'.model; vision = '' } }
 
     if (-not $Profili) {
         if ($Silenzioso) { $Profili = @('CORE') }

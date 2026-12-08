@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.35.0 - 8 dicembre 2026 - Installazione con Windows che blocca Python, solo i modelli Ollama ammessi
+
+### Corretto
+- INSTALLA si fermava al passo 3 con "Failed to query Python interpreter ... Accesso negato (os error 5)" quando
+  Windows (Smart App Control, regole di Defender o un antivirus) impedisce di avviare il `python.exe` di un ambiente
+  virtuale appena creato. Ora ogni ambiente viene provato subito (con tre tentativi, per l'antivirus che analizza il
+  file); se resta bloccato l'installer mostra la diagnosi (stato di Smart App Control, regole Defender, eventi Code
+  Integrity, rilevamenti recenti) e usa una copia completa dell'interprete Python che Windows ha gia lasciato
+  avviare, nello stesso percorso: app, launcher, COLLAUDO e VERIFICA_AMBIENTE non cambiano. Un ambiente rimasto
+  bloccato da un'installazione precedente viene sostituito alla ripresa.
+
+### Cambiato
+- Modelli Ollama: la suite usa solo `qwen3:8b`, `gpt-oss:20b`, `qwen3-coder:30b` e `nomic-embed-text`. Tolti
+  `qwen3:4b`, `qwen3:14b` e `qwen2.5vl:7b`; tutti i profili hardware usano `qwen3:8b`. Le impostazioni salvate con
+  altri nomi tornano ai modelli ammessi (`qwen3:latest` vale come `qwen3:8b`).
+- Il controllo d'identita dei personaggi del fumetto (che richiedeva un modello vision) viene saltato con il
+  motivo, finche non si configura un modello vision.
+- Se sul PC c'e gia un Ollama avviato o un archivio di modelli (`OLLAMA_MODELS` o `%USERPROFILE%\.ollama\models`),
+  installer e launcher usano quelli: i modelli gia presenti non vengono riscaricati.
+
 ## 1.34.2 - 7 dicembre 2026 - Verifica delle release piu robusta
 
 ### Corretto

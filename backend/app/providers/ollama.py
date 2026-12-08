@@ -39,7 +39,7 @@ class OllamaProvider(Provider):
 
     def estimate_resources(self, job):
         model = job.get("model") or settings.get("models", "llm")
-        size = {"qwen3:4b": 3.0, "qwen3:8b": 6.0, "qwen3:14b": 10.0, "qwen2.5vl:7b": 8.0}.get(model, 6.0)
+        size = {"qwen3:8b": 6.0, "gpt-oss:20b": 14.0, "qwen3-coder:30b": 19.0, "nomic-embed-text": 0.5}.get(model, 6.0)
         return {"gpu": True, "vram_gb": size, "ram_gb": size + 2, "disk_gb": 0}
 
     def _post(self, path, payload, timeout):

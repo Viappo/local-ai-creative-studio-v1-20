@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.34.2
+# Local AI Creative Studio 1.35.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
@@ -160,9 +160,13 @@ Il programma rileva CPU, RAM, GPU, VRAM dedicata e backend disponibili (CUDA, Di
 
 | Profilo | Quando | LLM | Immagini | Video/Musica |
 | --- | --- | --- | --- | --- |
-| basic | senza GPU adatta | qwen3:4b | SDXL (lento) | sconsigliati |
+| basic | senza GPU adatta | qwen3:8b | SDXL (lento) | sconsigliati |
 | balanced | NVIDIA >= 8 GB (es. RTX 5070 Laptop) | qwen3:8b | SDXL | Wan 2.1 1.3B, ACE-Step |
-| quality | NVIDIA >= 12 GB, 32 GB RAM | qwen3:14b | SDXL / FLUX | come sopra |
+| quality | NVIDIA >= 12 GB, 32 GB RAM | qwen3:8b | SDXL / FLUX | come sopra |
+
+Modelli Ollama ammessi: `qwen3:8b` (scrittura, regia), `nomic-embed-text` (memoria semantica); `gpt-oss:20b` e
+`qwen3-coder:30b` si possono scegliere da Sistema > Impostazioni. Se sul PC c'e gia un archivio Ollama lo Studio usa
+quello e non riscarica i modelli presenti.
 
 AMD/Intel su Windows usano DirectML: funziona ma e piu lento e va validato sul banco di prova (es. Ryzen + RX 6600).
 

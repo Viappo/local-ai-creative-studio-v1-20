@@ -36,9 +36,11 @@ type Settings struct {
 	Offline  bool              `json:"offline"`
 	Services struct {
 		OllamaURL string `json:"ollama_url"`
-		ComfyURL  string `json:"comfyui_url"`
-		AppHost   string `json:"app_host"`
-		AppPort   int    `json:"app_port"`
+		// archivio modelli Ollama gia presente sul PC (scritto da INSTALLA): stessi modelli, niente doppioni
+		OllamaModelsDir string `json:"ollama_models_dir"`
+		ComfyURL        string `json:"comfyui_url"`
+		AppHost         string `json:"app_host"`
+		AppPort         int    `json:"app_port"`
 	} `json:"services"`
 }
 
@@ -201,9 +203,15 @@ func buildServices() {
 		py = e.Python
 	}
 	if e, ok := lock.Components["ollama"]; ok && e.Exe != "" {
+		modelsDir := filepath.Join(dataPath("models"), "ollama")
+		if d := settings.Services.OllamaModelsDir; d != "" {
+			if st, err := os.Stat(d); err == nil && st.IsDir() {
+				modelsDir = d
+			}
+		}
 		services = append(services, &Service{
 			Name: "ollama", Cmd: []string{e.Exe, "serve"}, Dir: filepath.Dir(e.Exe), Optional: true,
-			Env:       []string{"OLLAMA_MODELS=" + filepath.Join(dataPath("models"), "ollama"), "OLLAMA_HOST=" + hostPort(settings.Services.OllamaURL)},
+			Env:       []string{"OLLAMA_MODELS=" + modelsDir, "OLLAMA_HOST=" + hostPort(settings.Services.OllamaURL)},
 			HealthURL: strings.TrimSuffix(settings.Services.OllamaURL, "/") + "/api/version",
 		})
 	}

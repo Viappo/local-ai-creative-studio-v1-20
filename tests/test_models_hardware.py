@@ -14,6 +14,9 @@ import pytest
 from backend.app import compat, components, core, model_manager, resources, settings, workflow_library
 from backend.app.errors import Conflict, InsufficientResources, InvalidInput
 from conftest import FAKE_HW
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
 
 CPU_HW = {
     "os": "Windows 11 (test)",
@@ -359,3 +362,33 @@ def test_windows_registry_gpus_skip_virtual_adapters(monkeypatch):
     assert set(g) == {"AMD Radeon RX 6600", "Intel(R) UHD Graphics 770", "Strana Scheda"}
     assert g["AMD Radeon RX 6600"]["dedicated"] and g["AMD Radeon RX 6600"]["vram_total_gb"] == 8
     assert not g["Intel(R) UHD Graphics 770"]["dedicated"] and not g["Strana Scheda"]["dedicated"]
+
+
+def test_only_allowed_ollama_models(tmp_path, monkeypatch):
+    """1.35.0: la suite usa solo i modelli Ollama rimasti sul PC di Stefano."""
+    import json as _json
+
+    from backend.app import settings
+
+    allowed = {"qwen3:8b", "gpt-oss:20b", "qwen3-coder:30b", "nomic-embed-text"}
+    settings.save({"models": {"llm": "qwen3:14b", "llm_fast": "qwen3:4b", "vision": "qwen2.5vl:7b", "embedding": "x"}})
+    m = settings.load(force=True)["models"]
+    assert m["llm"] == "qwen3:8b" and m["llm_fast"] == "qwen3:8b"
+    assert m["embedding"] == "nomic-embed-text" and m["vision"] == ""
+    settings.save({"models": {"llm": "gpt-oss:20b", "llm_fast": "qwen3:latest"}})
+    m = settings.load(force=True)["models"]
+    assert m["llm"] == "gpt-oss:20b" and m["llm_fast"] == "qwen3:8b"
+    manifest = _json.loads((ROOT / "installer" / "components.json").read_text(encoding="utf-8"))
+    ollama = {c["model"] for c in manifest["components"].values() if c["type"] == "ollama"}
+    assert ollama <= allowed
+    from backend.app import hardware
+
+    assert {p["llm"] for p in hardware.PROFILES.values()} <= allowed
+
+
+def test_installer_python_fallback_present():
+    common = (ROOT / "installer" / "common.ps1").read_text(encoding="utf-8-sig")
+    for fn in ("function Test-PythonRuns", "function New-AppVenv", "function New-PortablePython",
+               "function Get-ExecutionBlockDiagnosis", "function Get-OllamaModelsDir"):
+        assert fn in common
+    assert "Invoke-Uv @('venv'" in common and common.count("New-AppVenv ") >= 3

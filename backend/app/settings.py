@@ -36,9 +36,9 @@ DEFAULTS: dict = {
     },
     "models": {
         "llm": "qwen3:8b",
-        "llm_fast": "qwen3:4b",
+        "llm_fast": "qwen3:8b",
         "embedding": "nomic-embed-text",
-        "vision": "qwen2.5vl:7b",
+        "vision": "",  # nessun modello vision tra quelli ammessi: il controllo d'identita viene saltato
         "piper_voice": "it_IT-paola-medium",
     },
     "workflows": {
@@ -62,6 +62,25 @@ DEFAULTS: dict = {
     "offline": False,  # True = nessuna connessione verso Internet dal backend e dal worker
     "telemetry": False,
 }
+
+
+# Modelli Ollama ammessi (decisione di Stefano, 8 dic 2026): la suite usa solo questi. Qualunque altro nome
+# salvato in settings.json (es. qwen3:4b, qwen3:14b, qwen2.5vl:7b delle versioni precedenti) torna al default.
+ALLOWED_OLLAMA_MODELS = ("qwen3:8b", "gpt-oss:20b", "qwen3-coder:30b", "nomic-embed-text")
+_MODEL_ALIASES = {"qwen3:latest": "qwen3:8b", "nomic-embed-text:latest": "nomic-embed-text"}
+
+
+def normalize_model(name: str | None, key: str = "llm") -> str:
+    """Riporta un nome di modello Ollama a uno di quelli ammessi; '' per vision quando non c'e un modello adatto."""
+    n = (name or "").strip()
+    n = _MODEL_ALIASES.get(n, n)
+    if n in ALLOWED_OLLAMA_MODELS:
+        if key == "embedding" and n != "nomic-embed-text":
+            return DEFAULTS["models"]["embedding"]
+        if key != "embedding" and n == "nomic-embed-text":
+            return DEFAULTS["models"][key] if key in DEFAULTS["models"] else "qwen3:8b"
+        return n
+    return DEFAULTS["models"].get(key, "qwen3:8b")
 
 
 def home() -> Path:
@@ -112,6 +131,8 @@ def load(force: bool = False) -> dict:
         for env, (sec, key) in env_map.items():
             if os.environ.get(env):
                 cfg[sec][key] = os.environ[env]
+        for key in ("llm", "llm_fast", "embedding", "vision"):
+            cfg["models"][key] = normalize_model(cfg["models"].get(key), key)
         _cache = cfg
         return cfg
 

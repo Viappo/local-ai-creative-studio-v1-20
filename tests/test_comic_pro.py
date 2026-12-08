@@ -207,6 +207,9 @@ def test_visual_qa_detects_problems(project):
 
 
 def test_identity_check_with_vision_model(project, fake_llm):
+    from backend.app import settings
+
+    settings.save({"models": {"vision": "qwen3:8b"}})
     p = project(kind="comic")
     story.upsert_character(p["id"], {"name": "Ada", "description": "capelli rossi corti, impermeabile giallo"})
     page = comics.plan(p["id"], 1, 2)[0]
@@ -216,7 +219,7 @@ def test_identity_check_with_vision_model(project, fake_llm):
     ids = [x for x in r["results"] if x["check"] == "identity"]
     assert ids[0]["status"] == "passed" and ids[1]["status"] == "skipped"
     call = [c for c in fake_llm.calls if c["capability"] == "vision.structured"][0]
-    assert call["model"] == "qwen2.5vl:7b" and call["messages"][-1]["images"]
+    assert call["model"] == "qwen3:8b" and call["messages"][-1]["images"]
 
 
 def test_identity_skipped_when_vision_missing(project):

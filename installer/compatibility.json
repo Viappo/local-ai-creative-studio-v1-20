@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "release": "1.34.2",
+  "release": "1.35.0",
   "source": "stime dal manifest (components.json, requirements)",
   "levels": {
     "ok": "Compatibile",
@@ -18,7 +18,6 @@
         "demucs": "limite",
         "controlnet-openpose-sdxl": "limite",
         "llm-main": "limite",
-        "vision-qa": "limite",
         "embed": "limite",
         "sdxl-base": "limite",
         "ipadapter-sdxl": "limite",
@@ -63,7 +62,6 @@
         "demucs": "limite",
         "controlnet-openpose-sdxl": "limite",
         "llm-main": "limite",
-        "vision-qa": "limite",
         "embed": "limite",
         "sdxl-base": "limite",
         "ipadapter-sdxl": "limite",
@@ -108,7 +106,6 @@
         "demucs": "ok",
         "controlnet-openpose-sdxl": "ok",
         "llm-main": "limite",
-        "vision-qa": "limite",
         "embed": "ok",
         "sdxl-base": "limite",
         "ipadapter-sdxl": "ok",
@@ -153,7 +150,6 @@
         "demucs": "ok",
         "controlnet-openpose-sdxl": "ok",
         "llm-main": "ok",
-        "vision-qa": "ok",
         "embed": "ok",
         "sdxl-base": "ok",
         "ipadapter-sdxl": "ok",
@@ -186,7 +182,7 @@
       "profiles": {
         "basic": "ok",
         "balanced": "ok",
-        "quality": "limite"
+        "quality": "ok"
       }
     },
     {
@@ -198,7 +194,6 @@
         "demucs": "ok",
         "controlnet-openpose-sdxl": "ok",
         "llm-main": "ok",
-        "vision-qa": "ok",
         "embed": "ok",
         "sdxl-base": "ok",
         "ipadapter-sdxl": "ok",
@@ -243,7 +238,6 @@
         "demucs": "ok",
         "controlnet-openpose-sdxl": "ok",
         "llm-main": "ok",
-        "vision-qa": "ok",
         "embed": "ok",
         "sdxl-base": "ok",
         "ipadapter-sdxl": "ok",
@@ -288,7 +282,6 @@
         "demucs": "limite",
         "controlnet-openpose-sdxl": "ok",
         "llm-main": "ok",
-        "vision-qa": "limite",
         "embed": "ok",
         "sdxl-base": "ok",
         "ipadapter-sdxl": "ok",
@@ -333,7 +326,6 @@
         "demucs": "limite",
         "controlnet-openpose-sdxl": "ok",
         "llm-main": "ok",
-        "vision-qa": "ok",
         "embed": "ok",
         "sdxl-base": "ok",
         "ipadapter-sdxl": "ok",

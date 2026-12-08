@@ -280,8 +280,98 @@ function Invoke-Uv([string[]]$uvArgs) {
     $env:UV_CACHE_DIR = Join-Path (Get-DataPath 'cache') 'uv'
     $env:UV_PYTHON_INSTALL_DIR = Join-Path (Get-DataPath 'tools') 'python'
     $env:UV_LINK_MODE = 'copy'
+    $env:UV_BREAK_SYSTEM_PACKAGES = '1'   # serve solo per l'interprete portabile (ripiego di New-AppVenv)
     & (Get-Uv) @uvArgs
     if ($LASTEXITCODE -ne 0) { Fail "uv $($uvArgs -join ' ') non riuscito ($LASTEXITCODE)" }
+}
+
+# ---------------------------------------------------------------------------------- ambienti Python
+# Su alcuni Windows (Smart App Control, regole ASR di Defender, antivirus di terze parti) il python.exe di un venv
+# appena creato non si puo avviare ("Accesso negato", os error 5): e un piccolo launcher non firmato diverso dal
+# python.exe principale. Ogni ambiente viene quindi provato subito; se Windows lo blocca, l'ambiente diventa una
+# copia completa dell'interprete Python (lo stesso python.exe che uv ha gia eseguito con successo), messa nella
+# stessa posizione Scripts\python.exe, cosi app, launcher, COLLAUDO e VERIFICA_AMBIENTE non cambiano.
+function Test-PythonRuns([string]$py) {
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { for ($i = 1; $i -le 3; $i++) {
+        try {
+            $out = & $py -c "import sys; print(sys.prefix)" 2>&1
+            if ($LASTEXITCODE -eq 0) { return $true }
+            $script:LastPythonError = ($out | Out-String).Trim()
+        } catch { $script:LastPythonError = $_.Exception.Message }
+        Start-Sleep -Seconds (2 * $i)   # l'antivirus a volte blocca il file solo mentre lo analizza
+    } } finally { $ErrorActionPreference = $eap }
+    return $false
+}
+
+function Get-ExecutionBlockDiagnosis {
+    $lines = @()
+    try {
+        $sac = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction Stop).VerifiedAndReputablePolicyState
+        $lines += switch ($sac) { 0 { 'Smart App Control: disattivato' } 1 { 'Smart App Control: ATTIVO (blocca i programmi non firmati)' } 2 { 'Smart App Control: in valutazione' } default { "Smart App Control: stato $sac" } }
+    } catch { $lines += 'Smart App Control: stato non leggibile' }
+    try {
+        $mp = Get-MpPreference -ErrorAction Stop
+        $asr = @($mp.AttackSurfaceReductionRules_Ids)
+        if ($asr -contains '01443614-cd74-433a-b99e-2ecdc07bfc25') { $lines += 'Defender: regola ASR "blocca eseguibili poco diffusi" presente' }
+        if ($mp.EnableControlledFolderAccess -eq 1) { $lines += 'Defender: accesso controllato alle cartelle ATTIVO' }
+    } catch { }
+    try {
+        $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-CodeIntegrity/Operational'; Id = 3077, 3033, 3034; StartTime = (Get-Date).AddMinutes(-15) } -MaxEvents 3 -ErrorAction Stop
+        foreach ($e in $ev) { $lines += ("Code Integrity {0}: {1}" -f $e.Id, (($e.Message -split "`n")[0]).Trim()) }
+    } catch { }
+    try {
+        $th = Get-MpThreatDetection -ErrorAction Stop | Where-Object { $_.InitialDetectionTime -gt (Get-Date).AddMinutes(-30) } | Select-Object -First 3
+        foreach ($t in $th) { $lines += ("Defender ha bloccato: {0}" -f (($t.Resources | Select-Object -First 1))) }
+    } catch { }
+    return $lines
+}
+
+function Get-UvBasePython([string]$version) {
+    $env:UV_PYTHON_INSTALL_DIR = Join-Path (Get-DataPath 'tools') 'python'
+    $uv = Get-Uv
+    $p = $null
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        $p = (& $uv python find $version --managed-python 2>$null | Select-Object -First 1)
+        if (-not $p) { $p = (& $uv python find $version 2>$null | Select-Object -First 1) }
+    } catch { } finally { $ErrorActionPreference = $eap }
+    if (-not $p -or -not (Test-Path $p)) { Fail "Python $version di uv non trovato: riesegui INSTALLA.bat" }
+    return $p.Trim()
+}
+
+function New-PortablePython([string]$venv, [string]$version) {
+    $base = Get-UvBasePython $version
+    $baseDir = Split-Path $base -Parent
+    if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
+    $scripts = Join-Path $venv 'Scripts'
+    New-Item -ItemType Directory -Force -Path $scripts | Out-Null
+    Write-Info "Copio l'interprete Python ($baseDir) in $scripts"
+    Copy-Item -Path (Join-Path $baseDir '*') -Destination $scripts -Recurse -Force
+    Get-ChildItem -Path $scripts -Recurse -Filter 'EXTERNALLY-MANAGED' -ErrorAction SilentlyContinue | Remove-Item -Force
+    Set-Content -Path (Join-Path $venv 'LACS_PORTABLE.txt') -Value "Interprete portabile creato da INSTALLA perche Windows blocca il python.exe dei venv.`r`nBase: $base" -Encoding UTF8
+    return (Join-Path $scripts 'python.exe')
+}
+
+function New-AppVenv([string]$name, [string]$version) {
+    $venv = Join-Path (Get-DataPath 'tools') "venvs\$name"
+    $py = Join-Path $venv 'Scripts\python.exe'
+    if ((Test-Path $py) -and (Test-PythonRuns $py)) { return $venv }
+    if (-not (Test-Path $py)) {
+        Invoke-Uv @('venv', $venv, '--python', $version, '--seed') | Out-Host
+        if (Test-PythonRuns $py) { return $venv }
+    }
+    Write-Warn2 "Windows non permette di avviare $py"
+    if ($script:LastPythonError) { Write-Info "Dettaglio: $($script:LastPythonError)" }
+    foreach ($l in (Get-ExecutionBlockDiagnosis)) { Write-Info $l }
+    Write-Info 'Ripiego: uso una copia completa dell''interprete Python, che Windows ha gia lasciato avviare.'
+    $py = New-PortablePython $venv $version
+    if (-not (Test-PythonRuns $py)) {
+        Fail ("Windows blocca anche l'interprete Python ($py). Apri Sicurezza di Windows > Protezione da virus e minacce > Cronologia protezione, " +
+              "consenti il file bloccato e riesegui INSTALLA.bat. Dettaglio: $($script:LastPythonError)")
+    }
+    Write-Ok 'Interprete Python portabile pronto'
+    return $venv
 }
 
 function Get-VenvPython([string]$name) { return (Join-Path (Get-DataPath 'tools') "venvs\$name\Scripts\python.exe") }
@@ -321,8 +411,7 @@ function Install-UvPython([string]$id, $spec) {
 }
 
 function Install-Venv([string]$id, $spec) {
-    $venv = Join-Path (Get-DataPath 'tools') "venvs\$($spec.name)"
-    if (-not (Test-Path (Join-Path $venv 'Scripts\python.exe'))) { Invoke-Uv @('venv', $venv, '--python', '3.12', '--seed') }
+    $venv = New-AppVenv $spec.name '3.12'
     $py = Join-Path $venv 'Scripts\python.exe'
     Invoke-Uv @('pip', 'install', '--python', $py, '--require-hashes', '-r', (Join-Path $script:AppRoot $spec.lock))
     Set-LockEntry $id @{ version = (Get-FileSha256 (Join-Path $script:AppRoot $spec.lock)).Substring(0, 12); python = $py; path = $venv; license = $spec.license }
@@ -345,8 +434,7 @@ function Install-Pip([string]$id, $spec, $gpu) {
     $constraint = @()
     if ($spec.PSObject.Properties['create_venv']) {
         # ambiente dedicato (es. 'tts'): dipendenze incompatibili con ComfyUI restano separate
-        $venv = Join-Path (Get-DataPath 'tools') "venvs\$($spec.venv)"
-        if (-not (Test-Path $py)) { Invoke-Uv @('venv', $venv, '--python', $spec.create_venv.python, '--seed') }
+        $venv = New-AppVenv $spec.venv $spec.create_venv.python
         if ($spec.create_venv.torch -eq 'auto') {
             $tv = Install-TorchFor $py $gpu
             $cfile = Join-Path (Get-DataPath 'cache') "torch-constraints-$($spec.venv).txt"
@@ -404,8 +492,7 @@ function Install-GitArchive([string]$id, $spec, $gpu) {
     } else { $sha = $cur.sha256 }
     $entry = @{ version = $spec.ref; path = $dest; sha256 = $sha; license = $spec.license; source = "github.com/$($spec.repo)" }
     if ($spec.PSObject.Properties['venv']) {
-        $venv = Join-Path $tools "venvs\$($spec.venv)"
-        if (-not (Test-Path (Join-Path $venv 'Scripts\python.exe'))) { Invoke-Uv @('venv', $venv, '--python', '3.12', '--seed') }
+        $venv = New-AppVenv $spec.venv '3.12'
         $py = Join-Path $venv 'Scripts\python.exe'
         $launch = @('--listen', '127.0.0.1', '--port', '8188', '--disable-auto-launch')
         switch ($gpu.backend) {
@@ -462,11 +549,40 @@ function Install-HfFile([string]$id, $spec) {
     Write-Ok "$($spec.label) installato"
 }
 
+# Cartella dei modelli Ollama. Se sul PC c'e gia un archivio Ollama (variabile OLLAMA_MODELS o
+# %USERPROFILE%\.ollama\models) lo Studio usa quello: stessi modelli, niente doppioni da scaricare.
+function Get-OllamaModelsDir {
+    $s = Get-Settings
+    if ($s -and $s.PSObject.Properties['services'] -and $s.services.PSObject.Properties['ollama_models_dir'] -and $s.services.ollama_models_dir -and (Test-Path $s.services.ollama_models_dir)) {
+        return $s.services.ollama_models_dir
+    }
+    $candidates = @(
+        [Environment]::GetEnvironmentVariable('OLLAMA_MODELS', 'User'),
+        [Environment]::GetEnvironmentVariable('OLLAMA_MODELS', 'Machine'),
+        (Join-Path $env:USERPROFILE '.ollama\models')
+    ) | Where-Object { $_ }
+    foreach ($c in $candidates) {
+        if (Test-Path (Join-Path $c 'manifests')) {
+            Save-SettingsPatch @{ services = @{ ollama_models_dir = $c } }
+            return $c
+        }
+    }
+    return (Join-Path (Get-DataPath 'models') 'ollama')
+}
+
+function Get-OllamaInstalledModels {
+    try {
+        $r = Invoke-RestMethod -UseBasicParsing -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 10
+        return @($r.models | ForEach-Object { $_.name })
+    } catch { return @() }
+}
+
 function Start-OllamaIfNeeded {
-    try { $null = Invoke-RestMethod -UseBasicParsing -Uri 'http://127.0.0.1:11434/api/version' -TimeoutSec 2; return $null } catch { }
+    try { $null = Invoke-RestMethod -UseBasicParsing -Uri 'http://127.0.0.1:11434/api/version' -TimeoutSec 2; Write-Info 'Ollama gia avviato sul PC: uso quello e i suoi modelli'; return $null } catch { }
     $e = Get-LockEntry 'ollama'
     if (-not $e) { Fail 'Ollama non installato' }
-    $env:OLLAMA_MODELS = Join-Path (Get-DataPath 'models') 'ollama'
+    $env:OLLAMA_MODELS = Get-OllamaModelsDir
+    Write-Info "Cartella modelli Ollama: $($env:OLLAMA_MODELS)"
     $env:OLLAMA_HOST = '127.0.0.1:11434'
     $p = Start-Process -FilePath $e.exe -ArgumentList 'serve' -WindowStyle Hidden -PassThru
     for ($i = 0; $i -lt 60; $i++) {
@@ -478,8 +594,15 @@ function Start-OllamaIfNeeded {
 
 function Install-OllamaModel([string]$id, $spec, [string]$hwProfile) {
     $model = $spec.model
-    if ($model -eq '@profile.llm') { $model = $spec.choices.$hwProfile }
     $e = Get-LockEntry 'ollama'
+    $have = Get-OllamaInstalledModels
+    $names = @($model, "$($model):latest")
+    if ($model -notmatch ':') { $names += "$($model):latest" }
+    if (@($have | Where-Object { $names -contains $_ }).Count -gt 0) {
+        Set-LockEntry $id @{ version = $model; model = $model; license = $spec.license }
+        Write-Ok "Modello $model gia presente in Ollama: non scarico nulla"
+        return
+    }
     Write-Info "Modello Ollama: $model (il registry Ollama verifica il digest di ogni layer)"
     & $e.exe pull $model
     if ($LASTEXITCODE -ne 0) { Fail "ollama pull $model non riuscito" }
