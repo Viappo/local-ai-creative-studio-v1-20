@@ -238,11 +238,32 @@ function Get-GithubAsset([string]$repo, [string]$tag, [string]$pattern) {
 }
 
 function Get-HfSha256([string]$repo, [string]$rev, [string]$file) {
-    # Per i file LFS Hugging Face espone lo SHA-256 nell'header X-Linked-Etag della risposta (prima del redirect).
-    $url = "https://huggingface.co/$repo/resolve/$rev/$file"
-    $headers = & curl.exe -sI --connect-timeout 30 $url
-    foreach ($h in $headers) {
-        if ($h -match '^(?i)x-linked-etag:\s*"?([0-9a-f]{64})"?') { return $Matches[1] }
+    # 1) API di Hugging Face: i metadati del file (lfs.oid e lo SHA-256 del contenuto, anche per i repository
+    #    passati allo storage Xet, che non mandano piu l'header X-Linked-Etag). 2) header X-Linked-Etag (vecchi LFS).
+    $dir = ''
+    $i = $file.LastIndexOf('/')
+    if ($i -gt 0) { $dir = $file.Substring(0, $i) }
+    foreach ($attempt in 1..3) {
+        try {
+            $body = @{ paths = @($file); expand = $false } | ConvertTo-Json -Compress
+            $r = Invoke-RestMethod -UseBasicParsing -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 60 `
+                -Uri "https://huggingface.co/api/models/$repo/paths-info/$rev"
+            foreach ($e in @($r)) {
+                if ($e.path -eq $file -and $e.PSObject.Properties['lfs'] -and $e.lfs -and $e.lfs.oid -match '^[0-9a-f]{64}$') { return $e.lfs.oid }
+            }
+        } catch { }
+        try {
+            $r = Invoke-RestMethod -UseBasicParsing -TimeoutSec 60 -Uri ("https://huggingface.co/api/models/$repo/tree/$rev/" + $dir)
+            foreach ($e in @($r)) {
+                if ($e.path -eq $file -and $e.PSObject.Properties['lfs'] -and $e.lfs -and $e.lfs.oid -match '^[0-9a-f]{64}$') { return $e.lfs.oid }
+            }
+        } catch { }
+        $url = "https://huggingface.co/$repo/resolve/$rev/$file"
+        $headers = & curl.exe -sI --connect-timeout 30 $url
+        foreach ($h in $headers) {
+            if ($h -match '^(?i)x-linked-etag:\s*"?([0-9a-f]{64})"?') { return $Matches[1] }
+        }
+        Start-Sleep -Seconds (3 * $attempt)
     }
     return $null
 }
@@ -455,6 +476,15 @@ function Install-Pip([string]$id, $spec, $gpu) {
         Invoke-Uv @('pip', 'install', '--python', $py, '--require-hashes', '-r', (Join-Path $script:AppRoot $spec.lock))
         $ver = $spec.lock
     } else {
+        if (-not $constraint) {
+            # ambiente gia esistente (es. ComfyUI con torch-directml): il pacchetto non deve cambiare PyTorch
+            $pins = @(Get-InstalledPins $py @('torch', 'torchvision', 'torchaudio'))
+            if ($pins.Count -gt 0) {
+                $cfile = Join-Path (Get-DataPath 'cache') "torch-constraints-$($spec.venv)-$id.txt"
+                Set-Content -Path $cfile -Value $pins -Encoding ASCII
+                $constraint = @('--constraint', $cfile)
+            }
+        }
         Invoke-Uv (@('pip', 'install', '--python', $py) + @($spec.packages) + $constraint)
         $ver = ($spec.packages -join ' ')
     }
@@ -552,8 +582,13 @@ function Install-HfFile([string]$id, $spec) {
     foreach ($f in $files) {
         if ($spec.PSObject.Properties['dest'] -and $f -eq $spec.file) { $dest = Join-Path $models ("comfyui\" + ($spec.dest -replace '/', '\')) }
         else { $dest = Join-Path $models ("{0}\{1}" -f $spec.dest_root, (Split-Path $f -Leaf)) }
-        $sha = Get-HfSha256 $spec.repo $spec.rev $f
-        if (-not $sha -and $f.EndsWith('.safetensors')) { Fail "Hugging Face non ha restituito lo SHA-256 di ${f}: download annullato per sicurezza" }
+        $sha = $null
+        if ($f -eq $spec.file -and $spec.PSObject.Properties['sha256'] -and $spec.sha256) { $sha = $spec.sha256 }   # impronta fissata nel manifest
+        if (-not $sha) { $sha = Get-HfSha256 $spec.repo $spec.rev $f }
+        if (-not $sha -and $f.EndsWith('.safetensors')) {
+            Fail ("Hugging Face non ha restituito lo SHA-256 di ${f} (ne dall'API ne dagli header): download annullato per sicurezza. " +
+                  "Controlla la connessione a huggingface.co e riesegui INSTALLA.bat: riprende da qui.")
+        }
         $got = Invoke-Download ("https://huggingface.co/{0}/resolve/{1}/{2}" -f $spec.repo, $spec.rev, $f) $dest $sha
         $recorded += @{ path = $dest; sha256 = $got }
     }

@@ -44,6 +44,29 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./tests/windows/check_release_signature.ps1 -Repo "$PWD"
+  sources:
+    # fonti di tutti i componenti di COMPLETE (release, archivi, SHA-256 dei modelli Hugging Face) e risoluzione
+    # su Windows dei pacchetti pip con i vincoli di PyTorch DirectML/CPU usati dall'installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Fonti dei componenti (Windows PowerShell 5.1, come INSTALLA)
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./tests/windows/check_sources.ps1 -Repo "$PWD"
+      - name: Pacchetti pip risolvibili (ComfyUI + Demucs con torch-directml)
+        shell: pwsh
+        run: |
+          pip install uv
+          curl.exe -sL https://raw.githubusercontent.com/comfyanonymous/ComfyUI/v0.47.2/requirements.txt -o comfy.txt
+          "torch-directml`ntorchvision==0.19.1`ntorchaudio==2.4.1`ndemucs==4.1.0" | Set-Content dml.txt
+          "torch==2.4.1`ntorchvision==0.19.1`ntorchaudio==2.4.1" | Set-Content cons.txt
+          uv pip compile --python-version 3.12 dml.txt comfy.txt -c cons.txt -q -o out.txt
+          if ($LASTEXITCODE) { exit 1 }
   launcher:
     runs-on: ubuntu-latest
     steps:
