@@ -1,4 +1,4 @@
-# Local AI Creative Studio 1.35.0
+# Local AI Creative Studio 1.35.1
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.

@@ -426,7 +426,15 @@ function Install-TorchFor([string]$py, $gpu) {
         Write-Warn2 'Ambiente senza CUDA: il motore funzionera su CPU (piu lento).'
         Invoke-Uv @('pip', 'install', '--python', $py, 'torch', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cpu') | Out-Host
     }
-    return (& $py -c "import torch;print(torch.__version__)").Trim()
+    return ((& $py -c "import importlib.metadata as m;print(m.version('torch'))") | Select-Object -Last 1).Trim()
+}
+
+function Get-InstalledPins([string]$py, [string[]]$names) {
+    # "nome==versione" dai metadati dei pacchetti installati (cio che il resolver di uv vede), solo quelli presenti
+    $code = "import importlib.metadata as m`nfor n in '" + ($names -join ' ') + "'.split():`n    try: print(n + '==' + m.version(n))`n    except m.PackageNotFoundError: pass"
+    $out = & $py -c $code
+    if ($LASTEXITCODE -ne 0) { Fail "Lettura delle versioni installate non riuscita ($py)" }
+    return @($out | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[A-Za-z0-9_.-]+==\S+$' })
 }
 
 function Install-Pip([string]$id, $spec, $gpu) {
@@ -438,8 +446,7 @@ function Install-Pip([string]$id, $spec, $gpu) {
         if ($spec.create_venv.torch -eq 'auto') {
             $tv = Install-TorchFor $py $gpu
             $cfile = Join-Path (Get-DataPath 'cache') "torch-constraints-$($spec.venv).txt"
-            $ta = (& $py -c "import torchaudio;print(torchaudio.__version__)").Trim()
-            Set-Content -Path $cfile -Value @("torch==$tv", "torchaudio==$ta") -Encoding ASCII
+            Set-Content -Path $cfile -Value @(Get-InstalledPins $py @('torch', 'torchaudio')) -Encoding ASCII
             $constraint = @('--constraint', $cfile)
         }
     }
@@ -511,9 +518,14 @@ function Install-GitArchive([string]$id, $spec, $gpu) {
                 $launch += '--cpu'
             }
         }
-        $tv = (& $py -c "import torch;print(torch.__version__)").Trim()
+        # Versioni dei pacchetti installati (metadati della distribuzione, non torch.__version__: su Windows le ruote
+        # di PyPI dichiarano "2.4.1" ma torch.__version__ dice "2.4.1+cpu", vincolo che nessun indice soddisfa).
+        $pins = @(Get-InstalledPins $py @('torch', 'torchvision', 'torchaudio'))
+        $tv = ($pins | Where-Object { $_ -like 'torch==*' } | Select-Object -First 1) -replace '^torch==', ''
+        if (-not $tv) { Fail 'PyTorch non risulta installato nell''ambiente di ComfyUI' }
         $constraints = Join-Path (Get-DataPath 'cache') 'torch-constraints.txt'
-        Set-Content -Path $constraints -Value ("torch==" + $tv) -Encoding ASCII
+        Set-Content -Path $constraints -Value $pins -Encoding ASCII
+        Write-Info ("Vincoli PyTorch per ComfyUI: " + ($pins -join ', '))
         Invoke-Uv @('pip', 'install', '--python', $py, '-r', (Join-Path $dest $spec.requirements_in_archive), '--constraint', $constraints)
         Invoke-AppPython @('-m', 'backend.app.cli', 'comfy-paths', $dest)
         $entry['python'] = $py; $entry['venv'] = $venv; $entry['torch'] = $tv; $entry['backend'] = $gpu.backend

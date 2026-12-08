@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.35.1 - 8 dicembre 2026 - ComfyUI su AMD (DirectML)
+
+### Corretto
+- INSTALLA si fermava al passo di ComfyUI sulle GPU AMD/Intel (DirectML) con "no version of torch==2.4.1+cpu":
+  il vincolo per i requisiti di ComfyUI veniva da `torch.__version__`, che sulle ruote Windows di PyPI vale
+  "2.4.1+cpu" mentre il pacchetto installato e "2.4.1". Ora i vincoli (torch, torchvision, torchaudio) vengono dai
+  metadati dei pacchetti installati, anche per l'ambiente delle voci. Verificato che i requisiti di ComfyUI 0.47.2
+  si risolvono su Windows con torch-directml e torch 2.4.1.
+
 ## 1.35.0 - 8 dicembre 2026 - Installazione con Windows che blocca Python, solo i modelli Ollama ammessi
 
 ### Corretto

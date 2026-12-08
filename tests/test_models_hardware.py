@@ -392,3 +392,10 @@ def test_installer_python_fallback_present():
                "function Get-ExecutionBlockDiagnosis", "function Get-OllamaModelsDir"):
         assert fn in common
     assert "Invoke-Uv @('venv'" in common and common.count("New-AppVenv ") >= 3
+
+
+def test_torch_constraints_use_package_metadata():
+    """1.35.1: torch.__version__ ("2.4.1+cpu") non deve finire nei vincoli di ComfyUI (DirectML)."""
+    common = (ROOT / "installer" / "common.ps1").read_text(encoding="utf-8-sig")
+    assert 'import torch;print(torch.__version__)' not in common
+    assert "Get-InstalledPins $py @('torch', 'torchvision', 'torchaudio')" in common
