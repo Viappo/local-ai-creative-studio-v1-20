@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.36.0 - 9 dicembre 2026 - ComfyUI sulle GPU AMD, eliminazione dei progetti
+
+### Corretto
+- ComfyUI non partiva sulle GPU AMD/Intel: torch-directml esiste solo per PyTorch 2.4.1, con cui ComfyUI 0.47
+  si chiude all'avvio (comfy_kitchen). Ora sulle AMD l'installer usa PyTorch ROCm per Windows di AMD (TheRock,
+  indice stabile, torch 2.15 + ROCm 10.2; RX 6600 = gfx1032), verifica con un calcolo di prova che la GPU risponda
+  e, se non risponde, installa PyTorch per CPU e avvia ComfyUI con --cpu. Sulle RX 6000 ComfyUI parte con
+  --force-fp16. Verificato in CI che i pacchetti per gfx1030/1032/1100/1201 si risolvono su Windows con ComfyUI.
+- La Regia accettava al massimo 2000 caratteri: ora 100.000; il contesto del modello cresce con la lunghezza.
+- Sezione Produzione: diceva solo "GateDeliverable" quando la produzione non era avviata.
+
+### Nuovo
+- ELIMINA PROGETTO (con conferma del titolo e backup completo prima di eliminare).
+- Descrizione del progetto visibile nella pagina, con COPIA e NUOVO PROGETTO CON QUESTA DESCRIZIONE.
+- Avviso nella pagina del progetto quando ComfyUI non e attivo e serve (fumetto, film, animazione, musica, gioco),
+  con il prossimo passo da fare; in Sistema > Motori il motivo letto dal log di ComfyUI.
+- In Sistema > Motori, Ollama mostra solo i modelli ammessi.
+
 ## 1.35.4 - 9 dicembre 2026 - Autotest isolato dai motori gia avviati
 
 ### Corretto

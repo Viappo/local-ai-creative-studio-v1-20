@@ -409,3 +409,11 @@ def test_installer_handles_defender_asr_block():
         assert "[switch]$EsclusioneDefender" in (ROOT / "installer" / f).read_text(encoding="utf-8-sig")
     assert "ForEach-Object { Write-Host" in common  # output di python nel log dell'installazione
     assert b"EsclusioneDefender" in (ROOT / "AVVIA.bat").read_bytes()
+
+
+def test_amd_uses_rocm_not_directml_for_comfyui():
+    """1.36.0: torch-directml (PyTorch 2.4.1) non fa partire ComfyUI 0.47; sulle AMD si usa PyTorch ROCm o la CPU."""
+    common = (ROOT / "installer" / "common.ps1").read_text(encoding="utf-8-sig")
+    assert "'torch-directml', 'torchvision==0.19.1'" not in common
+    assert "function Install-RocmTorch" in common and "function Test-TorchGpu" in common
+    assert "'RX 6600' = 'gfx1032'" in common and "https://stable.repo.amd.com/rocm/whl-next/" in common

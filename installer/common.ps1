@@ -663,7 +663,11 @@ function Install-GitArchive([string]$id, $spec, $gpu) {
                     Write-Warn2 'ComfyUI usera la CPU: funziona, ma immagini, video e musica saranno molto lenti.'
                     Invoke-Uv @('pip', 'install', '--python', $py, '--reinstall', 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cpu')
                     $launch += '--cpu'; $backend = 'cpu'
-                } else { $backend = 'rocm'; $extraIdx = @('--extra-index-url', $script:RocmIndexUsed, '--index-strategy', 'unsafe-best-match') }
+                } else {
+                    $backend = 'rocm'; $extraIdx = @('--extra-index-url', $script:RocmIndexUsed, '--index-strategy', 'unsafe-best-match')
+                    # RDNA2 (RX 6000): ComfyUI sceglierebbe bf16, circa 2 volte piu lento dell'fp16 su queste schede
+                    if ($gfx -like 'gfx103*') { $launch += '--force-fp16' }
+                }
             }
             default {
                 Write-Warn2 'Nessuna GPU compatibile: ComfyUI funzionera su CPU (molto lento per immagini/video).'
