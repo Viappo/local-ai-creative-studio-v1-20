@@ -399,3 +399,13 @@ def test_torch_constraints_use_package_metadata():
     common = (ROOT / "installer" / "common.ps1").read_text(encoding="utf-8-sig")
     assert 'import torch;print(torch.__version__)' not in common
     assert "Get-InstalledPins $py @('torch', 'torchvision', 'torchaudio')" in common
+
+
+def test_installer_handles_defender_asr_block():
+    """1.35.3: la regola ASR 'prevalenza' di Defender blocca gli exe dello Studio: l'installer la segnala e offre l'esclusione."""
+    common = (ROOT / "installer" / "common.ps1").read_text(encoding="utf-8-sig")
+    assert "01443614-cd74-433a-b99e-2ecdc07bfc25" in common and "function Add-StudioAsrExclusion" in common
+    for f in ("install.ps1", "update.ps1"):
+        assert "[switch]$EsclusioneDefender" in (ROOT / "installer" / f).read_text(encoding="utf-8-sig")
+    assert "ForEach-Object { Write-Host" in common  # output di python nel log dell'installazione
+    assert b"EsclusioneDefender" in (ROOT / "AVVIA.bat").read_bytes()

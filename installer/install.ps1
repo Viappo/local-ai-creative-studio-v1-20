@@ -14,7 +14,8 @@ param(
     [string]$Autore,
     [switch]$Silenzioso,
     [switch]$SenzaTest,
-    [switch]$ConsentiNonFirmata
+    [switch]$ConsentiNonFirmata,
+    [switch]$EsclusioneDefender
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
 
@@ -29,6 +30,8 @@ try {
     Write-Host "  App: $($script:AppRoot)"
     Write-Host "  Dati e motori: $($script:LacsHome)"
     Assert-ReleaseSignature -AllowUnsigned:$ConsentiNonFirmata
+    if ($EsclusioneDefender) { Add-StudioAsrExclusion }
+    elseif (Test-AsrBlocksStudio) { Show-AsrAdvice }
 
     if ($script:AppRoot -match 'OneDrive') {
         Write-Warn2 "L'app e in una cartella OneDrive: va bene per il codice, ma database, modelli e motori"

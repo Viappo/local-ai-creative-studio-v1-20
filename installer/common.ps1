@@ -348,6 +348,48 @@ function Get-ExecutionBlockDiagnosis {
     return $lines
 }
 
+# Regola ASR di Defender "Blocca l'esecuzione di file eseguibili a meno che non soddisfino criteri di prevalenza,
+# eta o elenco attendibile": blocca StudioLauncher.exe, LACS.exe e il Python dell'app ("Azione rischiosa bloccata").
+$script:AsrPrevalenceRule = '01443614-cd74-433a-b99e-2ecdc07bfc25'
+
+function Get-StudioAsrFolders { return @($script:AppRoot, $script:LacsHome) }
+
+function Test-AsrBlocksStudio {
+    try { $mp = Get-MpPreference -ErrorAction Stop } catch { return $false }
+    $ids = @($mp.AttackSurfaceReductionRules_Ids)
+    $acts = @($mp.AttackSurfaceReductionRules_Actions)
+    $i = [array]::IndexOf($ids, $script:AsrPrevalenceRule)
+    if ($i -lt 0 -or $i -ge $acts.Count) { return $false }
+    if ([int]$acts[$i] -notin @(1, 6)) { return $false }   # 1 = blocca, 6 = avvisa; 0/2 = disattivata/controllo
+    $ex = @($mp.AttackSurfaceReductionOnlyExclusions | Where-Object { $_ -and $_ -notmatch '^N/A' })
+    if ($ex.Count -eq 0 -and ($mp.AttackSurfaceReductionOnlyExclusions -match '^N/A')) { return $true }   # non leggibili senza admin
+    foreach ($f in Get-StudioAsrFolders) {
+        $covered = $false
+        foreach ($e in $ex) { if ($f.TrimEnd('\').StartsWith($e.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase)) { $covered = $true } }
+        if (-not $covered) { return $true }
+    }
+    return $false
+}
+
+function Show-AsrAdvice {
+    Write-Warn2 'Defender ha attiva la regola che blocca i programmi nuovi e poco diffusi ("Azione rischiosa bloccata"):'
+    Write-Warn2 'StudioLauncher.exe, LACS.exe e il Python dello Studio non potrebbero partire.'
+    Write-Info 'Soluzione (solo le cartelle dello Studio, l''antivirus continua a controllarle): rilancia con'
+    Write-Info '   INSTALLA.bat -EsclusioneDefender      (chiede la conferma di amministratore)'
+    Write-Info 'oppure in PowerShell come amministratore:'
+    foreach ($f in Get-StudioAsrFolders) { Write-Info ('   Add-MpPreference -AttackSurfaceReductionOnlyExclusions "{0}"' -f $f) }
+}
+
+function Add-StudioAsrExclusion {
+    $cmds = (Get-StudioAsrFolders | ForEach-Object { "Add-MpPreference -AttackSurfaceReductionOnlyExclusions '{0}'" -f ($_ -replace "'", "''") }) -join '; '
+    Write-Info 'Aggiungo l''esclusione dalla regola ASR per le cartelle dello Studio (conferma di amministratore)...'
+    try {
+        $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList @('-NoProfile', '-Command', $cmds)
+        if ($p.ExitCode -eq 0) { Write-Ok 'Esclusione aggiunta: Defender non blocca piu i programmi dello Studio' }
+        else { Write-Warn2 "Esclusione non aggiunta (codice $($p.ExitCode))" }
+    } catch { Write-Warn2 "Esclusione non aggiunta: $($_.Exception.Message)" }
+}
+
 function Get-UvBasePython([string]$version) {
     $env:UV_PYTHON_INSTALL_DIR = Join-Path (Get-DataPath 'tools') 'python'
     $uv = Get-Uv
@@ -402,7 +444,9 @@ function Invoke-AppPython([string[]]$pyArgs) {
     if (-not (Test-Path $py)) { Fail 'Ambiente Python dell''app non installato' }
     Push-Location $script:AppRoot
     try {
-        & $py @pyArgs
+        # l'output passa da Write-Host cosi finisce anche in install.log (il transcript non registra i programmi esterni)
+        $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try { & $py @pyArgs 2>&1 | ForEach-Object { Write-Host "    $_" } } finally { $ErrorActionPreference = $eap }
         if ($LASTEXITCODE -ne 0) { Fail "Comando fallito: python $($pyArgs -join ' ')" }
     } finally { Pop-Location }
 }

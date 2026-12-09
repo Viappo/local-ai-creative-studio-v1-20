@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.35.3 - 9 dicembre 2026 - Defender che blocca i programmi dello Studio
+
+### Nuovo
+- INSTALLA e AGGIORNA riconoscono la regola ASR di Defender "blocca i file eseguibili poco diffusi" (che compare
+  come "Azione rischiosa bloccata" e impedisce di avviare StudioLauncher.exe, LACS.exe e il Python dell'app) e
+  spiegano come escludere le sole cartelle dello Studio. Con `-EsclusioneDefender` lo fanno loro, dopo la conferma
+  di amministratore.
+- AVVIA.bat avvisa invece di non fare nulla quando Windows non lascia partire lo Studio.
+
+### Corretto
+- L'output dei comandi Python dell'installer (migrazioni, autotest) finisce ora anche in install.log: prima un
+  autotest fallito lasciava nel log solo "Comando fallito".
+
 ## 1.35.2 - 8 dicembre 2026 - Modelli Hugging Face e controllo in anticipo dei passi di COMPLETE
 
 ### Corretto

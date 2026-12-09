@@ -4,12 +4,20 @@ rem L'app avvia il supervisore dei processi (Ollama, ComfyUI, backend, worker) e
 cd /d "%~dp0"
 if exist "%~dp0bin\LACS.exe" (
   start "" "%~dp0bin\LACS.exe"
-  exit /b 0
+  if not errorlevel 1 exit /b 0
+  goto bloccato
 )
 if exist "%~dp0bin\StudioLauncher.exe" (
   start "" "%~dp0bin\StudioLauncher.exe"
-  exit /b 0
+  if not errorlevel 1 exit /b 0
+  goto bloccato
 )
 echo Launcher non trovato: esegui INSTALLA.bat
+pause
+exit /b 1
+:bloccato
+echo.
+echo Windows non ha permesso di avviare lo Studio (spesso Defender: "Azione rischiosa bloccata"
+echo in Sicurezza di Windows ^> Cronologia protezione). Soluzione: INSTALLA.bat -EsclusioneDefender
 pause
 exit /b 1

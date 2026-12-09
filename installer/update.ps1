@@ -17,7 +17,8 @@ param(
     [string]$Destinazione,
     [switch]$Rollback,
     [switch]$SenzaTest,
-    [switch]$ConsentiNonFirmata
+    [switch]$ConsentiNonFirmata,
+    [switch]$EsclusioneDefender
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
 
@@ -55,6 +56,8 @@ try {
     }
 
     if (-not $Rollback) { Assert-ReleaseSignature -InstalledRoot $info.app_root -AllowUnsigned:$ConsentiNonFirmata }
+    if ($EsclusioneDefender) { Add-StudioAsrExclusion }
+    elseif (Test-AsrBlocksStudio) { Show-AsrAdvice }
 
     if ($SpostaDati) {
         if (-not $Destinazione) { Fail 'Indica -Destinazione <cartella>' }
