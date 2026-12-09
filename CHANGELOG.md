@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.35.4 - 9 dicembre 2026 - Autotest isolato dai motori gia avviati
+
+### Corretto
+- L'autotest di INSTALLA/AGGIORNA restava appeso (e alcuni test fallivano) sui PC con Ollama o ComfyUI gia avviati:
+  i test parlavano con i motori veri sulle porte 11434/8188. Ora usano porte chiuse e non li toccano mai
+  (riprodotto con servizi che accettano la connessione e non rispondono: prima il test restava fermo, ora passa).
+- L'autotest ha un limite di 40 minuti, stampa dove e fermo un test che dura oltre 5 minuti e, alla fine, l'elenco
+  dei test falliti con il motivo.
+
 ## 1.35.3 - 9 dicembre 2026 - Defender che blocca i programmi dello Studio
 
 ### Nuovo

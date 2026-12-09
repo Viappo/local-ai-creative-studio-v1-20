@@ -34,6 +34,11 @@ def lacs_home(tmp_path, monkeypatch):
     monkeypatch.setenv("LACS_HOME", str(tmp_path / "home"))
     for env in ("OLLAMA_URL", "COMFYUI_URL", "OLLAMA_MODEL", "OLLAMA_EMBED_MODEL"):
         monkeypatch.delenv(env, raising=False)
+    # i test non devono mai parlare con un Ollama/ComfyUI vero gia avviato sul PC (autotest di INSTALLA):
+    # porte locali chiuse, connessione rifiutata subito (con un Ollama vero alcuni test fallivano o restavano appesi).
+    if not os.environ.get("LACS_TEST_REAL_ENGINES"):
+        monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")
+        monkeypatch.setenv("COMFYUI_URL", "http://127.0.0.1:9")
     settings.reset_cache()
     core.migrate()
     workflow_library.sync_library()

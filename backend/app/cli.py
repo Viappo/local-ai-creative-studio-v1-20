@@ -183,9 +183,16 @@ def cmd_selftest(_):
     root = Path(__file__).resolve().parents[2]
     with tempfile.TemporaryDirectory() as tmp:
         env = {**os.environ, "LACS_HOME": tmp}
-        r = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "-m", "not engine", str(root / "tests")], cwd=root, env=env
-        )
+        # -rfE: elenco dei test falliti con il motivo; faulthandler: dopo 5 minuti su un test stampa dove e fermo;
+        # limite complessivo di 40 minuti, cosi INSTALLA non resta appeso
+        cmd = [sys.executable, "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider", "-o", "faulthandler_timeout=300",
+               "-m", "not engine", str(root / "tests")]
+        print("Autotest: circa 230 prove, 5-20 minuti a seconda del PC", flush=True)
+        try:
+            r = subprocess.run(cmd, cwd=root, env=env, timeout=2400)
+        except subprocess.TimeoutExpired:
+            print("Autotest interrotto: oltre 40 minuti. Vedi sopra il test in corso (faulthandler).", flush=True)
+            sys.exit(3)
     sys.exit(r.returncode)
 
 
