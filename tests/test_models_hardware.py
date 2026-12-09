@@ -417,3 +417,43 @@ def test_amd_uses_rocm_not_directml_for_comfyui():
     assert "'torch-directml', 'torchvision==0.19.1'" not in common
     assert "function Install-RocmTorch" in common and "function Test-TorchGpu" in common
     assert "'RX 6600' = 'gfx1032'" in common and "https://stable.repo.amd.com/rocm/whl-next/" in common
+
+
+def test_comfy_reason_only_last_start_and_stale_directml():
+    import json
+
+    from backend.app import settings
+    import importlib
+
+    comfyui = importlib.import_module("backend.app.providers.comfyui")
+
+    log = settings.path("logs") / "comfyui.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("\n==== t1 avvio comfyui ====\nmain.py: error: unrecognized arguments: --directml\n"
+                   "\n==== t2 avvio comfyui ====\nStarting server\n", encoding="utf-8")
+    assert comfyui._log_reason() is None  # l'errore e di un avvio precedente
+    log.write_text(log.read_text(encoding="utf-8") + "RuntimeError: boom\n", encoding="utf-8")
+    assert "boom" in comfyui._log_reason()
+    lock = settings.path("tools") / "components.lock.json"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    old = lock.read_text(encoding="utf-8") if lock.exists() else None
+    try:
+        lock.write_text(json.dumps({"components": {"comfyui": {"backend": "directml", "launch_args": ["--directml"]}}}),
+                        encoding="utf-8")
+        assert "RIPARA_COMFYUI" in comfyui._log_reason()
+    finally:
+        if old is None:
+            lock.unlink()
+        else:
+            lock.write_text(old, encoding="utf-8")
+
+
+def test_installer_verifies_comfy_start_and_repairs_directml():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    common = (root / "installer" / "common.ps1").read_text(encoding="utf-8-sig")
+    assert "--quick-test-for-ci" in common and "Test-ComfyStale" in common
+    assert "'--directml'" not in common.replace("-contains '--directml'", "")
+    assert "repair_comfyui.ps1" in (root / "AVVIA.bat").read_text(encoding="utf-8")
+    assert (root / "RIPARA_COMFYUI.bat").exists()

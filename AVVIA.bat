@@ -2,6 +2,9 @@
 rem Avvia lo Studio come applicazione desktop: finestra propria, nessun browser da aprire a mano.
 rem L'app avvia il supervisore dei processi (Ollama, ComfyUI, backend, worker) e lo arresta alla chiusura.
 cd /d "%~dp0"
+rem ComfyUI installato con DirectML (versioni fino alla 1.35): lo ripara una volta prima di avviare
+if exist "%~dp0installer\repair_comfyui.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\repair_comfyui.ps1" -SeServe
+if errorlevel 1 pause
 if exist "%~dp0bin\LACS.exe" (
   start "" "%~dp0bin\LACS.exe"
   if not errorlevel 1 exit /b 0

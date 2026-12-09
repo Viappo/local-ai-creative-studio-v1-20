@@ -202,8 +202,28 @@ def _log_reason() -> str | None:
             lines = fh.read().decode("utf-8", "replace").splitlines()
     except OSError:
         return None
+    stale = _stale_backend()
+    if stale:
+        return stale
     for line in reversed(lines):
         t = line.strip()
+        if t.startswith("==== ") and " avvio " in t:
+            break  # solo l'ultimo avvio: errori di avvii precedenti non contano piu
         if t and ("Error" in t or "error:" in t or "Exception" in t):
             return ("ComfyUI non parte: " + t)[:300]
+    return None
+
+
+def _stale_backend() -> str | None:
+    """ComfyUI installato con DirectML (fino alla 1.35): non puo partire con ComfyUI 0.47, va rifatto l'ambiente."""
+    try:
+        f = settings.path("tools") / "components.lock.json"
+        e = json.loads(f.read_text(encoding="utf-8")).get("components", {}).get("comfyui") or {}
+    except (OSError, ValueError):
+        return None
+    if e.get("backend") == "directml" or "--directml" in (e.get("launch_args") or []):
+        return (
+            "ComfyUI e installato con DirectML, non piu supportato: chiudi lo Studio e lancia RIPARA_COMFYUI.bat "
+            "(oppure AVVIA.bat, che lo ripara da solo)"
+        )
     return None

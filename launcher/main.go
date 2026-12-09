@@ -196,6 +196,25 @@ func appURL() string {
 	return fmt.Sprintf("http://%s:%d", settings.Services.AppHost, settings.Services.AppPort)
 }
 
+// comfyArgs toglie gli argomenti che ComfyUI non accetta piu (--directml, rimosso in ComfyUI 0.4x): con un argomento
+// sconosciuto ComfyUI si chiude subito ("unrecognized arguments").
+func comfyArgs(in []string) []string {
+	out := make([]string, 0, len(in))
+	for i := 0; i < len(in); i++ {
+		if in[i] == "--directml" {
+			if i+1 < len(in) && !strings.HasPrefix(in[i+1], "-") {
+				i++ // indice del dispositivo
+			}
+			continue
+		}
+		if strings.HasPrefix(in[i], "--directml=") {
+			continue
+		}
+		out = append(out, in[i])
+	}
+	return out
+}
+
 func buildServices() {
 	services = nil
 	py := venvPython("app")
@@ -216,7 +235,10 @@ func buildServices() {
 		})
 	}
 	if e, ok := lock.Components["comfyui"]; ok && e.Python != "" {
-		args := append([]string{e.Python, filepath.Join(e.Path, "main.py")}, e.LaunchArgs...)
+		if e.Backend == "directml" {
+			event("ComfyUI e installato con DirectML, che ComfyUI 0.47 non supporta piu: lancia RIPARA_COMFYUI.bat (o AVVIA.bat, che lo ripara da solo)")
+		}
+		args := append([]string{e.Python, filepath.Join(e.Path, "main.py")}, comfyArgs(e.LaunchArgs)...)
 		args = append(args, "--output-directory", filepath.Join(dataPath("cache"), "comfyui_output"))
 		services = append(services, &Service{
 			Name: "comfyui", Cmd: args, Dir: e.Path, Optional: true,

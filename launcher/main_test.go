@@ -327,3 +327,10 @@ func TestOfflineEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestComfyArgsDropsDirectml(t *testing.T) {
+	got := strings.Join(comfyArgs([]string{"--listen", "127.0.0.1", "--directml", "--port", "8188", "--directml", "1", "--directml=0", "--cpu"}), " ")
+	if got != "--listen 127.0.0.1 --port 8188 --cpu" {
+		t.Fatalf("argomenti: %q", got)
+	}
+}

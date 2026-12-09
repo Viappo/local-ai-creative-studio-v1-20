@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.36.1 - 9 dicembre 2026 - ComfyUI riparato sui PC aggiornati dalla 1.35
+
+### Corretto
+- Sui PC con ComfyUI installato dalla 1.35 (GPU AMD, DirectML) ComfyUI restava NON ATTIVO con
+  "unrecognized arguments: --directml": l'ambiente non era stato rifatto. Ora AVVIA.bat se ne accorge e lo ripara
+  da solo una volta (PyTorch ROCm per la GPU AMD, oppure CPU); c'e anche RIPARA_COMFYUI.bat.
+- L'installazione di ComfyUI prova davvero ad avviarlo (--quick-test-for-ci) con gli stessi argomenti del launcher:
+  se con la GPU non parte ripiega sulla CPU, e un ComfyUI che non parte non viene piu registrato come installato.
+- Il launcher scarta --directml; Sistema > Motori mostra solo l'errore dell'ultimo avvio di ComfyUI, o dice di
+  lanciare RIPARA_COMFYUI.bat se ComfyUI e ancora quello con DirectML.
+- CI: nuova prova su Windows che parte da un ComfyUI della 1.35, lo ripara e lo vede attivo tramite il launcher.
+
 ## 1.36.0 - 9 dicembre 2026 - ComfyUI sulle GPU AMD, eliminazione dei progetti
 
 ### Corretto

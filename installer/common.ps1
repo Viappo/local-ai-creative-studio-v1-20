@@ -613,6 +613,83 @@ function Install-RocmTorch([string]$py, [string]$gfx) {
     return $false
 }
 
+# PyTorch per ComfyUI secondo la GPU. Restituisce backend ('cuda', 'rocm', 'cpu'), argomenti di avvio e indici extra.
+# torch-directml esiste solo per PyTorch 2.4.1, con cui ComfyUI 0.47 non si avvia (comfy_kitchen) e che non accetta
+# piu --directml: sulle AMD si usa PyTorch ROCm per Windows (AMD TheRock); se la GPU non risponde, la CPU.
+function Install-ComfyTorch([string]$py, $gpu) {
+    if (Test-PipPackage $py 'torch-directml') {
+        Write-Info 'Rimozione di torch-directml (non compatibile con ComfyUI 0.47)'
+        $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try { & (Get-Uv) pip uninstall --python $py torch-directml torch torchvision torchaudio 2>&1 | ForEach-Object { Write-Host "    $_" } }
+        finally { $ErrorActionPreference = $eap }
+    }
+    switch ($gpu.backend) {
+        'cuda' {
+            Write-Info "PyTorch per NVIDIA ($($gpu.name)): indice cu128 (supporta anche le RTX serie 50)"
+            Invoke-Uv @('pip', 'install', '--python', $py, 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cu128')
+            return @{ backend = 'cuda'; launch = @(); extra = @() }
+        }
+        'directml' {
+            $gfx = Get-AmdGfxTarget $gpu.name
+            if ($gfx) {
+                Write-Info "GPU AMD $($gpu.name) ($gfx): PyTorch ROCm per Windows (AMD TheRock)"
+                $ok = $false
+                try { $ok = Install-RocmTorch $py $gfx } catch { Write-Warn2 "PyTorch ROCm non installato: $($_.Exception.Message)" }
+                if ($ok) {
+                    $launch = @()
+                    # RDNA2 (RX 6000): ComfyUI sceglierebbe bf16, circa 2 volte piu lento dell'fp16 su queste schede
+                    if ($gfx -like 'gfx103*') { $launch += '--force-fp16' }
+                    return @{ backend = 'rocm'; launch = $launch; extra = @('--extra-index-url', $script:RocmIndexUsed, '--index-strategy', 'unsafe-best-match') }
+                }
+            } else { Write-Warn2 "GPU $($gpu.name): nessun PyTorch GPU per Windows compatibile con ComfyUI" }
+        }
+    }
+    return (Install-CpuTorch $py)
+}
+
+function Install-CpuTorch([string]$py) {
+    Write-Warn2 'ComfyUI usera la CPU: funziona, ma immagini, video e musica saranno molto lenti.'
+    Invoke-Uv @('pip', 'install', '--python', $py, '--reinstall', 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cpu')
+    return @{ backend = 'cpu'; launch = @('--cpu'); extra = @() }
+}
+
+function Install-ComfyRequirements([string]$py, [string]$req, [string[]]$extraIdx) {
+    # Versioni dei pacchetti installati (metadati della distribuzione, non torch.__version__: su Windows le ruote
+    # di PyPI dichiarano "2.4.1" ma torch.__version__ dice "2.4.1+cpu", vincolo che nessun indice soddisfa).
+    $pins = @(Get-InstalledPins $py @('torch', 'torchvision', 'torchaudio'))
+    if (-not ($pins | Where-Object { $_ -like 'torch==*' })) { Fail 'PyTorch non risulta installato nell''ambiente di ComfyUI' }
+    $constraints = Join-Path (Get-DataPath 'cache') 'torch-constraints.txt'
+    Set-Content -Path $constraints -Value $pins -Encoding ASCII
+    Write-Info ("Vincoli PyTorch per ComfyUI: " + ($pins -join ', '))
+    Invoke-Uv (@('pip', 'install', '--python', $py, '-r', $req, '--constraint', $constraints) + $extraIdx)
+}
+
+# Prova di avvio vera: ComfyUI carica PyTorch, i nodi e il server con gli stessi argomenti del launcher, poi esce
+# (--quick-test-for-ci). Cosi un'installazione che non parte non viene mai registrata come buona.
+function Test-ComfyStarts([string]$py, [string]$dest, [string[]]$launch) {
+    Write-Info ("Prova di avvio di ComfyUI (" + ((@($launch) + '--quick-test-for-ci') -join ' ') + ")")
+    $out = Join-Path (Get-DataPath 'cache') 'comfyui_output'
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        Push-Location $dest
+        $txt = & $py (Join-Path $dest 'main.py') --listen 127.0.0.1 --port 8189 --disable-auto-launch @launch --output-directory $out --quick-test-for-ci 2>&1 | Out-String
+        $rc = $LASTEXITCODE
+    } finally { Pop-Location; $ErrorActionPreference = $eap }
+    if ($rc -eq 0) { Write-Ok 'ComfyUI si avvia correttamente'; return $true }
+    Write-Warn2 "ComfyUI non si avvia (codice $rc). Ultime righe:"
+    ($txt -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 12) | ForEach-Object { Write-Host "    $_" }
+    return $false
+}
+
+# ComfyUI installato da una versione precedente con DirectML (non piu supportato): va rifatto il suo ambiente.
+function Test-ComfyStale {
+    $e = Get-LockEntry 'comfyui'
+    if (-not $e -or -not $e.PSObject.Properties['python']) { return $false }
+    if ($e.PSObject.Properties['backend'] -and $e.backend -eq 'directml') { return $true }
+    if ($e.PSObject.Properties['launch_args'] -and (@($e.launch_args) -contains '--directml')) { return $true }
+    return -not (Test-Path $e.python)
+}
+
 function Install-GitArchive([string]$id, $spec, $gpu) {
     $tools = Get-DataPath 'tools'
     $cur = Get-LockEntry $id
@@ -642,52 +719,26 @@ function Install-GitArchive([string]$id, $spec, $gpu) {
     if ($spec.PSObject.Properties['venv']) {
         $venv = New-AppVenv $spec.venv '3.12'
         $py = Join-Path $venv 'Scripts\python.exe'
-        $launch = @('--listen', '127.0.0.1', '--port', '8188', '--disable-auto-launch')
-        $backend = $gpu.backend; $extraIdx = @()
-        switch ($gpu.backend) {
-            'cuda' {
-                Write-Info "PyTorch per NVIDIA ($($gpu.name)): indice cu128 (supporta anche le RTX serie 50)"
-                Invoke-Uv @('pip', 'install', '--python', $py, 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cu128')
-            }
-            'directml' {
-                # torch-directml esiste solo per PyTorch 2.4.1, con cui ComfyUI 0.47 non si avvia piu (comfy_kitchen):
-                # sulle AMD si usa PyTorch ROCm per Windows (AMD TheRock); se la GPU non risponde, la CPU.
-                $ok = $false
-                $gfx = Get-AmdGfxTarget $gpu.name
-                if (Test-PipPackage $py 'torch-directml') { Invoke-Uv @('pip', 'uninstall', '--python', $py, 'torch-directml', 'torch', 'torchvision', 'torchaudio') }
-                if ($gfx) {
-                    Write-Info "GPU AMD $($gpu.name) ($gfx): PyTorch ROCm per Windows (AMD TheRock)"
-                    $ok = Install-RocmTorch $py $gfx
-                } else { Write-Warn2 "GPU $($gpu.name): nessun PyTorch GPU per Windows compatibile con ComfyUI" }
-                if (-not $ok) {
-                    Write-Warn2 'ComfyUI usera la CPU: funziona, ma immagini, video e musica saranno molto lenti.'
-                    Invoke-Uv @('pip', 'install', '--python', $py, '--reinstall', 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cpu')
-                    $launch += '--cpu'; $backend = 'cpu'
-                } else {
-                    $backend = 'rocm'; $extraIdx = @('--extra-index-url', $script:RocmIndexUsed, '--index-strategy', 'unsafe-best-match')
-                    # RDNA2 (RX 6000): ComfyUI sceglierebbe bf16, circa 2 volte piu lento dell'fp16 su queste schede
-                    if ($gfx -like 'gfx103*') { $launch += '--force-fp16' }
-                }
-            }
-            default {
-                Write-Warn2 'Nessuna GPU compatibile: ComfyUI funzionera su CPU (molto lento per immagini/video).'
-                Invoke-Uv @('pip', 'install', '--python', $py, 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cpu')
-                $launch += '--cpu'; $backend = 'cpu'
-            }
+        $req = Join-Path $dest $spec.requirements_in_archive
+        $t = Install-ComfyTorch $py $gpu
+        $ready = $false
+        try {
+            Install-ComfyRequirements $py $req $t.extra
+            $ready = Test-ComfyStarts $py $dest $t.launch
+        } catch { Write-Warn2 "Dipendenze di ComfyUI non installate con PyTorch $($t.backend): $($_.Exception.Message)" }
+        if (-not $ready -and $t.backend -ne 'cpu') {
+            Write-Warn2 "ComfyUI non parte con PyTorch $($t.backend): ripiego sulla CPU (funziona, ma lento)."
+            $t = Install-CpuTorch $py
+            Install-ComfyRequirements $py $req @()
+            $ready = Test-ComfyStarts $py $dest $t.launch
         }
-        # Versioni dei pacchetti installati (metadati della distribuzione, non torch.__version__: su Windows le ruote
-        # di PyPI dichiarano "2.4.1" ma torch.__version__ dice "2.4.1+cpu", vincolo che nessun indice soddisfa).
-        $pins = @(Get-InstalledPins $py @('torch', 'torchvision', 'torchaudio'))
-        $tv = ($pins | Where-Object { $_ -like 'torch==*' } | Select-Object -First 1) -replace '^torch==', ''
-        if (-not $tv) { Fail 'PyTorch non risulta installato nell''ambiente di ComfyUI' }
-        $constraints = Join-Path (Get-DataPath 'cache') 'torch-constraints.txt'
-        Set-Content -Path $constraints -Value $pins -Encoding ASCII
-        Write-Info ("Vincoli PyTorch per ComfyUI: " + ($pins -join ', '))
-        Invoke-Uv (@('pip', 'install', '--python', $py, '-r', (Join-Path $dest $spec.requirements_in_archive), '--constraint', $constraints) + $extraIdx)
+        if (-not $ready) { Fail "ComfyUI non si avvia nemmeno sulla CPU: vedi le righe qui sopra e $(Join-Path (Get-DataPath 'logs') 'install.log')" }
+        $tv = ((Get-InstalledPins $py @('torch')) | Select-Object -First 1) -replace '^torch==', ''
         Invoke-AppPython @('-m', 'backend.app.cli', 'comfy-paths', $dest)
-        if ($backend -eq 'rocm') { $entry['torch_index'] = $script:RocmIndexUsed }
-        $entry['python'] = $py; $entry['venv'] = $venv; $entry['torch'] = $tv; $entry['backend'] = $backend
-        $entry['launch_args'] = $launch; $entry['exe'] = (Join-Path $dest 'main.py')
+        if ($t.backend -eq 'rocm') { $entry['torch_index'] = $script:RocmIndexUsed }
+        $entry['python'] = $py; $entry['venv'] = $venv; $entry['torch'] = $tv; $entry['backend'] = $t.backend
+        $entry['launch_args'] = @('--listen', '127.0.0.1', '--port', '8188', '--disable-auto-launch') + $t.launch
+        $entry['exe'] = (Join-Path $dest 'main.py')
     }
     Set-LockEntry $id $entry
     Write-Ok "$($spec.label) installato"
