@@ -102,3 +102,16 @@ def test_static_pages_load_common_js(client):
     ):
         r = client.get("/static/" + page)
         assert r.status_code == 200 and "/static/common.js" in r.text, page
+
+
+def test_delete_project_with_backup(client, project):
+    p = project(kind="comic", title="Doppione")
+    r = client.post(f"/api/projects/{p['id']}/delete", json={"confirm_title": "Altro"})
+    assert r.status_code == 422 or r.status_code == 400
+    r = client.post(f"/api/projects/{p['id']}/delete", json={"confirm_title": "Doppione"})
+    assert r.status_code == 200, r.text
+    b = r.json()["backup"]
+    assert client.get(f"/api/projects/{p['id']}").status_code == 404
+    from backend.app import core
+
+    assert core.one("SELECT id FROM backup_runs WHERE kind='pre_delete' AND path LIKE ?", ("%" + b,))

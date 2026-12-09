@@ -29,7 +29,9 @@ class OllamaProvider(Provider):
             with self._client(2) as c:
                 v = c.get(self.url + "/api/version").json().get("version")
                 models = [m["name"] for m in c.get(self.url + "/api/tags").json().get("models", [])]
-            return {"ok": True, "version": v, "url": self.url, "models": models}
+            # solo i modelli ammessi (scelta di Stefano): gli altri presenti in Ollama non vengono usati ne mostrati
+            allowed = [m for m in models if m.removesuffix(":latest") in settings.ALLOWED_OLLAMA_MODELS or m == "qwen3:latest"]
+            return {"ok": True, "version": v, "url": self.url, "models": allowed, "other_models": len(models) - len(allowed)}
         except Exception as e:  # noqa: BLE001 - lo stato e informativo
             return {"ok": False, "url": self.url, "error": _short(e)}
 
@@ -83,7 +85,8 @@ class OllamaProvider(Provider):
                 for k, v in {
                     "temperature": job.get("temperature"),
                     "seed": job.get("seed"),
-                    "num_ctx": job.get("num_ctx", 8192),
+                    # contesto abbastanza grande per descrizioni lunghe (circa 3 caratteri per token + risposta)
+                    "num_ctx": job.get("num_ctx") or min(32768, max(8192, 1024 * (sum(len(str(m.get("content", ""))) for m in job["messages"]) // 3 // 1024 + 5))),
                 }.items()
                 if v is not None
             },

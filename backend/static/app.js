@@ -1,5 +1,7 @@
 let pid = null,
-  change = null;
+  change = null,
+  cur = null,
+  lastHealth = {};
 const q = (x) => document.querySelector(x),
   api = async (u, o) => {
     let r = await fetch(u, o),
@@ -10,6 +12,7 @@ const q = (x) => document.querySelector(x),
   };
 async function health() {
   let h = await api("/api/health");
+  lastHealth = h;
   q("#health").innerHTML = Object.entries(h)
     .map(([k, v]) => `<div class="${esc(v.ok ? "ok" : "bad")}" title="${esc(v.error || v.version || "")}">● ${esc(k)}: ${esc(v.ok ? "OK" : "NON ATTIVO")}</div>`)
     .join("");
@@ -51,6 +54,9 @@ async function openP(id) {
   q("#ptitle").textContent = x.project.title;
   q("#meta").textContent =
     x.project.kind + " · " + x.project.style + " · " + x.project.target_length + " · V" + x.project.version;
+  q("#concept_text").textContent = x.project.concept || "";
+  cur = x.project;
+  nextStep().catch(() => {});
   q("#nodes").innerHTML = x.nodes
     .map((n) => `<div class="node"><b>${esc(n.title)}</b> · ${esc(n.type)} · ${esc(n.status)}</div>`)
     .join("");
@@ -242,6 +248,7 @@ async function startPipeline() {
   let x = await api(`/api/projects/${pid}/pipeline/start`, { method: "POST" });
   alert("Pipeline avviata: " + x.run_id);
   loadProduction();
+  nextStep().catch(() => {});
 }
 async function runQuality() {
   let x = await api(`/api/projects/${pid}/quality`, { method: "POST" });
@@ -256,16 +263,64 @@ async function finalizeProject() {
 async function loadProduction() {
   if (!pid) return;
   let x = await api(`/api/projects/${pid}/pipeline`);
+  if (!x.runs.length && !x.gates.length && !x.deliverables.length) {
+    q("#production").innerHTML = "<p class=\"muted\">Produzione non ancora avviata: premi <b>AVVIA PIPELINE</b>.</p>";
+    return;
+  }
   q("#production").innerHTML =
-    "<b>Gate</b>" +
-    x.gates.map((g) => `<div class="node">${esc(g.name)} · ${esc(g.status)}</div>`).join("") +
-    "<b>Deliverable</b>" +
-    x.deliverables
+    "<h4>Fasi di revisione</h4>" +
+    (x.gates.map((g) => `<div class="node">${esc(g.name)} · ${esc(g.status)}</div>`).join("") || "<p class=\"muted\">nessuna</p>") +
+    "<h4>File finali</h4>" +
+    (x.deliverables
       .map(
         (d) =>
           `<div class="node">${esc(d.title)} · <a href="/api/deliverables/${esc(d.id)}/download">Scarica</a></div>`,
       )
-      .join("");
+      .join("") || "<p class=\"muted\">ancora nessuno: si creano con GENERA DELIVERABLE</p>");
+}
+// tipi di progetto che hanno bisogno di ComfyUI per immagini, video o musica
+const NEEDS_COMFY = { comic: "le tavole", film: "storyboard e video", animation: "i disegni e le animazioni", music: "la musica", videogame: "ritratti e sfondi" };
+async function nextStep() {
+  if (!cur) return;
+  let x = await api(`/api/projects/${pid}/pipeline`);
+  let parts = [];
+  let comfyDown = lastHealth.comfyui && !lastHealth.comfyui.ok;
+  if (comfyDown && NEEDS_COMFY[cur.kind])
+    parts.push(
+      `<div class="warn">ComfyUI non e attivo: ${esc(NEEDS_COMFY[cur.kind])} non si possono generare (i lavori resterebbero "bloccati"). ` +
+        `Motivo e soluzione in <a href="/static/system.html">Sistema &gt; Motori</a>.</div>`,
+    );
+  if (!x.runs.length) parts.push("<div><b>Prossimo passo:</b> premi <b>AVVIA PIPELINE</b>: lo Studio scrive testi e sceneggiatura e mette in coda la generazione. L'avanzamento compare in <i>Coda lavori</i>.</div>");
+  q("#nextStep").innerHTML = parts.join("");
+}
+function copyConcept() {
+  navigator.clipboard?.writeText(cur?.concept || "");
+}
+function reuseConcept() {
+  if (!cur) return;
+  showNew();
+  q("#kind").value = cur.kind;
+  q("#title").value = cur.title + " (nuova versione)";
+  q("#concept").value = cur.concept || "";
+  q("#style").value = cur.style || "";
+  q("#length").value = cur.target_length || "";
+}
+async function deleteProject() {
+  if (!cur) return;
+  let t = prompt(
+    `Eliminare "${cur.title}" con capitoli, tavole, asset e lavori?\nPrima viene creato un backup completo (ripristinabile da Sistema > Backup).\n\nPer confermare scrivi il titolo esatto:`,
+  );
+  if (t === null) return;
+  let x = await api(`/api/projects/${pid}/delete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm_title: t }),
+  });
+  alert(`Progetto eliminato. Backup: ${x.backup}`);
+  pid = null;
+  cur = null;
+  q("#studio").classList.add("hidden");
+  list();
 }
 setInterval(loadProduction, 8000);
 function openBoardEditor() {

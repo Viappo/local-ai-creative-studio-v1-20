@@ -67,6 +67,20 @@ jobs:
           "torch==2.4.1`ntorchvision==0.19.1`ntorchaudio==2.4.1" | Set-Content cons.txt
           uv pip compile --python-version 3.12 dml.txt comfy.txt -c cons.txt -q -o out.txt
           if ($LASTEXITCODE) { exit 1 }
+      - name: PyTorch ROCm per Windows (AMD TheRock) per le GPU AMD dell'installer
+        shell: pwsh
+        run: |
+          $ok = $false
+          foreach ($idx in 'https://stable.repo.amd.com/rocm/whl-next/', 'https://nightly.repo.amd.com/rocm/whl-next/') {
+            foreach ($gfx in 'gfx1032', 'gfx1030', 'gfx1100', 'gfx1201') {
+              $pre = @(); if ($idx -match 'nightly') { $pre = @('--prerelease', 'allow') }
+              uv pip compile --python-version 3.12 --python-platform x86_64-pc-windows-msvc --index-url $idx --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match @pre (New-Item -Force "rocm-$gfx.txt" -Value "torch[device-$gfx]`ntorchvision[device-$gfx]").FullName comfy.txt -q -o "rocm-out-$gfx.txt" 2>&1 | Select-Object -Last 3
+              $r = if ($LASTEXITCODE) { 'NO' } else { 'OK ' + ((Select-String -Path "rocm-out-$gfx.txt" -Pattern '^torch==').Line) }
+              Write-Host "ROCM $idx $gfx -> $r"
+              if ($gfx -eq 'gfx1032' -and -not $LASTEXITCODE) { $ok = $true }
+            }
+          }
+          if (-not $ok) { Write-Host 'ROCM nessun indice ha PyTorch per gfx1032 su Windows'; exit 1 }
   launcher:
     runs-on: ubuntu-latest
     steps:

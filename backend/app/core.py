@@ -281,6 +281,23 @@ def project(i):
     return one("SELECT * FROM projects WHERE id=?", (i,))
 
 
+def delete_project(i, confirm_title: str) -> dict:
+    """Elimina un progetto e tutto cio che contiene (le tabelle hanno ON DELETE CASCADE). Prima crea un backup
+    completo, che resta nella cartella dei backup e si puo ripristinare da Sistema > Backup e ripristino."""
+    p = require_project(i)
+    if (confirm_title or "").strip() != p["title"].strip():
+        raise InvalidInput("Per eliminare il progetto scrivi esattamente il suo titolo")
+    from . import backup
+
+    b = backup.create(kind="pre_delete", project_id=i)
+    # il registro dei backup del progetto sopravvive al progetto (il file zip resta comunque nella cartella backup)
+    exec("UPDATE backup_runs SET project_id=NULL WHERE project_id=?", (i,))
+    exec("UPDATE provider_runs SET project_id=NULL WHERE project_id=?", (i,))
+    exec("DELETE FROM projects WHERE id=?", (i,))
+    audit(None, "project_deleted", {"project_id": i, "title": p["title"], "backup": b["id"]})
+    return {"deleted": i, "title": p["title"], "backup": b["id"]}
+
+
 def require_project(i):
     p = project(i)
     if not p:

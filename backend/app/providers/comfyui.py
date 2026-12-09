@@ -61,7 +61,11 @@ class ComfyUIProvider(Provider):
                 "devices": devices,
             }
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "url": self.url, "error": str(e)[:200]}
+            out = {"ok": False, "url": self.url, "error": str(e)[:200]}
+            reason = _log_reason()
+            if reason:
+                out["error"] = reason
+            return out
 
     def free(self) -> dict:
         """Chiede a ComfyUI di scaricare i modelli e liberare la VRAM (endpoint /free)."""
@@ -185,3 +189,21 @@ def apply_bindings(graph: dict, bindings: dict, values: dict) -> dict:
         if isinstance(path, list) and value is not None:
             set_path(g, path, value)
     return g
+
+
+def _log_reason() -> str | None:
+    """Ultima riga utile di logs/comfyui.log (scritto dal launcher): dice perche ComfyUI non e partito."""
+    try:
+        f = settings.path("logs") / "comfyui.log"
+        if not f.exists():
+            return None
+        with open(f, "rb") as fh:
+            fh.seek(max(0, f.stat().st_size - 20000))
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        t = line.strip()
+        if t and ("Error" in t or "error:" in t or "Exception" in t):
+            return ("ComfyUI non parte: " + t)[:300]
+    return None

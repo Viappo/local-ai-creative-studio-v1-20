@@ -251,6 +251,15 @@ def project(pid: str):
     return {"project": core.project(pid), "nodes": core.nodes(pid)}
 
 
+class DeleteProject(BaseModel):
+    confirm_title: str = Field(min_length=1)
+
+
+@app.post("/api/projects/{pid}/delete")
+def project_delete(pid: str, x: DeleteProject):
+    return core.delete_project(pid, x.confirm_title)
+
+
 @app.post("/api/projects/{pid}/plan")
 def plan(pid: str):
     p = core.project(pid)
@@ -1214,7 +1223,7 @@ def acceptance_report_download(rid: str):
 
 
 class DirectorIn(BaseModel):
-    text: str = Field(min_length=1, max_length=2000)
+    text: str = Field(min_length=1, max_length=100000)
     model: str | None = None
 
 

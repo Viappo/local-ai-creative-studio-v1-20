@@ -350,6 +350,7 @@ function Get-ExecutionBlockDiagnosis {
 
 # Regola ASR di Defender "Blocca l'esecuzione di file eseguibili a meno che non soddisfino criteri di prevalenza,
 # eta o elenco attendibile": blocca StudioLauncher.exe, LACS.exe e il Python dell'app ("Azione rischiosa bloccata").
+$script:RocmIndexUsed = $null
 $script:AsrPrevalenceRule = '01443614-cd74-433a-b99e-2ecdc07bfc25'
 
 function Get-StudioAsrFolders { return @($script:AppRoot, $script:LacsHome) }
@@ -527,6 +528,12 @@ function Install-Pip([string]$id, $spec, $gpu) {
                 $cfile = Join-Path (Get-DataPath 'cache') "torch-constraints-$($spec.venv)-$id.txt"
                 Set-Content -Path $cfile -Value $pins -Encoding ASCII
                 $constraint = @('--constraint', $cfile)
+                $ti = $script:RocmIndexUsed
+                $ce = Get-LockEntry 'comfyui'
+                if (-not $ti -and $ce) { try { $ti = $ce.torch_index } catch { $ti = $null } }
+                if ($spec.venv -eq 'comfyui' -and $ti) {
+                    $constraint += @('--extra-index-url', $ti, '--index-strategy', 'unsafe-best-match')
+                }
             }
         }
         Invoke-Uv (@('pip', 'install', '--python', $py) + @($spec.packages) + $constraint)
@@ -544,6 +551,66 @@ function Install-Pip([string]$id, $spec, $gpu) {
     }
     Set-LockEntry $id @{ version = $ver; python = $py; license = $spec.license }
     Write-Ok "$($spec.label) installato"
+}
+
+# ---------------------------------------------------------------------------------- PyTorch per GPU AMD (ROCm)
+# Indici dei pacchetti PyTorch ROCm per Windows di AMD (progetto TheRock): prima lo stabile, poi il nightly.
+$script:RocmIndexes = @('https://stable.repo.amd.com/rocm/whl-next/', 'https://nightly.repo.amd.com/rocm/whl-next/')
+
+function Get-AmdGfxTarget([string]$name) {
+    # architettura della GPU (gfx) dal nome commerciale; $null se sconosciuta
+    $map = [ordered]@{
+        'RX 9070' = 'gfx1201'; 'RX 9060' = 'gfx1200'; 'R9700' = 'gfx1201'
+        'RX 7900' = 'gfx1100'; 'RX 7800' = 'gfx1101'; 'RX 7700' = 'gfx1101'; 'RX 7600' = 'gfx1102'
+        'RX 6950' = 'gfx1030'; 'RX 6900' = 'gfx1030'; 'RX 6800' = 'gfx1030'
+        'RX 6750' = 'gfx1031'; 'RX 6700' = 'gfx1031'
+        'RX 6650' = 'gfx1032'; 'RX 6600' = 'gfx1032'; 'W6600' = 'gfx1032'
+        'RX 6500' = 'gfx1034'; 'RX 6400' = 'gfx1034'
+    }
+    foreach ($k in $map.Keys) { if ($name -match [regex]::Escape($k)) { return $map[$k] } }
+    return $null
+}
+
+function Test-PipPackage([string]$py, [string]$name) {
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { & $py -c "import importlib.metadata as m; m.version('$name')" 2>$null | Out-Null; return ($LASTEXITCODE -eq 0) }
+    finally { $ErrorActionPreference = $eap }
+}
+
+function Test-TorchGpu([string]$py) {
+    # la GPU deve rispondere davvero: calcolo di prova sul dispositivo (ROCm si presenta come "cuda" in PyTorch)
+    $code = "import torch`nassert torch.cuda.is_available(), 'GPU non vista da PyTorch'`nx = torch.ones(256, 256, device='cuda')`nprint(torch.__version__, torch.cuda.get_device_name(0), float((x @ x).sum()))"
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        $out = & $py -c $code 2>&1
+        $txt = ($out | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0) { Write-Ok "PyTorch vede la GPU: $txt"; return $true }
+        Write-Warn2 ("Prova della GPU non riuscita: " + (($txt -split "`n") | Select-Object -Last 1))
+        return $false
+    } finally { $ErrorActionPreference = $eap }
+}
+
+function Install-RocmTorch([string]$py, [string]$gfx) {
+    foreach ($idx in $script:RocmIndexes) {
+        $pre = @(); if ($idx -match 'nightly') { $pre = @('--prerelease', 'allow') }
+        Write-Info "PyTorch ROCm ($gfx) da $idx"
+        $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try {
+            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre "torch[device-$gfx]" "torchvision[device-$gfx]" 2>&1 | ForEach-Object { Write-Host "    $_" }
+            $rc = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $eap }
+        if ($rc -ne 0) { Write-Warn2 "PyTorch ROCm non disponibile da $idx"; continue }
+        if (Test-TorchGpu $py) {
+            $script:RocmIndexUsed = $idx
+            # torchaudio e facoltativo per ComfyUI: se manca per questa piattaforma si prosegue
+            $ErrorActionPreference = 'Continue'
+            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre torchaudio 2>&1 | ForEach-Object { Write-Host "    $_" }
+            if ($LASTEXITCODE -ne 0) { Write-Warn2 'torchaudio ROCm non disponibile: non serve per immagini e video' }
+            $ErrorActionPreference = $eap
+            return $true
+        }
+    }
+    return $false
 }
 
 function Install-GitArchive([string]$id, $spec, $gpu) {
@@ -576,20 +643,32 @@ function Install-GitArchive([string]$id, $spec, $gpu) {
         $venv = New-AppVenv $spec.venv '3.12'
         $py = Join-Path $venv 'Scripts\python.exe'
         $launch = @('--listen', '127.0.0.1', '--port', '8188', '--disable-auto-launch')
+        $backend = $gpu.backend; $extraIdx = @()
         switch ($gpu.backend) {
             'cuda' {
                 Write-Info "PyTorch per NVIDIA ($($gpu.name)): indice cu128 (supporta anche le RTX serie 50)"
                 Invoke-Uv @('pip', 'install', '--python', $py, 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cu128')
             }
             'directml' {
-                Write-Warn2 "GPU $($gpu.vendor) ($($gpu.name)): backend DirectML (sperimentale, piu lento di CUDA). Da validare sul banco Ryzen/RX 6600."
-                Invoke-Uv @('pip', 'install', '--python', $py, 'torch-directml', 'torchvision==0.19.1', 'torchaudio==2.4.1')
-                $launch += '--directml'
+                # torch-directml esiste solo per PyTorch 2.4.1, con cui ComfyUI 0.47 non si avvia piu (comfy_kitchen):
+                # sulle AMD si usa PyTorch ROCm per Windows (AMD TheRock); se la GPU non risponde, la CPU.
+                $ok = $false
+                $gfx = Get-AmdGfxTarget $gpu.name
+                if (Test-PipPackage $py 'torch-directml') { Invoke-Uv @('pip', 'uninstall', '--python', $py, 'torch-directml', 'torch', 'torchvision', 'torchaudio') }
+                if ($gfx) {
+                    Write-Info "GPU AMD $($gpu.name) ($gfx): PyTorch ROCm per Windows (AMD TheRock)"
+                    $ok = Install-RocmTorch $py $gfx
+                } else { Write-Warn2 "GPU $($gpu.name): nessun PyTorch GPU per Windows compatibile con ComfyUI" }
+                if (-not $ok) {
+                    Write-Warn2 'ComfyUI usera la CPU: funziona, ma immagini, video e musica saranno molto lenti.'
+                    Invoke-Uv @('pip', 'install', '--python', $py, '--reinstall', 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cpu')
+                    $launch += '--cpu'; $backend = 'cpu'
+                } else { $backend = 'rocm'; $extraIdx = @('--extra-index-url', $script:RocmIndexUsed, '--index-strategy', 'unsafe-best-match') }
             }
             default {
                 Write-Warn2 'Nessuna GPU compatibile: ComfyUI funzionera su CPU (molto lento per immagini/video).'
                 Invoke-Uv @('pip', 'install', '--python', $py, 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cpu')
-                $launch += '--cpu'
+                $launch += '--cpu'; $backend = 'cpu'
             }
         }
         # Versioni dei pacchetti installati (metadati della distribuzione, non torch.__version__: su Windows le ruote
@@ -600,9 +679,10 @@ function Install-GitArchive([string]$id, $spec, $gpu) {
         $constraints = Join-Path (Get-DataPath 'cache') 'torch-constraints.txt'
         Set-Content -Path $constraints -Value $pins -Encoding ASCII
         Write-Info ("Vincoli PyTorch per ComfyUI: " + ($pins -join ', '))
-        Invoke-Uv @('pip', 'install', '--python', $py, '-r', (Join-Path $dest $spec.requirements_in_archive), '--constraint', $constraints)
+        Invoke-Uv (@('pip', 'install', '--python', $py, '-r', (Join-Path $dest $spec.requirements_in_archive), '--constraint', $constraints) + $extraIdx)
         Invoke-AppPython @('-m', 'backend.app.cli', 'comfy-paths', $dest)
-        $entry['python'] = $py; $entry['venv'] = $venv; $entry['torch'] = $tv; $entry['backend'] = $gpu.backend
+        if ($backend -eq 'rocm') { $entry['torch_index'] = $script:RocmIndexUsed }
+        $entry['python'] = $py; $entry['venv'] = $venv; $entry['torch'] = $tv; $entry['backend'] = $backend
         $entry['launch_args'] = $launch; $entry['exe'] = (Join-Path $dest 'main.py')
     }
     Set-LockEntry $id $entry
