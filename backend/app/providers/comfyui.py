@@ -223,7 +223,7 @@ def _stale_backend() -> str | None:
         return None
     if e.get("backend") == "directml" or "--directml" in (e.get("launch_args") or []):
         return (
-            "ComfyUI e installato con DirectML, non piu supportato: chiudi lo Studio e lancia RIPARA_COMFYUI.bat "
-            "(oppure AVVIA.bat, che lo ripara da solo)"
+            "ComfyUI in riparazione (era installato con DirectML, non piu supportato): segui la finestra separata, "
+            "al termine parte da solo. Se la finestra non c'e, chiudi lo Studio e lancia RIPARA_COMFYUI.bat"
         )
     return None

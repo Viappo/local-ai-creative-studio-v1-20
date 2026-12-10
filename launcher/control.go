@@ -431,6 +431,7 @@ func runDesktop(addr string, parentPID int) {
 		setOverall("ready")
 		event("Studio pronto su %s", appURL())
 	}
+	go repairComfy()
 	monitor()
 	// monitor esce solo durante l'arresto: si attende che shutdown termini il processo
 	select {}

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.36.2 - 10 dicembre 2026 - Riparazione di ComfyUI anche dal collegamento del desktop, logo SV
+
+### Corretto
+- Avviando dal collegamento del desktop ComfyUI restava NON ATTIVO ("--directml"): la riparazione partiva solo da
+  AVVIA.bat. Ora e il launcher stesso ad accorgersene: apre una finestra con la riparazione (PyTorch ROCm per la GPU
+  AMD, oppure CPU) e al termine avvia ComfyUI senza dover riaprire lo Studio.
+- Dopo la riparazione il collegamento del desktop e install.json puntano alla versione dell'app appena estratta.
+- CI: la prova su Windows parte dal launcher, come il collegamento del desktop, e controlla anche il secondo avvio.
+
+### Nuovo
+- Logo SV di Stefano Viappiani nell'icona dell'app (collegamento, finestra, barra delle applicazioni), nella barra
+  laterale e come icona delle pagine.
+
 ## 1.36.1 - 9 dicembre 2026 - ComfyUI riparato sui PC aggiornati dalla 1.35
 
 ### Corretto

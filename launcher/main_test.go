@@ -334,3 +334,12 @@ func TestComfyArgsDropsDirectml(t *testing.T) {
 		t.Fatalf("argomenti: %q", got)
 	}
 }
+
+func TestComfyStaleSkipsServiceAndSchedulesRepair(t *testing.T) {
+	if !comfyStale(LockEntry{Backend: "directml"}) || !comfyStale(LockEntry{LaunchArgs: []string{"--directml"}}) {
+		t.Fatal("DirectML doveva risultare da riparare")
+	}
+	if comfyStale(LockEntry{Backend: "rocm", LaunchArgs: []string{"--force-fp16"}}) {
+		t.Fatal("ROCm non va riparato")
+	}
+}

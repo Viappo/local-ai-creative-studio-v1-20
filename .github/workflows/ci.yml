@@ -199,7 +199,7 @@ jobs:
     # (PyTorch ROCm per la RX 6600; senza GPU AMD la prova fallisce e si ripiega sulla CPU), poi il launcher vero
     # avvia ComfyUI e lo Studio lo vede attivo.
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 100
     env:
       LACS_HOME: C:\lacs-home
       PYTHONUTF8: "1"
@@ -219,31 +219,43 @@ jobs:
                                     backend = 'directml'; torch = '2.4.1'; launch_args = @('--listen', '127.0.0.1', '--port', '8188', '--disable-auto-launch', '--directml') }
           $lock.components | Add-Member -Force -NotePropertyName comfyui -NotePropertyValue $old
           [IO.File]::WriteAllText($f, ($lock | ConvertTo-Json -Depth 12))
-      - name: Riparazione automatica (come AVVIA.bat), GPU AMD RX 6600 simulata
+      - name: Avvio dal collegamento del desktop (launcher vero) - ripara ComfyUI e lo avvia, GPU AMD RX 6600 simulata
         shell: powershell
+        env:
+          LACS_PROVA_GPU: AMD Radeon RX 6600
+          LACS_PROVA_BACKEND: directml
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File installer\repair_comfyui.ps1 -SeServe -Gpu 'AMD Radeon RX 6600' -Backend directml
-          if ($LASTEXITCODE -ne 0) { throw "riparazione non riuscita" }
+          $p = Start-Process -PassThru -FilePath bin\StudioLauncher.exe -ArgumentList '-no-browser'
+          $ok = $false
+          for ($i = 0; $i -lt 300 -and -not $ok; $i++) {
+            Start-Sleep 6
+            try { $s = Invoke-RestMethod http://127.0.0.1:8080/api/system/providers -TimeoutSec 10; $ok = [bool]$s.comfyui.ok } catch { }
+          }
+          try { $s.comfyui | ConvertTo-Json -Depth 5 } catch { }
+          & bin\StudioLauncher.exe -stop
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Get-Content C:\lacs-home\logs\launcher.log -Tail 30
+          if (-not $ok) { Get-Content C:\lacs-home\logs\comfyui.log -Tail 60 -ErrorAction SilentlyContinue; throw "ComfyUI non risulta attivo" }
           $e = (Get-Content C:\lacs-home\tools\components.lock.json -Raw | ConvertFrom-Json).components.comfyui
           $e | ConvertTo-Json
           if (@($e.launch_args) -contains '--directml' -or $e.backend -eq 'directml') { throw "ComfyUI ancora con DirectML" }
           if ($e.backend -ne 'cpu' -or @($e.launch_args) -notcontains '--cpu') { throw "senza GPU AMD doveva ripiegare sulla CPU" }
+          if ((Get-Content C:\lacs-home\install.json -Raw | ConvertFrom-Json).app_root -ne "$PWD") { throw "install.json non aggiornato" }
+      - name: Secondo avvio (AVVIA.bat e launcher) - niente da riparare, ComfyUI attivo subito
+        shell: powershell
+        run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File installer\repair_comfyui.ps1 -SeServe
           if ($LASTEXITCODE -ne 0) { throw "il secondo avvio non deve riparare nulla" }
           if ((Get-Content C:\lacs-home\logs\repair.log -Raw | Select-String -AllMatches 'RIPARAZIONE DI COMFYUI').Matches.Count -ne 1) { throw "riparato piu di una volta" }
-      - name: Launcher vero e ComfyUI attivo nello Studio
-        shell: powershell
-        run: |
           $p = Start-Process -PassThru -FilePath bin\StudioLauncher.exe -ArgumentList '-no-browser'
           $ok = $false
           for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
             Start-Sleep 5
             try { $s = Invoke-RestMethod http://127.0.0.1:8080/api/system/providers -TimeoutSec 10; $ok = [bool]$s.comfyui.ok } catch { }
           }
-          try { $s.comfyui | ConvertTo-Json -Depth 5 } catch { }
           & bin\StudioLauncher.exe -stop
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-          if (-not $ok) { Get-Content C:\lacs-home\logs\comfyui.log -Tail 60; throw "ComfyUI non risulta attivo" }
+          if (-not $ok) { throw "ComfyUI non risulta attivo al secondo avvio" }
       - name: Log
         if: always()
         shell: powershell

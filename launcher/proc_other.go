@@ -12,6 +12,7 @@ import (
 
 func hideWindow(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
 func initJob()                 {}
+func newConsole(*exec.Cmd)     {}
 func attachToJob(*exec.Cmd)    {}
 
 func killTree(pid int) {

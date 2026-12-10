@@ -215,6 +215,85 @@ func comfyArgs(in []string) []string {
 	return out
 }
 
+// comfyStale: ComfyUI installato con DirectML (fino alla 1.35), che ComfyUI 0.47 non supporta piu.
+func comfyStale(e LockEntry) bool {
+	if e.Backend == "directml" {
+		return true
+	}
+	for _, a := range e.LaunchArgs {
+		if a == "--directml" || strings.HasPrefix(a, "--directml=") {
+			return true
+		}
+	}
+	return false
+}
+
+func repairScript() string {
+	p := filepath.Join(appRoot, "installer", "repair_comfyui.ps1")
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	return p
+}
+
+func comfyService(e LockEntry) *Service {
+	args := append([]string{e.Python, filepath.Join(e.Path, "main.py")}, comfyArgs(e.LaunchArgs)...)
+	args = append(args, "--output-directory", filepath.Join(dataPath("cache"), "comfyui_output"))
+	s := &Service{
+		Name: "comfyui", Cmd: args, Dir: e.Path, Optional: true,
+		Env:       []string{"TORCH_HOME=" + filepath.Join(dataPath("models"), "torch"), "PYTHONUTF8=1"},
+		HealthURL: strings.TrimSuffix(settings.Services.ComfyURL, "/") + "/system_stats",
+	}
+	s.state = stPending
+	if settings.Offline {
+		s.Env = append(s.Env, "HF_HUB_OFFLINE=1", "TRANSFORMERS_OFFLINE=1", "HF_DATASETS_OFFLINE=1",
+			"HF_HUB_DISABLE_TELEMETRY=1", "DO_NOT_TRACK=1")
+	}
+	return s
+}
+
+var comfyRepairPending bool
+
+// repairComfy: con il collegamento del desktop AVVIA.bat non viene eseguito, quindi e il launcher a riparare
+// ComfyUI: apre una finestra con installer/repair_comfyui.ps1 e, quando ha finito, avvia ComfyUI.
+func repairComfy() {
+	if !comfyRepairPending {
+		return
+	}
+	comfyRepairPending = false
+	event("ComfyUI e installato con DirectML (non piu supportato): riparazione automatica in una finestra separata, poi ComfyUI parte da solo")
+	say("  [!] ComfyUI va riparato: si apre una finestra separata (10-15 minuti la prima volta)")
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", repairScript(), "-DaLauncher")
+	cmd.Dir = appRoot
+	cmd.Env = append(os.Environ(), "LACS_HOME="+home)
+	newConsole(cmd)
+	if err := cmd.Run(); err != nil {
+		event("Riparazione di ComfyUI non riuscita (%v): vedi %s", err, filepath.Join(logsDir, "repair.log"))
+		return
+	}
+	var fresh Lock
+	if err := loadJSON(filepath.Join(dataPath("tools"), "components.lock.json"), &fresh); err != nil {
+		event("components.lock.json non leggibile dopo la riparazione: %v", err)
+		return
+	}
+	e, ok := fresh.Components["comfyui"]
+	if !ok || e.Python == "" || comfyStale(e) {
+		event("ComfyUI non risulta riparato: vedi %s", filepath.Join(logsDir, "repair.log"))
+		return
+	}
+	s := comfyService(e)
+	services = append(services, s)
+	if err := s.start(); err != nil {
+		event("%v", err)
+		return
+	}
+	if waitHealthy(s, 240*time.Second) {
+		event("ComfyUI riparato e pronto")
+	} else {
+		s.setState(stUnhealthy, "comfyui non risponde dopo la riparazione")
+	}
+}
+
 func buildServices() {
 	services = nil
 	py := venvPython("app")
@@ -235,16 +314,12 @@ func buildServices() {
 		})
 	}
 	if e, ok := lock.Components["comfyui"]; ok && e.Python != "" {
-		if e.Backend == "directml" {
-			event("ComfyUI e installato con DirectML, che ComfyUI 0.47 non supporta piu: lancia RIPARA_COMFYUI.bat (o AVVIA.bat, che lo ripara da solo)")
+		if comfyStale(e) && repairScript() != "" {
+			// ComfyUI della 1.35 (DirectML): non puo partire; lo ripara repairComfy dopo l'avvio dello Studio
+			comfyRepairPending = true
+		} else {
+			services = append(services, comfyService(e))
 		}
-		args := append([]string{e.Python, filepath.Join(e.Path, "main.py")}, comfyArgs(e.LaunchArgs)...)
-		args = append(args, "--output-directory", filepath.Join(dataPath("cache"), "comfyui_output"))
-		services = append(services, &Service{
-			Name: "comfyui", Cmd: args, Dir: e.Path, Optional: true,
-			Env:       []string{"TORCH_HOME=" + filepath.Join(dataPath("models"), "torch"), "PYTHONUTF8=1"},
-			HealthURL: strings.TrimSuffix(settings.Services.ComfyURL, "/") + "/system_stats",
-		})
 	}
 	// /api/system/health e leggero (non scansiona il database come /api/system/info)
 	services = append(services, &Service{
@@ -728,6 +803,7 @@ func main() {
 		os.Exit(1)
 	}
 	setOverall("ready")
+	go repairComfy()
 	fmt.Printf("\n  Studio pronto su %s\n", appURL())
 	if !*noBrowser {
 		openBrowser(appURL())

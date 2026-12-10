@@ -27,6 +27,11 @@ func hideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
 }
 
+// newConsole: finestra di console propria e visibile (riparazione di ComfyUI con il suo avanzamento).
+func newConsole(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000010} // CREATE_NEW_CONSOLE
+}
+
 // Job Object con KILL_ON_JOB_CLOSE: se il launcher viene chiuso o termina in modo anomalo,
 // Windows termina automaticamente tutti i processi figli (nessun processo orfano).
 type ioCounters struct{ a, b, c, d, e, f uint64 }

@@ -165,3 +165,7 @@ button.danger { background: linear-gradient(90deg, #7a1f1f, #a83232); }
 .next-step .warn { background: #4a3a10; border-left: 4px solid #f0b429; padding: 8px 12px; margin-bottom: 8px; border-radius: 6px; }
 .next-step .warn a { color: #ffd166; }
 details.concept { margin: 8px 0; } details.concept p { white-space: pre-wrap; color: #cfe0f5; }
+
+/* logo SV di Stefano Viappiani accanto al nome */
+h2.brand { display: flex; align-items: center; gap: 10px; }
+h2.brand img { width: 40px; height: 40px; border-radius: 9px; }
