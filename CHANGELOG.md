@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.36.4 - 11 dicembre 2026 - Diagnosi e riparazione di ComfyUI dall'app
+
+### Nuovo
+- Sistema > Motori: riquadro ComfyUI con causa del mancato avvio (riconosce DirectML, errori PyTorch ROCm/CUDA,
+  pacchetti mancanti, porta occupata, blocchi dell'antivirus), cosa fare, PyTorch e argomenti in uso, stato nel
+  launcher e log dell'ultimo avvio e della riparazione.
+- Pulsanti RIAVVIA COMFYUI, RIPARA COMFYUI e RIPARA COMFYUI (CPU): la riparazione si apre in una finestra separata
+  e al termine ComfyUI riparte da solo con i nuovi argomenti; COPIA DIAGNOSI copia tutto da incollare in chat.
+- Nella barra laterale "comfyui: NON ATTIVO" porta a questa diagnosi ("perche?").
+- Launcher: arresto di un singolo servizio (/v1/services/{nome}/stop); il riavvio di ComfyUI rilegge
+  l'installazione e lo aggiunge se non era tra i servizi avviati.
+
 ## 1.36.3 - 11 dicembre 2026 - Pipeline del fumetto e messaggi del controllo qualita
 
 ### Corretto

@@ -284,8 +284,25 @@ func controlHandler(token string) http.Handler {
 		path := filepath.Join(logsDir, name+".log")
 		writeJSON(w, 200, map[string]any{"name": name, "path": path, "lines": tailFile(path, n)})
 	})
+	mux.HandleFunc("POST /v1/services/{name}/stop", func(w http.ResponseWriter, r *http.Request) {
+		s := serviceByName(r.PathValue("name"))
+		if s == nil {
+			writeJSON(w, 404, map[string]string{"error": "servizio sconosciuto"})
+			return
+		}
+		s.mu.Lock()
+		done := s.done
+		s.mu.Unlock()
+		s.stop()
+		waitDone(done, 15*time.Second)
+		event("%s: arrestato su richiesta", s.Name)
+		writeJSON(w, 200, map[string]any{"ok": true, "service": s.Name})
+	})
 	mux.HandleFunc("POST /v1/services/{name}/restart", func(w http.ResponseWriter, r *http.Request) {
 		s := serviceByName(r.PathValue("name"))
+		if s == nil && r.PathValue("name") == "comfyui" {
+			s = addComfyFromLock() // installato o riparato dopo l'avvio dello Studio
+		}
 		if s == nil {
 			writeJSON(w, 404, map[string]string{"error": "servizio sconosciuto"})
 			return

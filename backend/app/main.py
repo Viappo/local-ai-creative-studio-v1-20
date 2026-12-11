@@ -12,7 +12,7 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -2915,6 +2915,38 @@ def backups_restore(bid: str, x: RestoreIn):
 @app.delete("/api/system/backups/{bid}")
 def backups_delete(bid: str):
     return {"ok": backup.delete(bid)}
+
+
+@app.get("/api/system/comfyui/diagnosis")
+def comfy_diagnosis():
+    from . import comfy_doctor
+
+    return comfy_doctor.diagnose()
+
+
+@app.get("/api/system/comfyui/report", response_class=PlainTextResponse)
+def comfy_report():
+    from . import comfy_doctor
+
+    return comfy_doctor.report_text()
+
+
+@app.post("/api/system/comfyui/restart")
+def comfy_restart():
+    from . import comfy_doctor
+
+    return comfy_doctor.restart()
+
+
+class ComfyRepairIn(BaseModel):
+    cpu: bool = False
+
+
+@app.post("/api/system/comfyui/repair")
+def comfy_repair(x: ComfyRepairIn):
+    from . import comfy_doctor
+
+    return comfy_doctor.repair(x.cpu)
 
 
 @app.get("/api/system/diagnostics")

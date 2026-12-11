@@ -254,6 +254,29 @@ func comfyService(e LockEntry) *Service {
 
 var comfyRepairPending bool
 
+func freshComfyEntry() (LockEntry, bool) {
+	var fresh Lock
+	if err := loadJSON(filepath.Join(dataPath("tools"), "components.lock.json"), &fresh); err != nil {
+		return LockEntry{}, false
+	}
+	e, ok := fresh.Components["comfyui"]
+	if !ok || e.Python == "" || comfyStale(e) {
+		return LockEntry{}, false
+	}
+	return e, true
+}
+
+// addComfyFromLock: ComfyUI non era tra i servizi all'avvio (non installato o da riparare): lo aggiunge ora.
+func addComfyFromLock() *Service {
+	e, ok := freshComfyEntry()
+	if !ok {
+		return nil
+	}
+	s := comfyService(e)
+	services = append(services, s)
+	return s
+}
+
 // repairComfy: con il collegamento del desktop AVVIA.bat non viene eseguito, quindi e il launcher a riparare
 // ComfyUI: apre una finestra con installer/repair_comfyui.ps1 e, quando ha finito, avvia ComfyUI.
 func repairComfy() {
@@ -486,6 +509,15 @@ func (s *Service) restart() error {
 	s.stopped = false
 	s.lastError = ""
 	s.mu.Unlock()
+	if s.Name == "comfyui" {
+		// dopo una riparazione PyTorch e gli argomenti di avvio possono essere cambiati: si rilegge il lock
+		if e, ok := freshComfyEntry(); ok {
+			ns := comfyService(e)
+			s.mu.Lock()
+			s.Cmd, s.Dir, s.Env = ns.Cmd, ns.Dir, ns.Env
+			s.mu.Unlock()
+		}
+	}
 	event("%s: riavvio richiesto", s.Name)
 	return s.start()
 }

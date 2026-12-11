@@ -54,13 +54,44 @@ async function verify() {
 }
 
 async function loadProv() {
+  $("#prov").innerHTML = `<div id="comfyDoc" class="card"><h2>ComfyUI</h2><p class="muted">Controllo in corso...</p></div><div id="provList"></div>`;
+  loadComfyDoc().catch((e) => ($("#comfyDoc").innerHTML = `<h2>ComfyUI</h2><p>${esc(e.message)}</p>`));
   const p = await api("/api/system/providers");
   const wf = await api("/api/system/workflows");
-  $("#prov").innerHTML = `<h2>Motori (Provider Layer)</h2><table class="t"><tr><th>Motore</th><th>Stato</th><th>Capacita</th><th>Licenza</th><th>Dettagli</th></tr>
+  $("#provList").innerHTML = `<h2>Motori (Provider Layer)</h2><table class="t"><tr><th>Motore</th><th>Stato</th><th>Capacita</th><th>Licenza</th><th>Dettagli</th></tr>
     ${Object.entries(p).map(([k, v]) => `<tr><td><b>${esc(v.engine)}</b></td><td>${pill(!!v.ok, v.ok ? "attivo" : "non attivo")}</td>
       <td>${v.capabilities.map((c) => `<span class="pill">${esc(c)}</span>`).join("")}</td><td>${esc(v.license)}</td>
       <td class="muted">${esc(v.version || v.error || "")} ${v.models ? esc(v.models.join(", ")) : ""}</td></tr>`).join("")}</table>
     <h3>Workflow di libreria</h3><table class="t">${wf.map((w) => `<tr><td><b>${esc(w.name)}</b> v${esc(w.version)}</td><td>${esc(w.description)}</td><td>${esc(w.license)}</td></tr>`).join("")}</table>`;
+}
+
+// Diagnosi di ComfyUI: causa, cosa fare, pulsanti e log, senza cercare file sul disco
+async function loadComfyDoc() {
+  const d = await api("/api/system/comfyui/diagnosis");
+  const i = d.install || {};
+  const btns = d.ok ? `<button onclick="comfyRestart()">RIAVVIA COMFYUI</button>` :
+    `<button onclick="comfyRestart()">RIAVVIA COMFYUI</button>` +
+    (d.can_repair ? `<button onclick="comfyRepair(false)">RIPARA COMFYUI</button><button onclick="comfyRepair(true)">RIPARA COMFYUI (CPU)</button>` : "");
+  $("#comfyDoc").innerHTML = `<h2>ComfyUI ${pill(d.ok, d.ok ? "attivo" : "non attivo")}</h2>
+    <p><b>Causa:</b> ${esc(d.cause || "-")}</p>
+    ${d.action ? `<p><b>Cosa fare:</b> ${esc(d.action)}</p>` : ""}
+    <p class="muted">PyTorch ${esc(i.pytorch || "-")} (${esc(i.backend || "-")}) · argomenti: ${esc((i.argomenti || []).join(" "))}
+      · nello Studio: ${esc(d.launcher ? d.launcher.state + (d.launcher.last_error ? " - " + d.launcher.last_error : "") : "-")}</p>
+    <div class="row" style="flex:0 0 auto">${btns}<button onclick="comfyCopy()">COPIA DIAGNOSI</button></div>
+    <details><summary>Log dell'ultimo avvio (${d.log_comfyui.length} righe)</summary><pre style="max-height:300px;overflow:auto">${esc(d.log_comfyui.join("\n"))}</pre></details>
+    ${d.log_riparazione.length ? `<details><summary>Log della riparazione</summary><pre style="max-height:300px;overflow:auto">${esc(d.log_riparazione.join("\n"))}</pre></details>` : ""}`;
+}
+async function comfyRestart() { const r = await api("/api/system/comfyui/restart", { method: "POST" }); showError(r.message); setTimeout(loadComfyDoc, 5000); }
+async function comfyRepair(cpu) {
+  if (!confirm(cpu ? "Rifare l'ambiente di ComfyUI per la CPU (lento ma stabile)?" : "Rifare l'ambiente di ComfyUI (10-15 minuti)?")) return;
+  const r = await api("/api/system/comfyui/repair", { json: { cpu } });
+  showError(r.message);
+  setTimeout(loadComfyDoc, 3000);
+}
+async function comfyCopy() {
+  const t = await api("/api/system/comfyui/report");
+  try { await navigator.clipboard.writeText(t); showError("Diagnosi copiata: incollala nella chat con Ctrl+V"); }
+  catch (e) { const w = window.open("", "_blank"); if (w) w.document.body.innerText = t; else showError(t.slice(0, 1500)); }
 }
 
 let current = null;

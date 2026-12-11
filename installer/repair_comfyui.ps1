@@ -7,6 +7,7 @@
 #>
 param(
     [switch]$SeServe,
+    [switch]$Forza,      # dall'app (Sistema > Motori): ripara anche se l'installazione sembra a posto
     [switch]$DaLauncher, # lanciato dallo Studio (collegamento del desktop): lo Studio resta aperto
     [string]$Gpu,        # solo per le prove: nome GPU da simulare (es. "AMD Radeon RX 6600")
     [string]$Backend     # solo per le prove: cuda, directml, cpu
@@ -15,13 +16,13 @@ param(
 
 $logDir = Get-DataPath 'logs'
 Read-Lock | Out-Null
-if (($SeServe -or $DaLauncher) -and -not (Test-ComfyStale)) { exit 0 }
+if (($SeServe -or $DaLauncher) -and -not $Forza -and -not (Test-ComfyStale)) { exit 0 }
 if (-not (Get-LockEntry 'comfyui')) { Write-Host '  ComfyUI non e installato: usa INSTALLA.bat'; exit 0 }
 Start-Transcript -Path (Join-Path $logDir 'repair.log') -Append | Out-Null
 try {
     Write-Host ""
     Write-Host "  LOCAL AI CREATIVE STUDIO - RIPARAZIONE DI COMFYUI" -ForegroundColor Cyan
-    if ($SeServe -or $DaLauncher) { Write-Info 'ComfyUI era installato con DirectML, che la versione attuale non supporta: lo sistemo (una volta sola).' }
+    if (($SeServe -or $DaLauncher) -and -not $Forza) { Write-Info 'ComfyUI era installato con DirectML, che la versione attuale non supporta: lo sistemo (una volta sola).' }
     if (-not $DaLauncher) { Stop-Studio }   # dal launcher ComfyUI non e avviato: lo Studio resta aperto
     $gpuInfo = Get-GpuSummary
     if (-not $Gpu -and $env:LACS_PROVA_GPU) { $Gpu = $env:LACS_PROVA_GPU }              # solo prove automatiche

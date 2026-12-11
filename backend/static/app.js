@@ -14,7 +14,7 @@ async function health() {
   let h = await api("/api/health");
   lastHealth = h;
   q("#health").innerHTML = Object.entries(h)
-    .map(([k, v]) => `<div class="${esc(v.ok ? "ok" : "bad")}" title="${esc(v.error || v.version || "")}">● ${esc(k)}: ${esc(v.ok ? "OK" : "NON ATTIVO")}</div>`)
+    .map(([k, v]) => `<div class="${esc(v.ok ? "ok" : "bad")}" title="${esc(v.error || v.version || "")}"${!v.ok && k === "comfyui" ? ` style="cursor:pointer" onclick="location.href='/static/system.html?tab=prov'"` : ""}>● ${esc(k)}: ${esc(v.ok ? "OK" : "NON ATTIVO")}${!v.ok && k === "comfyui" ? " <u>perché?</u>" : ""}</div>`)
     .join("");
 }
 async function list() {

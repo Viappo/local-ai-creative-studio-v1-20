@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "release": "1.36.3",
+  "release": "1.36.4",
   "source": "stime dal manifest (components.json, requirements)",
   "levels": {
     "ok": "Compatibile",
