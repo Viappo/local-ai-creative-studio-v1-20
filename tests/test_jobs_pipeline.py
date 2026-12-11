@@ -83,3 +83,18 @@ def test_second_pipeline_conflict(project):
     pipelines.start(p["id"])
     with pytest.raises(Conflict):
         pipelines.start(p["id"])
+
+
+def test_comic_pipeline_stops_at_drawings_when_comfyui_is_down(project, fake_llm):
+    from backend.app import quality
+
+    p = project(kind="comic")
+    pipelines.start(p["id"])
+    _drain()
+    st = {r["queue"]: r for r in core.rows("SELECT queue,status,error FROM jobs WHERE project_id=?", (p["id"],))}
+    assert st["text-high"]["status"] == "completed"
+    assert st["image-gpu"]["status"] == "blocked" and "ComfyUI non e attivo" in st["image-gpu"]["error"]
+    assert st["export"]["status"] == "blocked" and "image-gpu" in st["export"]["error"]
+    q = quality.run(p["id"])
+    msg = quality.blocking_message(q)
+    assert "vignette non ancora disegnate" in msg and "ComfyUI non e attivo" in msg

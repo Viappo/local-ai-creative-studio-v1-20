@@ -19,6 +19,18 @@ def _image(p):
 
         comics.plan(p["id"], 8, 4)
         writer.write_comic_script(p["id"])
+    from . import providers
+
+    h = providers.comfyui().health()
+    if not h.get("ok"):
+        # senza ComfyUI le vignette fallirebbero tutte e la consegna verrebbe bloccata dal controllo qualita:
+        # meglio fermarsi qui e dire cosa fare
+        raise EngineNotInstalled(
+            "ComfyUI non e attivo: le vignette non possono essere disegnate"
+            + (f" ({h['error']})" if h.get("error") else ""),
+            hint="Controlla Sistema > Motori. Quando ComfyUI e attivo premi di nuovo AVVIA PIPELINE: "
+            "testi e sceneggiatura gia scritti non vengono rifatti.",
+        )
     wf = workflow_library.default_for("comic_panel", p["id"])
     missing = workflow_library.missing_models(wf)
     if missing:

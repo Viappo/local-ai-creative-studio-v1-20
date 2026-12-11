@@ -2771,7 +2771,7 @@ def book_export(pid: str, x: BookExportIn):
     if not q["passed"]:
         from .errors import InvalidInput
 
-        raise InvalidInput("Quality gate bloccante non superato", details={"checks": q["checks"]})
+        raise InvalidInput(quality.blocking_message(q), details={"checks": q["checks"]})
     return {"deliverables": exporters.book(pid, x.cover_asset_id, x.print_cover), "quality": q}
 
 

@@ -332,6 +332,59 @@ MEDIA = [
     ("unresolved", "testo"),
     ("isbn", "testo"),
 ]
+def _comfy_down() -> bool:
+    try:
+        from . import providers
+
+        return not providers.comfyui().health().get("ok")
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _explain(c: dict, checks: list) -> str:
+    d = c.get("details") or {}
+    t = c["type"]
+    if t == "visual_qa":
+        no_img = next((x["details"].get("without_image", 0) for x in checks if x["type"] == "comic_panels_images"), 0)
+        parts = []
+        if no_img:
+            parts.append(f"{no_img} vignette non ancora disegnate")
+            parts.append(
+                "ComfyUI non e attivo: avvialo (Sistema > Motori), poi premi GENERA FUMETTO BATCH"
+                if _comfy_down()
+                else "premi GENERA FUMETTO BATCH per disegnarle"
+            )
+        other = (d.get("failed") or 0) - no_img
+        if other > 0:
+            parts.append(f"{other} vignette con difetti: aprile in EDITOR TAVOLE e rigenerale")
+        return "; ".join(parts) or "vignette con difetti: dettagli in QUALITY CHECK"
+    if t == "asset_integrity":
+        out = []
+        if d.get("missing"):
+            out.append("file mancanti (" + ", ".join(d["missing"][:3]) + "): ricollega il disco o rigenerali")
+        if d.get("corrupted"):
+            out.append("file alterati (" + ", ".join(d["corrupted"][:3]) + "): rigenerali o ripristina un backup")
+        return "; ".join(out)
+    if t == "narrative_structure":
+        return "il progetto non ha ancora capitoli o tavole: premi PIANIFICA PRODUZIONE o SCRIVI CON IA LOCALE"
+    if t == "project_fields":
+        return "mancano il titolo o la descrizione del progetto"
+    if t == "isbn":
+        return f"l'ISBN {d.get('isbn')} non e valido"
+    probs = d.get("problems") or d.get("motivo")
+    if probs:
+        return probs if isinstance(probs, str) else "; ".join(str(x) for x in probs[:3])
+    return "dettagli in QUALITY CHECK"
+
+
+def blocking_message(q: dict) -> str:
+    """Messaggio per chi usa lo Studio: cosa blocca la consegna e come risolverlo."""
+    bad = [c for c in q["checks"] if c["status"] == FAILED]
+    lines = ["La consegna e bloccata dal controllo qualita. Da sistemare:"]
+    lines += [f"- {c['label']}: {_explain(c, q['checks'])}" for c in bad]
+    return "\n".join(lines)
+
+
 LABELS = {
     "project_fields": "Dati del progetto",
     "story_bible": "Story Bible",

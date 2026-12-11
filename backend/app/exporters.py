@@ -609,7 +609,7 @@ def run(pid):
     p = core.require_project(pid)
     q = quality.run(pid)
     if not q["passed"]:
-        raise InvalidInput("Quality gate bloccante non superato", details={"checks": q["checks"]})
+        raise InvalidInput(quality.blocking_message(q), details={"checks": q["checks"]})
     if p["kind"] == "book":
         out = book(pid)
     elif p["kind"] == "comic":

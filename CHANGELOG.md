@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.36.3 - 11 dicembre 2026 - Pipeline del fumetto e messaggi del controllo qualita
+
+### Corretto
+- AVVIA PIPELINE su un fumetto con ComfyUI spento arrivava fino alla consegna e poi si fermava con
+  "Quality gate bloccante non superato", senza dire perche. Ora la pipeline si ferma al passo dei disegni con
+  "ComfyUI non e attivo: le vignette non possono essere disegnate" e cosa fare; i passi successivi restano in
+  attesa di quella fase.
+- Il blocco del controllo qualita elenca cosa blocca la consegna e come risolverlo (per esempio "32 vignette non
+  ancora disegnate: ComfyUI non e attivo, avvialo da Sistema > Motori e poi premi GENERA FUMETTO BATCH").
+
 ## 1.36.2 - 10 dicembre 2026 - Riparazione di ComfyUI anche dal collegamento del desktop, logo SV
 
 ### Corretto
