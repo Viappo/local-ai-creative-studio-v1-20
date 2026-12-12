@@ -19,17 +19,16 @@ def _image(p):
 
         comics.plan(p["id"], 8, 4)
         writer.write_comic_script(p["id"])
-    from . import providers
+    from . import comfy_runtime, providers
 
-    h = providers.comfyui().health()
-    if not h.get("ok"):
-        # senza ComfyUI le vignette fallirebbero tutte e la consegna verrebbe bloccata dal controllo qualita:
-        # meglio fermarsi qui e dire cosa fare
+    if not comfy_runtime.ensure_running():
+        # ComfyUI spento e non riavviabile (riavvio, modalita sicura e CPU provati): ci si ferma qui con il motivo
+        h = providers.comfyui().health()
         raise EngineNotInstalled(
             "ComfyUI non e attivo: le vignette non possono essere disegnate"
             + (f" ({h['error']})" if h.get("error") else ""),
-            hint="Controlla Sistema > Motori. Quando ComfyUI e attivo premi di nuovo AVVIA PIPELINE: "
-            "testi e sceneggiatura gia scritti non vengono rifatti.",
+            hint="Controlla Sistema > Motori > ComfyUI. Quando ComfyUI e attivo premi RIPROVA o AVVIA PIPELINE: "
+            "testi e vignette gia fatti non vengono rifatti.",
         )
     wf = workflow_library.default_for("comic_panel", p["id"])
     missing = workflow_library.missing_models(wf)
@@ -37,7 +36,7 @@ def _image(p):
         raise EngineNotInstalled(
             "Modelli immagine mancanti: " + ", ".join(missing), hint="Profilo COMIC in AGGIORNA.bat"
         )
-    b = comic_batch.create(p["id"], wf["id"], {"skip_generated": True})
+    b = comic_batch.reuse_or_create(p["id"], wf["id"], {"skip_generated": True})
     return {"batch_id": b["id"], "panels": b["total_panels"], "note": "Batch in coda: avanzamento nella pagina Batch"}
 
 

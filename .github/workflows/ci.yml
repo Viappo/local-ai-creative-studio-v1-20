@@ -283,6 +283,35 @@ jobs:
             & bin\StudioLauncher.exe -stop
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           }
+      - name: Modalita sicura - lo Studio riavvia ComfyUI con gli argomenti nuovi (supervisore desktop)
+        shell: powershell
+        run: |
+          $env:LACS_CONTROL_TOKEN = 'prova-token-0123456789abcdef'
+          $p = Start-Process -PassThru -FilePath bin\StudioLauncher.exe -ArgumentList '-desktop'
+          $api = 'http://127.0.0.1:8080/api'
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 5; try { $ok = [bool](Invoke-RestMethod "$api/system/providers" -TimeoutSec 10).comfyui.ok } catch { } }
+          if (-not $ok) { throw "ComfyUI non attivo" }
+          try {
+            $py = 'C:\lacs-home\tools\venvs\app\Scripts\python.exe'
+            # come dopo un blocco della GPU: argomenti piu sicuri nel lock (validi anche su CPU)
+            & $py -c "from backend.app import comfy_runtime as r, settings; import json; f=settings.path('tools')/'components.lock.json'; l=json.loads(f.read_text(encoding='utf-8')); e=l['components']['comfyui']; e['launch_args'] += ['--use-split-cross-attention','--fp32-vae','--disable-smart-memory']; e['fallback_level']=1; r._write(l)"
+            $r = Invoke-RestMethod -Method Post "$api/system/comfyui/restart"
+            $r | ConvertTo-Json
+            if (-not $r.ok) { throw "riavvio non accettato" }
+            Start-Sleep 5
+            $ok = $false
+            for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 5; try { $ok = [bool](Invoke-RestMethod "$api/system/providers" -TimeoutSec 10).comfyui.ok } catch { } }
+            if (-not $ok) { Get-Content C:\lacs-home\logs\comfyui.log -Tail 40; throw "ComfyUI non e ripartito" }
+            $cmd = (Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*main.py*8188*' }).CommandLine
+            $cmd
+            if ($cmd -notlike '*--use-split-cross-attention*') { throw "ComfyUI non e ripartito con gli argomenti nuovi" }
+            $d = Invoke-RestMethod "$api/system/comfyui/diagnosis"
+            "Modalita: $($d.modalita) - livello $($d.livello)"
+          } finally {
+            & bin\StudioLauncher.exe -stop
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
       - name: Log
         if: always()
         shell: powershell

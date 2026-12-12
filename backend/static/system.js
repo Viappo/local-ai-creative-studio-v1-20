@@ -72,16 +72,19 @@ async function loadComfyDoc() {
   const btns = d.ok ? `<button onclick="comfyRestart()">RIAVVIA COMFYUI</button>` :
     `<button onclick="comfyRestart()">RIAVVIA COMFYUI</button>` +
     (d.can_repair ? `<button onclick="comfyRepair(false)">RIPARA COMFYUI</button><button onclick="comfyRepair(true)">RIPARA COMFYUI (CPU)</button>` : "");
+  const gpuBtn = d.livello > 0 && d.gpu_disponibile ? `<button onclick="comfyRetryGpu()">RIPROVA LA GPU</button>` : "";
   $("#comfyDoc").innerHTML = `<h2>ComfyUI ${pill(d.ok, d.ok ? "attivo" : "non attivo")}</h2>
     <p><b>Causa:</b> ${esc(d.cause || "-")}</p>
     ${d.action ? `<p><b>Cosa fare:</b> ${esc(d.action)}</p>` : ""}
     <p class="muted">PyTorch ${esc(i.pytorch || "-")} (${esc(i.backend || "-")}) · argomenti: ${esc((i.argomenti || []).join(" "))}
       · nello Studio: ${esc(d.launcher ? d.launcher.state + (d.launcher.last_error ? " - " + d.launcher.last_error : "") : "-")}</p>
-    <div class="row" style="flex:0 0 auto">${btns}<button onclick="comfyCopy()">COPIA DIAGNOSI</button></div>
+    ${d.livello > 0 ? `<p><b>Modalita:</b> ${esc(d.modalita)} (passata da sola dopo un blocco della GPU: ${esc(d.ripiego || "-")})</p>` : ""}
+    <div class="row" style="flex:0 0 auto">${btns}${gpuBtn}<button onclick="comfyCopy()">COPIA DIAGNOSI</button></div>
     <details><summary>Log dell'ultimo avvio (${d.log_comfyui.length} righe)</summary><pre style="max-height:300px;overflow:auto">${esc(d.log_comfyui.join("\n"))}</pre></details>
     ${d.log_riparazione.length ? `<details><summary>Log della riparazione</summary><pre style="max-height:300px;overflow:auto">${esc(d.log_riparazione.join("\n"))}</pre></details>` : ""}`;
 }
 async function comfyRestart() { const r = await api("/api/system/comfyui/restart", { method: "POST" }); showError(r.message); setTimeout(loadComfyDoc, 5000); }
+async function comfyRetryGpu() { const r = await api("/api/system/comfyui/retry-gpu", { method: "POST" }); showError(r.message); setTimeout(loadComfyDoc, 5000); }
 async function comfyRepair(cpu) {
   if (!confirm(cpu ? "Rifare l'ambiente di ComfyUI per la CPU (lento ma stabile)?" : "Rifare l'ambiente di ComfyUI (10-15 minuti)?")) return;
   const r = await api("/api/system/comfyui/repair", { json: { cpu } });

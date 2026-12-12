@@ -119,6 +119,10 @@ def run(
     lic = asset_license or meta.get("license") or "generated-local"
     pre = resources.preflight(wf["name"], required_models(wf))
     with resources.gpu_slot(wf["name"], project_id):
+        try:  # il modello di testo di Ollama occupa VRAM (qwen3:8b ~6 GB): su schede da 8 GB SDXL non ci sta insieme
+            providers.ollama().unload_all()
+        except Exception:  # noqa: BLE001 - Ollama spento o non installato: niente da liberare
+            pass
         r = _run_comfy(project_id, wf, g, timeout, vals, lic)
     if pre["warnings"]:
         extra_meta = {**(extra_meta or {}), "resource_warnings": pre["warnings"]}

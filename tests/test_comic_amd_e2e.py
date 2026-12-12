@@ -125,3 +125,86 @@ def test_film_on_nvidia_laptop_generates_video(project, fake_llm, fake_comfy, mo
     _drain()
     st = {r["queue"]: r for r in core.rows("SELECT queue,status,error FROM jobs WHERE project_id=?", (p["id"],))}
     assert st["video-gpu"]["status"] == "completed", st["video-gpu"]["error"]
+
+
+def _gpu_crashes(fake_comfy, monkeypatch, n):
+    """Le prime n vignette fanno crollare la GPU come sulla RX 6600 (hipErrorLaunchFailure)."""
+    from backend.app import comfy_doctor, providers
+    from backend.app.errors import ProviderError
+
+    c = providers.comfyui()
+    orig = c.execute
+    state = {"crashes": 0, "restarts": 0}
+
+    def execute(job, *a, **k):
+        if state["crashes"] < n:
+            state["crashes"] += 1
+            raise ProviderError("Errore durante l'esecuzione del workflow: CUDA error: unspecified launch failure "
+                                "Search for `hipErrorLaunchFailure'")
+        return orig(job, *a, **k)
+
+    monkeypatch.setattr(c, "execute", execute)
+    monkeypatch.setattr(comfy_doctor, "_supervisor", lambda: {"control_url": "x", "token": "y"})
+
+    def restart():
+        state["restarts"] += 1
+        return {"ok": True, "message": "riavvio"}
+
+    monkeypatch.setattr(comfy_doctor, "restart", restart)
+    return state
+
+
+def _lock_args(backend, args):
+    f = settings.path("tools") / "components.lock.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"components": {"comfyui": {"backend": backend, "python": "x", "launch_args": args}}}),
+                 encoding="utf-8")
+
+
+@pytest.mark.parametrize("crashes,level,width", [(1, 1, 896), (2, 2, 640)])
+def test_gpu_crash_falls_back_and_finishes_comic(project, fake_llm, fake_comfy, monkeypatch, crashes, level, width):
+    from backend.app import comfy_runtime
+
+    monkeypatch.setattr(compat, "machine", lambda force=False: AMD)
+    base = ["--listen", "127.0.0.1", "--port", "8188", "--disable-auto-launch"]
+    _lock_args("rocm", base + ["--force-fp16"])
+    _realistic(fake_comfy, monkeypatch)
+    state = _gpu_crashes(fake_comfy, monkeypatch, crashes)
+    p = project(kind="comic")
+    pipelines.start(p["id"])
+    _drain()
+    jobs = core.rows("SELECT queue,status,error FROM jobs WHERE project_id=?", (p["id"],))
+    assert {j["status"] for j in jobs} == {"completed"}, jobs
+    assert state["restarts"] == crashes
+    e = comfy_runtime.entry()
+    assert comfy_runtime.level() == level and e["gpu_launch_args"] == base + ["--force-fp16"]
+    if level == 1:
+        assert "--use-split-cross-attention" in e["launch_args"] and "--force-fp16" in e["launch_args"]
+    else:
+        assert e["launch_args"] == base + ["--cpu"] and e["backend"] == "cpu"
+    widths = {n["inputs"].get("width") for g in fake_comfy.graphs for n in g.values() if "width" in n.get("inputs", {})}
+    assert width in widths
+    panels = core.rows(
+        "SELECT p.asset_id FROM comic_panels p JOIN comic_pages g ON g.id=p.page_id WHERE g.project_id=?", (p["id"],)
+    )
+    assert all(x["asset_id"] for x in panels)
+    # RIPROVA LA GPU torna agli argomenti dell'installazione
+    from backend.app import comfy_doctor
+
+    comfy_doctor.retry_gpu()
+    assert comfy_runtime.level() == 0 and comfy_runtime.entry()["launch_args"] == base + ["--force-fp16"]
+
+
+def test_pipeline_resumes_paused_batch_instead_of_new_one(project, fake_llm, fake_comfy, monkeypatch):
+    monkeypatch.setattr(compat, "machine", lambda force=False: AMD)
+    _realistic(fake_comfy, monkeypatch)
+    p = project(kind="comic")
+    from backend.app import comics
+
+    comics.plan(p["id"], 2, 2)
+    b = comic_batch.create(p["id"], None, {})
+    core.exec("UPDATE comic_batch_runs SET status='paused',error='vecchio errore' WHERE id=?", (b["id"],))
+    pipelines.start(p["id"])
+    _drain()
+    rows = core.rows("SELECT status FROM comic_batch_runs WHERE project_id=?", (p["id"],))
+    assert [r["status"] for r in rows] == ["completed"]

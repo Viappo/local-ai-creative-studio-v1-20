@@ -32,8 +32,8 @@ KNOWN = [
 ]
 ACTIONS = {
     "repair": "Premi RIPARA COMFYUI: rifa l'ambiente (PyTorch per la tua GPU, oppure CPU) e lo riavvia.",
-    "repair_cpu": "Premi RIPARA COMFYUI (CPU): ComfyUI funzionera sulla CPU, piu lento ma stabile. "
-    "Poi aggiorna il driver AMD Adrenalin e riprova RIPARA COMFYUI per usare la GPU.",
+    "repair_cpu": "Lo Studio passa da solo alla GPU in modalita sicura e, se serve, alla CPU (piu lenta ma stabile). "
+    "Dopo un aggiornamento del driver premi RIPROVA LA GPU.",
     "restart": "Chiudi i programmi che usano la GPU o la porta 8188 e premi RIAVVIA COMFYUI.",
     "defender": "Esegui INSTALLA.bat -EsclusioneDefender (oppure aggiungi l'esclusione in Sicurezza di Windows).",
     "install": "ComfyUI non e installato: esegui AGGIORNA.bat -Profili COMIC.",
@@ -130,6 +130,9 @@ def diagnose() -> dict:
             action = "repair"
     if _repair_state["running"]:
         cause, action = "riparazione in corso in una finestra separata", None
+    from . import comfy_runtime
+
+    lvl = comfy_runtime.level() if e else 0
     return {
         "ok": bool(health.get("ok")),
         "cause": cause,
@@ -144,6 +147,10 @@ def diagnose() -> dict:
             "python_presente": bool(e.get("python")) and Path(e.get("python", "")).exists(),
         },
         "launcher": svc,
+        "modalita": comfy_runtime.LEVEL_LABEL.get(lvl),
+        "livello": lvl,
+        "ripiego": e.get("fallback_reason"),
+        "gpu_disponibile": (e.get("gpu_backend") or e.get("backend")) in ("cuda", "rocm"),
         "repair": dict(_repair_state),
         "can_repair": sys.platform == "win32" and (settings.APP_ROOT / "installer" / "repair_comfyui.ps1").exists(),
         "log_comfyui": log,
@@ -161,6 +168,7 @@ def report_text() -> str:
         f"Errore del controllo: {d['health_error'] or '-'}",
         "Installazione: " + json.dumps(d["install"], ensure_ascii=False),
         "Launcher: " + json.dumps(d["launcher"], ensure_ascii=False),
+        f"Modalita: {d['modalita']} (livello {d['livello']}) - ripiego: {d['ripiego'] or '-'}",
         "",
         "--- comfyui.log (ultimo avvio) ---",
         *d["log_comfyui"],
@@ -201,3 +209,12 @@ def repair(cpu: bool = False) -> dict:
 
     threading.Thread(target=wait, daemon=True).start()
     return {"ok": True, "message": "Riparazione avviata in una finestra separata (10-15 minuti): poi ComfyUI riparte da solo"}
+
+
+def retry_gpu() -> dict:
+    """Torna alla GPU con le impostazioni normali (per esempio dopo un aggiornamento del driver)."""
+    from . import comfy_runtime
+
+    comfy_runtime.set_level(0, "riprova della GPU richiesta dall'utente")
+    r = restart()
+    return {**r, "message": "ComfyUI torna sulla GPU: " + r["message"]}

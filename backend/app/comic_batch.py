@@ -29,9 +29,14 @@ def comfy_backend() -> str:
 
 def panel_values(timeout: int) -> tuple[dict, int]:
     """Parametri per l'hardware: ComfyUI sulla CPU disegna una vignetta SDXL 896x1152 a 30 passi in oltre mezz'ora,
-    quindi su CPU si usa una risoluzione e un numero di passi ridotti e un tempo massimo piu lungo."""
-    if comfy_backend() == "cpu":
+    quindi su CPU si usa una risoluzione e un numero di passi ridotti e un tempo massimo piu lungo; in modalita GPU
+    sicura (--lowvram, attenzione a blocchi) serve piu tempo che in quella normale."""
+    from . import comfy_runtime
+
+    if comfy_backend() == "cpu" or comfy_runtime.level() >= 2:
         return {"width": 640, "height": 832, "steps": 18}, max(int(timeout or 0), 3600)
+    if comfy_runtime.level() == 1:
+        return {}, max(int(timeout or 0), 1800)
     return {}, int(timeout or 900)
 
 
@@ -179,6 +184,14 @@ def process_one():
         compose_all(b["project_id"])
         comic_export.export_all(b["project_id"])
         return True
+    from . import comfy_runtime
+
+    if not comfy_runtime.ensure_running():
+        core.exec(
+            "UPDATE comic_batch_runs SET status='paused',error=? WHERE id=?",
+            ("ComfyUI non riparte nemmeno sulla CPU: vedi Sistema > Motori > ComfyUI", b["id"]),
+        )
+        return True
     core.exec(
         "UPDATE comic_batch_items SET status='running',attempts=attempts+1,started_at=? WHERE id=?",
         (core.now(), item["id"]),
@@ -198,9 +211,19 @@ def process_one():
             (r["generation_id"], r.get("asset", {}).get("id"), core.now(), item["id"]),
         )
     except Exception as e:
+        err = getattr(e, "message", None) or str(e)
+        if comfy_runtime.is_gpu_crash(err) and comfy_runtime.level() < 2 and comfy_runtime.can_restart():
+            # la GPU si e bloccata (driver, VRAM, TDR di Windows): modalita piu sicura, riavvio e stessa vignetta
+            r = comfy_runtime.degrade(err)
+            core.exec(
+                "UPDATE comic_batch_items SET status='pending',attempts=MAX(0,attempts-1),last_error=? WHERE id=?",
+                (r["message"], item["id"]),
+            )
+            core.exec("UPDATE comic_batch_runs SET status='pending',error=? WHERE id=?", (r["message"], b["id"]))
+            return True
         core.exec(
             "UPDATE comic_batch_items SET status='failed',last_error=?,finished_at=? WHERE id=?",
-            (str(e), core.now(), item["id"]),
+            (err, core.now(), item["id"]),
         )
     done = core.one("SELECT COUNT(*) n FROM comic_batch_items WHERE batch_id=? AND status='completed'", (b["id"],))["n"]
     fail = core.one("SELECT COUNT(*) n FROM comic_batch_items WHERE batch_id=? AND status='failed'", (b["id"],))["n"]
@@ -222,6 +245,27 @@ def process_one():
         (done, fail, b["id"]),
     )
     return True
+
+
+def reuse_or_create(pid, workflow_id, settings=None):
+    """Pipeline: riprende un batch del progetto rimasto a meta (in pausa o in coda) invece di crearne un altro."""
+    b = core.one(
+        "SELECT id FROM comic_batch_runs WHERE project_id=? AND status IN ('pending','running','paused','failed') "
+        "ORDER BY created_at DESC LIMIT 1",
+        (pid,),
+    )
+    if b:
+        core.exec("UPDATE comic_batch_items SET status='pending' WHERE batch_id=? AND status IN ('failed','running')", (b["id"],))
+        core.exec(
+            "UPDATE comic_batch_runs SET status='pending',error=NULL,workflow_id=? WHERE id=?",
+            (panel_workflow(pid, workflow_id)["id"], b["id"]),
+        )
+        core.exec(
+            "UPDATE comic_batch_runs SET total_panels=(SELECT COUNT(*) FROM comic_batch_items WHERE batch_id=?) WHERE id=?",
+            (b["id"], b["id"]),
+        )
+        return status(b["id"])
+    return create(pid, workflow_id, settings)
 
 
 def drawing_problem(pid):

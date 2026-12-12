@@ -2938,6 +2938,13 @@ def comfy_restart():
     return comfy_doctor.restart()
 
 
+@app.post("/api/system/comfyui/retry-gpu")
+def comfy_retry_gpu():
+    from . import comfy_doctor
+
+    return comfy_doctor.retry_gpu()
+
+
 class ComfyRepairIn(BaseModel):
     cpu: bool = False
 

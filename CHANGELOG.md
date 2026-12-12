@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.36.7 - 12 dicembre 2026 - Ripiego automatico quando la GPU si blocca
+
+### Corretto
+- RX 6600 con PyTorch ROCm: la prova di installazione passava ma SDXL si bloccava ("CUDA error: unspecified launch
+  failure / hipErrorLaunchFailure"), poi ComfyUI restava appeso (timeout di 900 s) e si fermava. Ora lo Studio
+  riconosce il blocco della GPU (anche timeout e ComfyUI che non risponde), scende da solo di un livello e riavvia
+  ComfyUI riprendendo la stessa vignetta: GPU -> GPU in modalita sicura (--use-split-cross-attention, --lowvram,
+  --fp32-vae, --disable-smart-memory) -> CPU. Vale per AMD (ROCm) e NVIDIA (CUDA).
+- Prima di ogni lavoro di ComfyUI lo Studio scarica dalla VRAM i modelli di Ollama: qwen3:8b occupa circa 6 GB e
+  su una scheda da 8 GB SDXL non ci stava insieme.
+- Tempo massimo per vignetta secondo la modalita: 900 s GPU, 1800 s GPU sicura, 3600 s CPU (con 640x832, 18 passi).
+- AVVIA PIPELINE riprende il batch rimasto in pausa invece di crearne un altro; se ComfyUI e spento prova prima a
+  riavviarlo (anche in modalita sicura o CPU) e si ferma solo se non riparte.
+
+### Nuovo
+- Sistema > Motori > ComfyUI mostra la modalita in uso e perche ci si e arrivati; RIPROVA LA GPU torna alle
+  impostazioni dell'installazione (per esempio dopo un aggiornamento del driver).
+
+### Verifiche
+- Test del fumetto completo con 1 e 2 blocchi della GPU simulati: modalita sicura o CPU, vignette tutte disegnate,
+  PDF e CBZ, pipeline completata; RIPROVA LA GPU ripristina gli argomenti originali.
+- CI su Windows: lo Studio (supervisore desktop) riavvia ComfyUI con gli argomenti della modalita sicura e ComfyUI
+  riparte con quelli.
+
 ## 1.36.6 - 12 dicembre 2026 - Fumetto completo sulle GPU AMD
 
 ### Corretto
