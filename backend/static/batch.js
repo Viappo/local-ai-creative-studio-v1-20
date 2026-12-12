@@ -69,7 +69,7 @@ function render(x) {
     ? Math.round(((x.completed_panels + x.failed_panels) / x.total_panels) * 100)
     : 100;
   q("#summary").innerHTML =
-    `<h2>${esc(x.status)} · priorità ${esc(x.priority)}</h2><div class="bar"><i style="width:${esc(pct)}%"></i></div><p>${esc(x.completed_panels)} completati · ${esc(x.failed_panels)} falliti · ${esc(x.total_panels)} totali</p><div class="toolbar"><button onclick="action('pause')">PAUSA</button><button onclick="action('resume')">RIPRENDI</button><button onclick="action('retry-failed')">RIPROVA FALLITI</button><button onclick="action('cancel')">ANNULLA</button></div>`;
+    `<h2>${esc(x.status)} · priorità ${esc(x.priority)}</h2><div class="bar"><i style="width:${esc(pct)}%"></i></div><p>${esc(x.completed_panels)} completati · ${esc(x.failed_panels)} falliti · ${esc(x.total_panels)} totali</p>${x.error ? `<p class="bad"><b>In pausa:</b> ${esc(x.error)}</p>` : ""}<div class="toolbar"><button onclick="action('pause')">PAUSA</button><button onclick="action('resume')">RIPRENDI</button><button onclick="action('retry-failed')">RIPROVA FALLITI</button><button onclick="action('cancel')">ANNULLA</button></div>`;
   q("#items").innerHTML = x.items
     .map(
       (i) =>

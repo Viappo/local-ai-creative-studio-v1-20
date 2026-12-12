@@ -98,3 +98,26 @@ def test_comic_pipeline_stops_at_drawings_when_comfyui_is_down(project, fake_llm
     q = quality.run(p["id"])
     msg = quality.blocking_message(q)
     assert "vignette non ancora disegnate" in msg and "ComfyUI non e attivo" in msg
+
+
+def test_comic_pipeline_stops_when_drawings_fail(project, fake_llm, fake_comfy, monkeypatch):
+    from backend.app import comic_batch, quality, visual_comics
+
+    def boom(*a, **k):
+        raise RuntimeError("Prompt outputs failed validation: CheckpointLoaderSimple")
+
+    monkeypatch.setattr(visual_comics, "generate_panel", boom)
+    p = project(kind="comic")
+    pipelines.start(p["id"])
+    for _ in range(200):
+        if not (comic_batch.process_one() or worker.once()):
+            break
+    st = {r["queue"]: r for r in core.rows("SELECT queue,status,error FROM jobs WHERE project_id=?", (p["id"],))}
+    assert st["image-gpu"]["status"] == "completed"
+    b = core.one("SELECT status,error FROM comic_batch_runs WHERE project_id=?", (p["id"],))
+    assert b["status"] == "paused" and "CheckpointLoaderSimple" in b["error"]
+    assert st["render-cpu"]["status"] == "blocked" and "non sono state disegnate" in st["render-cpu"]["error"]
+    assert "CheckpointLoaderSimple" in st["render-cpu"]["error"]
+    assert st["export"]["status"] == "blocked"
+    msg = quality.blocking_message(quality.run(p["id"]))
+    assert "CheckpointLoaderSimple" in msg

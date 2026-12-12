@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "release": "1.36.4",
+  "release": "1.36.5",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali. Modelli Ollama ammessi: qwen3:8b, gpt-oss:20b, qwen3-coder:30b, nomic-embed-text (la suite non ne scarica altri).",
   "profiles": {
     "APP": {

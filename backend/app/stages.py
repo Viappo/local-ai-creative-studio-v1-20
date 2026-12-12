@@ -71,6 +71,15 @@ def _audio(p):
 
 def _render(p):
     if p["kind"] == "comic":
+        prob = comic_batch.drawing_problem(p["id"])
+        if prob:
+            # impaginare, controllare e consegnare un fumetto senza disegni non serve: ci si ferma qui e si dice perche
+            raise EngineNotInstalled(
+                f"{prob['missing']} vignette su {prob['total']} non sono state disegnate"
+                + (f". Errore di ComfyUI: {prob['error'][:300]}" if prob["error"] else ""),
+                hint="Apri GENERA FUMETTO BATCH per i dettagli. Risolto il problema premi RIPRENDI nel batch "
+                "(rifa solo le vignette mancanti), poi RIPROVA qui.",
+            )
         comic_batch.compose_all(p["id"])
         return {"composed": True}
     if p["kind"] in ("film", "animation"):

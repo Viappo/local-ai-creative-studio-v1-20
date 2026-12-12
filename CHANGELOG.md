@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.36.5 - 12 dicembre 2026 - Il fumetto non arriva alla consegna senza disegni
+
+### Corretto
+- Con ComfyUI attivo ma vignette che fallivano, la pipeline impaginava pagine vuote e si fermava solo alla consegna
+  ("32 vignette non ancora disegnate"). Ora il batch si mette in pausa se le prime 3 vignette falliscono
+  (errore di ComfyUI o dei modelli, non della singola vignetta) e conserva l'errore; impaginazione, controllo e
+  consegna si fermano con "N vignette su M non sono state disegnate. Errore di ComfyUI: ...".
+- Il messaggio del controllo qualita riporta l'errore di ComfyUI; la pagina del batch mostra il motivo della pausa.
+
 ## 1.36.4 - 11 dicembre 2026 - Diagnosi e riparazione di ComfyUI dall'app
 
 ### Nuovo

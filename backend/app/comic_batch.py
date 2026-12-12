@@ -152,11 +152,46 @@ def process_one():
         )
     done = core.one("SELECT COUNT(*) n FROM comic_batch_items WHERE batch_id=? AND status='completed'", (b["id"],))["n"]
     fail = core.one("SELECT COUNT(*) n FROM comic_batch_items WHERE batch_id=? AND status='failed'", (b["id"],))["n"]
+    if done == 0 and fail >= 3:
+        # le prime vignette falliscono tutte: e un problema di ComfyUI o dei modelli, non della singola vignetta.
+        # Il batch si mette in pausa (si riprende con RIPRENDI o GENERA FUMETTO BATCH) invece di fallire 32 volte.
+        err = core.one(
+            "SELECT last_error FROM comic_batch_items WHERE batch_id=? AND status='failed' ORDER BY finished_at DESC LIMIT 1",
+            (b["id"],),
+        )["last_error"]
+        core.exec("UPDATE comic_batch_items SET status='pending' WHERE batch_id=? AND status='failed'", (b["id"],))
+        core.exec(
+            "UPDATE comic_batch_runs SET completed_panels=0,failed_panels=?,status='paused',error=? WHERE id=?",
+            (fail, f"Le prime {fail} vignette non sono state disegnate: {err}", b["id"]),
+        )
+        return True
     core.exec(
         "UPDATE comic_batch_runs SET completed_panels=?,failed_panels=?,status='pending' WHERE id=?",
         (done, fail, b["id"]),
     )
     return True
+
+
+def drawing_problem(pid):
+    """Vignette senza disegno e ultimo errore del batch (None se sono tutte disegnate)."""
+    row = core.one(
+        "SELECT COUNT(*) n, SUM(CASE WHEN p.asset_id IS NULL THEN 1 ELSE 0 END) m "
+        "FROM comic_panels p JOIN comic_pages g ON g.id=p.page_id WHERE g.project_id=?",
+        (pid,),
+    )
+    total, missing = row["n"] or 0, row["m"] or 0
+    if not total or not missing:
+        return None
+    b = core.one("SELECT id,status,error FROM comic_batch_runs WHERE project_id=? ORDER BY created_at DESC LIMIT 1", (pid,))
+    err = b["error"] if b else None
+    if b and not err:
+        e = core.one(
+            "SELECT last_error FROM comic_batch_items WHERE batch_id=? AND last_error IS NOT NULL "
+            "ORDER BY finished_at DESC LIMIT 1",
+            (b["id"],),
+        )
+        err = e["last_error"] if e else None
+    return {"missing": missing, "total": total, "error": err, "batch_status": b["status"] if b else None}
 
 
 def compose_all(pid):

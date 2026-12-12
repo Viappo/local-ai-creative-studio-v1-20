@@ -3,7 +3,7 @@ resolver = "2"
 members = ["core", "app"]
 
 [workspace.package]
-version = "1.36.4"
+version = "1.36.5"
 edition = "2021"
 license = "MIT"
 authors = ["Local AI Creative Studio"]

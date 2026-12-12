@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import re
@@ -234,7 +235,7 @@ def run(pid):
             core.now(),
         ),
     )
-    return {"passed": passed, "checks": out, "by_medium": list(by.values()), "run_id": rid}
+    return {"passed": passed, "checks": out, "by_medium": list(by.values()), "run_id": rid, "project_id": pid}
 
 
 def animation_checks(pid) -> list:
@@ -332,6 +333,9 @@ MEDIA = [
     ("unresolved", "testo"),
     ("isbn", "testo"),
 ]
+q_pid: contextvars.ContextVar = contextvars.ContextVar("q_pid", default=None)
+
+
 def _comfy_down() -> bool:
     try:
         from . import providers
@@ -349,11 +353,16 @@ def _explain(c: dict, checks: list) -> str:
         parts = []
         if no_img:
             parts.append(f"{no_img} vignette non ancora disegnate")
-            parts.append(
-                "ComfyUI non e attivo: avvialo (Sistema > Motori), poi premi GENERA FUMETTO BATCH"
-                if _comfy_down()
-                else "premi GENERA FUMETTO BATCH per disegnarle"
-            )
+            if _comfy_down():
+                parts.append("ComfyUI non e attivo: avvialo (Sistema > Motori), poi premi GENERA FUMETTO BATCH")
+            else:
+                from . import comic_batch
+
+                prob = comic_batch.drawing_problem(q_pid.get()) if q_pid.get() else None
+                if prob and prob["error"]:
+                    parts.append(f"ComfyUI ha dato errore: {prob['error'][:200]} (dettagli in GENERA FUMETTO BATCH)")
+                else:
+                    parts.append("premi GENERA FUMETTO BATCH per disegnarle")
         other = (d.get("failed") or 0) - no_img
         if other > 0:
             parts.append(f"{other} vignette con difetti: aprile in EDITOR TAVOLE e rigenerale")
@@ -379,6 +388,7 @@ def _explain(c: dict, checks: list) -> str:
 
 def blocking_message(q: dict) -> str:
     """Messaggio per chi usa lo Studio: cosa blocca la consegna e come risolverlo."""
+    q_pid.set(q.get("project_id"))
     bad = [c for c in q["checks"] if c["status"] == FAILED]
     lines = ["La consegna e bloccata dal controllo qualita. Da sistemare:"]
     lines += [f"- {c['label']}: {_explain(c, q['checks'])}" for c in bad]
