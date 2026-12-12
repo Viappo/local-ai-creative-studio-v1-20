@@ -438,6 +438,7 @@ func runDesktop(addr string, parentPID int) {
 	if parentPID > 0 {
 		go watchParent(parentPID)
 	}
+	go syncInstall()
 	recoverOrphans()
 	initJob()
 	if err := startAll(); err != nil {

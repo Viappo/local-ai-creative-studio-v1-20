@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.36.8 - 12 dicembre 2026 - Blocco all'avvio di ComfyUI, versione vecchia aperta dal collegamento
+
+### Corretto
+- ComfyUI che si blocca gia all'avvio sulla GPU (hipErrorLaunchFailure, CUDA error, memoria esaurita): un controllo
+  del worker ogni minuto lo riconosce dal log dell'ultimo avvio e passa da solo a GPU in modalita sicura e poi a CPU,
+  senza aspettare un disegno e senza pulsanti. Anche prima di disegnare si scende subito invece di riavviare uguale.
+- "Estrai tutto" crea una cartella nuova per ogni zip e il collegamento sul desktop apriva ancora la versione vecchia.
+  Ora il launcher cerca la versione piu recente (cartelle vicine e sottocartelle, fino a due livelli) e fa puntare li
+  install.json e i collegamenti di Desktop e menu Start; l'app mostra un avviso se si sta usando una versione vecchia.
+- AVVIA PIPELINE annulla i lavori rimasti in coda o bloccati delle pipeline precedenti dello stesso progetto: la coda
+  non mostra piu ogni fase due volte.
+- Riparazione di ComfyUI: il controllo dei pacchetti (torch-directml) non scrive piu un traceback rosso nel registro.
+
 ## 1.36.7 - 12 dicembre 2026 - Ripiego automatico quando la GPU si blocca
 
 ### Corretto

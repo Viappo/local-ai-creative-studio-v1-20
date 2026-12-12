@@ -2806,6 +2806,21 @@ def system_info():
     return {"version": settings.app_version(), "settings": settings.public(), "database": core.db_status()}
 
 
+_versions_cache: dict = {"at": 0.0, "data": None}
+
+
+@app.get("/api/system/versions")
+def system_versions():
+    """Versione in esecuzione e un'eventuale versione piu recente estratta in un'altra cartella."""
+    import time as _t
+
+    from . import app_versions
+
+    if _versions_cache["data"] is None or _t.time() - _versions_cache["at"] > 300:
+        _versions_cache["data"], _versions_cache["at"] = app_versions.check(), _t.time()
+    return _versions_cache["data"]
+
+
 @app.get("/api/system/health")
 def system_health():
     """Controllo leggero usato dal supervisore dei processi e dall'app desktop."""

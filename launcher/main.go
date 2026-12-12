@@ -822,6 +822,7 @@ func main() {
 		openBrowser(appURL())
 		return
 	}
+	go syncInstall()
 	recoverOrphans()
 	initJob()
 	sig := make(chan os.Signal, 1)

@@ -10,10 +10,18 @@ const q = (x) => document.querySelector(x),
     if (!r.ok) throw Error(errMsg(j));
     return j;
   };
+let versionNote = null;
 async function health() {
   let h = await api("/api/health");
   lastHealth = h;
-  q("#health").innerHTML = Object.entries(h)
+  if (versionNote === null) {
+    versionNote = "";
+    try {
+      let v = await api("/api/system/versions");
+      if (v.newer_available) versionNote = v.message;
+    } catch (e) {}
+  }
+  q("#health").innerHTML = (versionNote ? `<div class="bad" style="white-space:normal">⚠ ${esc(versionNote)}</div>` : "") + Object.entries(h)
     .map(([k, v]) => `<div class="${esc(v.ok ? "ok" : "bad")}" title="${esc(v.error || v.version || "")}"${!v.ok && k === "comfyui" ? ` style="cursor:pointer" onclick="location.href='/static/system.html?tab=prov'"` : ""}>● ${esc(k)}: ${esc(v.ok ? "OK" : "NON ATTIVO")}${!v.ok && k === "comfyui" ? " <u>perché?</u>" : ""}</div>`)
     .join("");
 }

@@ -575,7 +575,8 @@ function Get-AmdGfxTarget([string]$name) {
 
 function Test-PipPackage([string]$py, [string]$name) {
     $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    try { & $py -c "import importlib.metadata as m; m.version('$name')" 2>$null | Out-Null; return ($LASTEXITCODE -eq 0) }
+    # nessun traceback sullo stderr (in PowerShell 5.1 finirebbe nel log come errore rosso anche se e solo un "no")
+    try { & $py -c "import importlib.metadata as m, sys`ntry: m.version('$name')`nexcept Exception: sys.exit(1)" 2>$null | Out-Null; return ($LASTEXITCODE -eq 0) }
     finally { $ErrorActionPreference = $eap }
 }
 

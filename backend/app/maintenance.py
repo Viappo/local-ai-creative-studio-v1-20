@@ -109,6 +109,15 @@ def tick(now=None) -> dict:
         out["requeued"] = storage.requeue_waiting()
     except Exception as e:  # noqa: BLE001 - la manutenzione non deve fermare il worker
         log.warning("Controllo dischi: %s", e)
+    try:
+        from . import comfy_runtime
+
+        r = comfy_runtime.watchdog()
+        if r:
+            out["comfyui"] = r
+            log.warning("%s", r.get("message"))
+    except Exception as e:  # noqa: BLE001
+        log.warning("Controllo ComfyUI: %s", e)
     for key, fn in (("backup", auto_backup_if_due), ("restore_test", restore_test_if_due)):
         try:
             r = fn(now)

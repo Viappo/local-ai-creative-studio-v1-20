@@ -30,6 +30,25 @@ QUEUES = {
 }
 
 
+def _retire_old_runs(pid):
+    """Una nuova pipeline sostituisce le precedenti non concluse: i loro lavori in coda o bloccati vengono annullati
+    (prima restavano in coda accanto ai nuovi e la coda mostrava ogni fase due volte)."""
+    t = core.now()
+    for j in core.rows(
+        "SELECT id,payload_json FROM jobs WHERE project_id=? AND type='pipeline_stage' "
+        "AND status IN ('pending','retrying','blocked','planned','failed')",
+        (pid,),
+    ):
+        core.exec(
+            "UPDATE jobs SET status='canceled',finished_at=?,error=COALESCE(error,'')||? WHERE id=?",
+            (t, " (sostituito da una nuova pipeline)", j["id"]),
+        )
+    core.exec(
+        "UPDATE pipeline_runs SET status='canceled',finished_at=? WHERE project_id=? AND status NOT IN ('completed','running')",
+        (t, pid),
+    )
+
+
 def start(pid):
     p = core.require_project(pid)
     active = core.one("SELECT id FROM pipeline_runs WHERE project_id=? AND status='running'", (pid,))
@@ -37,6 +56,7 @@ def start(pid):
         from .errors import Conflict
 
         raise Conflict("Una pipeline e gia in esecuzione per questo progetto")
+    _retire_old_runs(pid)
     gates(pid, p["kind"])
     memory.rebuild(pid)
     run = core.uid()

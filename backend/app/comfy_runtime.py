@@ -29,6 +29,12 @@ GPU_CRASH = re.compile(
     r"Tempo massimo superato|ComfyUI non raggiungibile|Connection refused|ConnectError|RemoteProtocolError",
     re.I,
 )
+# blocchi della GPU che si vedono gia all'avvio di ComfyUI (nel log dell'ultimo avvio)
+START_CRASH = re.compile(
+    r"hipError|HIP error|CUDA error|launch failure|device-side assert|out of memory|OutOfMemory|"
+    r"no kernel image|Torch not compiled with CUDA|amdhip|AMDGPU|access violation",
+    re.I,
+)
 LEVEL_LABEL = {0: "GPU", 1: "GPU in modalita sicura", 2: "CPU"}
 
 
@@ -135,6 +141,36 @@ def degrade(reason: str) -> dict:
     }
 
 
+def startup_crash() -> str | None:
+    """Riga del log dell'ultimo avvio che mostra un blocco della GPU (per esempio hipErrorLaunchFailure), se c'e."""
+    from . import comfy_doctor
+
+    for line in reversed(comfy_doctor._tail("comfyui.log", 400, last_start=True)):
+        if START_CRASH.search(line):
+            return line.strip()[:300]
+    return None
+
+
+_watch = {"last": 0.0}
+
+
+def watchdog(now: float | None = None) -> dict | None:
+    """Controllo periodico (worker): se ComfyUI non risponde perche la GPU si e bloccata gia all'avvio, scende da solo
+    a GPU sicura e poi a CPU, senza aspettare che parta un disegno e senza pulsanti da premere."""
+    from . import providers
+
+    now = now or time.time()
+    if now - _watch["last"] < 60 or not entry() or level() >= 2 or not can_restart():
+        return None
+    _watch["last"] = now
+    if providers.comfyui().health().get("ok"):
+        return None
+    crash = startup_crash()
+    if not crash:
+        return None
+    return degrade(crash)
+
+
 def ensure_running() -> bool:
     """ComfyUI deve rispondere prima di disegnare: riavvio, poi un livello piu sicuro, poi la CPU."""
     from . import providers
@@ -143,7 +179,11 @@ def ensure_running() -> bool:
         return True
     if not can_restart():
         return False  # Studio non avviato dall'app desktop: nessun supervisore a cui chiedere il riavvio
-    if restart():
+    crash = startup_crash()
+    if crash and level() < 2:  # la GPU si blocca gia all'avvio: un riavvio uguale non serve, si scende subito
+        if degrade(crash)["ok"]:
+            return True
+    elif restart():
         return True
     while level() < 2:
         if degrade("ComfyUI non risponde")["ok"]:
