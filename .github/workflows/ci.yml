@@ -199,7 +199,7 @@ jobs:
     # (PyTorch ROCm per la RX 6600; senza GPU AMD la prova fallisce e si ripiega sulla CPU), poi il launcher vero
     # avvia ComfyUI e lo Studio lo vede attivo.
     runs-on: windows-latest
-    timeout-minutes: 100
+    timeout-minutes: 170
     env:
       LACS_HOME: C:\lacs-home
       PYTHONUTF8: "1"
@@ -256,6 +256,33 @@ jobs:
           & bin\StudioLauncher.exe -stop
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           if (-not $ok) { throw "ComfyUI non risulta attivo al secondo avvio" }
+      - name: Vignetta vera - SDXL su ComfyUI (CPU) tramite lo Studio, poi pagina e PDF
+        shell: powershell
+        run: |
+          $ck = 'C:\lacs-home\models\comfyui\checkpoints'
+          New-Item -ItemType Directory -Force $ck | Out-Null
+          curl.exe -L --fail --retry 3 -o "$ck\sd_xl_base_1.0.safetensors" https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors
+          if ($LASTEXITCODE -ne 0) { throw "download SDXL non riuscito" }
+          $p = Start-Process -PassThru -FilePath bin\StudioLauncher.exe -ArgumentList '-no-browser'
+          $api = 'http://127.0.0.1:8080/api'
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 5; try { $ok = [bool](Invoke-RestMethod "$api/system/providers" -TimeoutSec 10).comfyui.ok } catch { } }
+          if (-not $ok) { throw "ComfyUI non attivo" }
+          try {
+            $pr = Invoke-RestMethod -Method Post "$api/projects" -ContentType 'application/json' -Body (@{ title = 'Prova'; kind = 'comic'; concept = 'Una ragazza guerriera su una scogliera al tramonto'; style = 'fumetto fantasy' } | ConvertTo-Json)
+            Invoke-RestMethod -Method Post "$api/projects/$($pr.id)/comic/plan" -ContentType 'application/json' -Body (@{ pages = 1; panels_per_page = 1 } | ConvertTo-Json) | Out-Null
+            $pg = (Invoke-RestMethod "$api/projects/$($pr.id)/comic/pages")[0]
+            $t0 = Get-Date
+            $g = Invoke-RestMethod -Method Post "$api/projects/$($pr.id)/comic/panels/$($pg.panels[0].id)/generate" -ContentType 'application/json' -Body '{}' -TimeoutSec 4000
+            "Vignetta generata in {0:N0} s" -f ((Get-Date) - $t0).TotalSeconds
+            $g | ConvertTo-Json -Depth 4 | Select-Object -First 30
+            $pg2 = (Invoke-RestMethod "$api/projects/$($pr.id)/comic/pages")[0]
+            if (-not $pg2.panels[0].asset_id) { throw "la vignetta non ha un'immagine" }
+            Invoke-RestMethod -Method Post "$api/projects/$($pr.id)/comic/pages/$($pg.id)/compose" | Out-Null
+          } finally {
+            & bin\StudioLauncher.exe -stop
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
       - name: Log
         if: always()
         shell: powershell

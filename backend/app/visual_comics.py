@@ -69,7 +69,7 @@ def upload_reference(path):
     return providers.comfyui().upload_image(path)
 
 
-def generate_panel(pid, panel_id, workflow_id=None, timeout=900):
+def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
     panel = core.one(
         "SELECT p.*,g.project_id,g.id page_id FROM comic_panels p JOIN comic_pages g ON g.id=p.page_id "
         "WHERE p.id=? AND g.project_id=?",
@@ -77,7 +77,11 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900):
     )
     if not panel:
         raise NotFound("Vignetta non trovata")
-    wf = workflow_library.get(workflow_id, pid) if workflow_id else workflow_library.default_for("comic_panel", pid)
+    from . import comic_batch
+
+    wf = comic_batch.panel_workflow(pid, workflow_id)  # mai un workflow video/musica per una vignetta
+    if values is None:
+        values, timeout = comic_batch.panel_values(timeout)
     prompt, negative, chars = build_prompt(pid, panel)
     bindings = json.loads(wf["bindings_json"] or "{}")
     graph = json.loads(wf["workflow_json"])
@@ -116,7 +120,7 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900):
         r = workflow_library.run(
             pid,
             wf,
-            {"prompt": prompt, "negative_prompt": negative},
+            {**values, "prompt": prompt, "negative_prompt": negative},
             timeout=timeout,
             asset_name=f"vignetta_p{panel['page_id'][:4]}_{panel['panel_no']}",
             extra_meta={"panel_id": panel_id, "identity_controls": applied},

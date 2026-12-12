@@ -1,9 +1,59 @@
 import json
 from . import core, providers, visual_comics, comics, exporters, comic_export
+from . import settings as settings_mod
+
+
+def panel_workflow(pid, workflow_id=None) -> dict:
+    """Workflow da usare per disegnare le vignette: solo workflow di tipo vignetta (immagine). Un workflow video,
+    musica o animazione scelto per sbaglio (o rimasto da una versione precedente) viene sostituito dal predefinito."""
+    from . import workflow_library
+
+    if workflow_id:
+        try:
+            wf = workflow_library.get(workflow_id, pid)
+            if wf["kind"] == "comic_panel":
+                return wf
+        except Exception:  # noqa: BLE001
+            pass
+    return workflow_library.default_for("comic_panel", pid)
+
+
+def comfy_backend() -> str:
+    """Backend reale di ComfyUI (cuda, rocm, cpu) dall'installazione; '' se sconosciuto."""
+    try:
+        f = settings_mod.path("tools") / "components.lock.json"
+        return (json.loads(f.read_text(encoding="utf-8")).get("components", {}).get("comfyui") or {}).get("backend") or ""
+    except (OSError, ValueError):
+        return ""
+
+
+def panel_values(timeout: int) -> tuple[dict, int]:
+    """Parametri per l'hardware: ComfyUI sulla CPU disegna una vignetta SDXL 896x1152 a 30 passi in oltre mezz'ora,
+    quindi su CPU si usa una risoluzione e un numero di passi ridotti e un tempo massimo piu lungo."""
+    if comfy_backend() == "cpu":
+        return {"width": 640, "height": 832, "steps": 18}, max(int(timeout or 0), 3600)
+    return {}, int(timeout or 900)
+
+
+def fix_wrong_workflows() -> int:
+    """Batch creati con un workflow che non disegna vignette (es. video): annullati, con il motivo."""
+    n = 0
+    for b in core.rows(
+        "SELECT b.id FROM comic_batch_runs b LEFT JOIN visual_workflows w ON w.id=b.workflow_id "
+        "WHERE b.status IN ('pending','running','paused','failed') AND (w.kind IS NULL OR w.kind!='comic_panel')"
+    ):
+        core.exec(
+            "UPDATE comic_batch_runs SET status='canceled',finished_at=?,error=? WHERE id=?",
+            (core.now(), "Annullato: il workflow scelto non disegna vignette. Premi AVVIA PIPELINE o GENERA INTERO FUMETTO", b["id"]),
+        )
+        core.exec("UPDATE comic_batch_items SET status='canceled' WHERE batch_id=? AND status!='completed'", (b["id"],))
+        n += 1
+    return n
 
 
 def create(pid, workflow_id, settings=None):
     settings = settings or {}
+    workflow_id = panel_workflow(pid, workflow_id)["id"]
     pages = core.rows("SELECT id,page_no FROM comic_pages WHERE project_id=? ORDER BY page_no", (pid,))
     panels = []
     for p in pages:
@@ -135,11 +185,13 @@ def process_one():
     )
     core.exec("UPDATE comic_batch_runs SET current_panel_id=? WHERE id=?", (item["panel_id"], b["id"]))
     try:
+        vals, tmo = panel_values(json.loads(b["settings_json"]).get("timeout", 900))
         r = visual_comics.generate_panel(
             b["project_id"],
             item["panel_id"],
-            b["workflow_id"],
-            json.loads(b["settings_json"]).get("timeout", 900),
+            panel_workflow(b["project_id"], b["workflow_id"])["id"],
+            tmo,
+            values=vals,
         )
         core.exec(
             "UPDATE comic_batch_items SET status='completed',generation_id=?,preview_asset_id=?,finished_at=? WHERE id=?",

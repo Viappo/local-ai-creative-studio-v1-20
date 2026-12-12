@@ -163,7 +163,19 @@ def backends(gpu_list):
         out.insert(0, "rocm")
     if sys.platform == "win32" and os.environ.get("HIP_PATH"):
         out.insert(0, "rocm")
+    if "rocm" not in out and _comfy_backend() == "rocm":
+        out.insert(0, "rocm")  # ComfyUI installato con PyTorch ROCm per Windows (AMD TheRock)
     return out
+
+
+def _comfy_backend() -> str:
+    try:
+        from . import settings
+
+        f = settings.path("tools") / "components.lock.json"
+        return (json.loads(f.read_text(encoding="utf-8")).get("components", {}).get("comfyui") or {}).get("backend") or ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def profile_for(ram_gb, best_vram, backend_list):

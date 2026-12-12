@@ -163,6 +163,9 @@ def main():
 
     workflow_library.sync_library()
     n = recover_stale()
+    fixed = comic_batch.fix_wrong_workflows()
+    if fixed:
+        log.info("Batch del fumetto con workflow non adatto annullati: %s", fixed)
     log.info("Worker avviato (job ripresi: %s)", n)
     print("Worker avviato", flush=True)
     signal.signal(signal.SIGINT, _on_signal)

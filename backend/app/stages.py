@@ -44,8 +44,18 @@ def _image(p):
 def _video(p):
     if p["kind"] not in ("film", "animation"):
         raise NotImplementedYet(f"Video non previsto per '{p['kind']}'")
-    from . import video_gen
+    from . import resources, video_gen
+    from .errors import InsufficientResources
 
+    wf = workflow_library.default_for("video_shot", p["id"])
+    try:
+        resources.preflight(wf["name"], workflow_library.required_models(wf))
+    except InsufficientResources as e:
+        # es. Wan su GPU AMD: serve CUDA (NVIDIA). Meglio dirlo subito che fallire ripresa per ripresa.
+        raise EngineNotInstalled(
+            "I video non si possono generare su questo PC: " + e.message.split(": ", 1)[-1],
+            hint="La generazione video richiede una GPU NVIDIA. Testi, storyboard e montaggio restano disponibili.",
+        ) from e
     plan = video_gen.plan_shots(p["id"])
     gen = video_gen.generate_all(p["id"])
     tl = video_gen.to_timeline(p["id"])

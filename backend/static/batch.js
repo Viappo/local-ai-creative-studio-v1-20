@@ -9,7 +9,12 @@ const api = async (u, o) => {
 };
 async function init() {
   let w = await api(`/api/projects/${pid}/visual-workflows`);
-  q("#workflow").innerHTML = w.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+  // solo workflow che disegnano vignette (i workflow video/musica/animazione qui non servono e su AMD non girano)
+  const panels = w.filter((x) => x.kind === "comic_panel");
+  let def = "";
+  try { def = ((await api("/api/system/settings")).workflows || {}).comic_panel || ""; } catch (e) {}
+  panels.sort((a, b) => (b.name === def) - (a.name === def));
+  q("#workflow").innerHTML = panels.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.name === def ? " (predefinito)" : ""}</option>`).join("");
   refresh();
 }
 async function start() {

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.36.6 - 12 dicembre 2026 - Fumetto completo sulle GPU AMD
+
+### Corretto
+- GENERA INTERO FUMETTO proponeva come primo workflow "video_wan22_ti2v_5b_i2v" (video, richiede CUDA): sulla
+  RX 6600 tutte le vignette fallivano con "Risorse insufficienti ... richiede CUDA". Ora la pagina del batch mostra
+  solo i workflow che disegnano vignette, con il predefinito per primo; batch e singole vignette usano sempre un
+  workflow per immagini (un workflow video scelto per sbaglio viene sostituito); i batch rimasti con un workflow
+  non adatto vengono annullati all'avvio, con il motivo.
+- Vignette adatte all'hardware: con ComfyUI sulla CPU 640x832 a 18 passi e tempo massimo di un'ora per vignetta
+  (896x1152 a 30 passi richiederebbe oltre mezz'ora); con PyTorch ROCm la GPU AMD conta come backend ROCm nelle
+  verifiche di compatibilita (musica ACE-Step compresa).
+- Film e animazione su GPU non NVIDIA: la pipeline dice subito che i video richiedono CUDA invece di fallire
+  ripresa per ripresa.
+
+### Verifiche
+- Nuovo test del fumetto completo su un PC come quello del collaudo (Ryzen + RX 6600, ComfyUI ROCm e CPU):
+  testi, vignette, impaginazione, controllo qualita, PDF e CBZ, pipeline completata.
+- CI su Windows: ComfyUI vero disegna una vignetta SDXL su CPU tramite lo Studio e la pagina viene impaginata.
+
 ## 1.36.5 - 12 dicembre 2026 - Il fumetto non arriva alla consegna senza disegni
 
 ### Corretto
