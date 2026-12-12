@@ -15,9 +15,12 @@
   ripresa per ripresa.
 
 ### Verifiche
-- Nuovo test del fumetto completo su un PC come quello del collaudo (Ryzen + RX 6600, ComfyUI ROCm e CPU):
-  testi, vignette, impaginazione, controllo qualita, PDF e CBZ, pipeline completata.
-- CI su Windows: ComfyUI vero disegna una vignetta SDXL su CPU tramite lo Studio e la pagina viene impaginata.
+- Nuovo test del fumetto completo sui due PC del collaudo: fisso Ryzen + RX 6600 (ComfyUI ROCm e CPU) e portatile
+  MSI RTX 5070 8 GB (CUDA): testi, vignette, impaginazione, controllo qualita, PDF e CBZ, pipeline completata;
+  sul portatile NVIDIA anche la pipeline del film genera le riprese.
+- CI su Windows: ComfyUI vero disegna una vignetta SDXL su CPU tramite lo Studio (circa 17 minuti su 4 core) e la
+  pagina viene impaginata.
+- CI: l'installer usa il token del job per l'API di GitHub (il limite anonimo dava 403 nel controllo delle fonti).
 
 ## 1.36.5 - 12 dicembre 2026 - Il fumetto non arriva alla consegna senza disegni
 

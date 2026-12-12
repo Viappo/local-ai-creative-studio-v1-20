@@ -229,6 +229,8 @@ function Invoke-Download([string]$url, [string]$dest, [string]$expectedSha) {
 function Get-GithubAsset([string]$repo, [string]$tag, [string]$pattern) {
     $api = "https://api.github.com/repos/$repo/releases/tags/$tag"
     $headers = @{ 'User-Agent' = 'LocalAICreativeStudio-Installer'; 'Accept' = 'application/vnd.github+json' }
+    # in CI l'API anonima di GitHub ha un limite basso (403): si usa il token del job se c'e
+    if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
     $rel = Invoke-RestMethod -UseBasicParsing -Uri $api -Headers $headers -TimeoutSec 60
     $asset = $rel.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
     if (-not $asset) { Fail "Nessun file '$pattern' nella release $repo $tag" }

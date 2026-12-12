@@ -17,6 +17,15 @@ AMD = {
 }
 
 
+NVIDIA = {
+    **AMD,
+    "cpu": {"name": "Intel Core Ultra", "cores": 16, "threads": 22},
+    "ram": {"total_gb": 32, "available_gb": 24},
+    "gpus": [{"name": "NVIDIA GeForce RTX 5070 Laptop GPU", "vendor": "NVIDIA", "dedicated": True, "vram_total_gb": 8, "vram_free_gb": 7.4}],
+    "backends": ["cuda", "cpu"],
+}
+
+
 def _lock(backend):
     f = settings.path("tools") / "components.lock.json"
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -60,9 +69,9 @@ def _drain():
             return
 
 
-@pytest.mark.parametrize("backend", ["rocm", "cpu"])
+@pytest.mark.parametrize("backend", ["rocm", "cpu", "cuda"])
 def test_full_comic_on_amd(project, fake_llm, fake_comfy, monkeypatch, backend):
-    monkeypatch.setattr(compat, "machine", lambda force=False: AMD)
+    monkeypatch.setattr(compat, "machine", lambda force=False: NVIDIA if backend == "cuda" else AMD)
     _lock(backend)
     _realistic(fake_comfy, monkeypatch)
     p = project(kind="comic")
@@ -106,3 +115,13 @@ def test_film_on_amd_says_video_needs_nvidia(project, fake_llm, fake_comfy, monk
     _drain()
     st = {r["queue"]: r for r in core.rows("SELECT queue,status,error FROM jobs WHERE project_id=?", (p["id"],))}
     assert st["video-gpu"]["status"] == "blocked" and "CUDA" in st["video-gpu"]["error"]
+
+
+def test_film_on_nvidia_laptop_generates_video(project, fake_llm, fake_comfy, monkeypatch):
+    monkeypatch.setattr(compat, "machine", lambda force=False: NVIDIA)
+    _lock("cuda")
+    p = project(kind="film")
+    pipelines.start(p["id"])
+    _drain()
+    st = {r["queue"]: r for r in core.rows("SELECT queue,status,error FROM jobs WHERE project_id=?", (p["id"],))}
+    assert st["video-gpu"]["status"] == "completed", st["video-gpu"]["error"]
