@@ -6,6 +6,8 @@ import zipfile
 
 from PIL import Image
 
+from conftest import needs_ffmpeg
+
 from backend.app import core, gifts, pipelines, worker
 
 
@@ -27,6 +29,7 @@ def _photo():
     return ("sofia.jpg", b.getvalue(), "image/jpeg")
 
 
+@needs_ffmpeg
 def test_book_pipeline_makes_cover_art_and_audiobook(project, fake_llm, fake_comfy, fake_piper):
     p = project(kind="book", target_length="40 pagine")
     pipelines.start(p["id"])

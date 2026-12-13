@@ -4,6 +4,8 @@ import json
 
 import pytest
 
+from conftest import needs_ffmpeg
+
 from backend.app import comic_batch, compat, core, pipelines, settings, worker, workflow_library
 
 AMD = {
@@ -108,6 +110,7 @@ def test_video_workflow_is_never_used_for_panels(project, fake_llm, fake_comfy, 
     assert core.one("SELECT status FROM comic_batch_runs WHERE id=?", (b["id"],))["status"] == "canceled"
 
 
+@needs_ffmpeg
 @pytest.mark.parametrize("kind", ["film", "animation"])
 def test_film_on_amd_is_made_with_animated_stills(project, fake_llm, fake_comfy, fake_piper, monkeypatch, kind):
     """Sulla RX 6600 (niente CUDA) il film si fa lo stesso: fotogrammi SDXL animati, voce, musica, sottotitoli, MP4."""
