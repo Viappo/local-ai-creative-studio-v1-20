@@ -396,7 +396,7 @@ def _preview_watermark():
     return f
 
 
-def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final", preset=None):
+def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final", preset=None, subtitles=None):
     """Montaggio: clip video con rifilature, dissolvenze e transizioni; audio dalle tracce o dal mixer.
     mode='preview': proxy 360p, veloce, con scritta ANTEPRIMA. mode='final': originali, preset di consegna."""
     p = PRESETS.get(preset) if preset else None
@@ -453,8 +453,14 @@ def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final
             + f"amix=inputs={len(alabels)}:normalize=0,alimiter=limit=0.95{master_af},apad,atrim=0:{length}{AOUT}[aout]"
         )
         maps += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
+    n_inputs = len(video) + len(audio) + (1 if mix_master is not None else 0)
+    if subtitles and not preview and Path(subtitles).exists() and Path(subtitles).stat().st_size:
+        # sottotitoli come traccia del file MP4 (attivabili nel lettore), oltre al file SRT tra le consegne
+        args += ["-i", str(subtitles)]
+        maps += ["-map", f"{n_inputs}:s", "-c:s", "mov_text", "-metadata:s:s:0", "language=ita"]
+        n_inputs += 1
     if preview:
-        wm_index = len(video) + len(audio) + (1 if mix_master is not None else 0)
+        wm_index = n_inputs
         args += ["-i", str(_preview_watermark())]
         filters.append(f"[vpre][{wm_index}:v]overlay=W-w-12:12:format=auto[vout]")
     out = settings.path("exports") / pid
@@ -504,6 +510,7 @@ def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final
         "fps": fps,
         "mode": mode,
         "preset": preset,
+        "subtitles": bool(subtitles) and not preview,
     }
     if preview:
         return exporters.register(pid, "video_preview", "Anteprima video", f, meta)

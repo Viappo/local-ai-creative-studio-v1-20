@@ -198,6 +198,20 @@ class FakeLLM:
                     for i in range(k)
                 ]
             }
+        elif "illustrations" in props:  # scene da illustrare per capitolo
+            nums = [int(n) for n in re.findall(r"^(\d+)\. ", user, re.M)]
+            data = {"illustrations": [{"chapter": n, "prompt_en": f"a child explores a lighthouse, scene {n}"} for n in nums]}
+        elif "shots" in props and "narration_it" in json.dumps(job["schema"]):  # inquadrature con narrazione
+            data = {
+                "shots": [
+                    {
+                        "prompt_en": "slow dolly shot of a lighthouse at night",
+                        "narration_it": "Quella notte il faro si accese da solo, e Ada capi che qualcuno la stava chiamando.",
+                        "movement": "dolly_in",
+                        "shot_size": "WS",
+                    }
+                ]
+            }
         elif "shots" in props and "shot_size" in json.dumps(job["schema"]):  # decoupage tecnico dalla sceneggiatura
             data = {
                 "shots": [

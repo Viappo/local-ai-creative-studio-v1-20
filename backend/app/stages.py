@@ -17,7 +17,7 @@ def _image(p):
     if not core.one("SELECT id FROM comic_pages WHERE project_id=? LIMIT 1", (p["id"],)):
         from . import comics
 
-        comics.plan(p["id"], 8, 4)
+        comics.plan(p["id"], comics.pages_for(p), 4)
         writer.write_comic_script(p["id"])
     from . import comfy_runtime, providers
 
@@ -40,28 +40,84 @@ def _image(p):
     return {"batch_id": b["id"], "panels": b["total_panels"], "note": "Batch in coda: avanzamento nella pagina Batch"}
 
 
+STYLE_HINT = {
+    "animation": "3D animated feature film still, stylized expressive characters, soft global illumination, "
+    "vibrant colors, family movie look",
+    "film": "cinematic film still, photographic, natural light, shallow depth of field",
+}
+
+
+def _real_video_possible(pid) -> bool:
+    """Video veri (Wan) solo con ComfyUI su CUDA in modalita normale e risorse sufficienti; altrimenti fotogrammi animati."""
+    from . import comfy_runtime, comic_batch, resources
+    from .errors import InsufficientResources
+
+    if comic_batch.comfy_backend() in ("cpu", "rocm", "directml") or comfy_runtime.level() > 0:
+        return False
+    try:
+        wf = workflow_library.default_for("video_shot", pid)
+        if workflow_library.missing_models(wf):
+            return False
+        resources.preflight(wf["name"], workflow_library.required_models(wf))
+    except (InsufficientResources, Exception):  # noqa: BLE001 - es. GPU AMD: serve CUDA
+        return False
+    return True
+
+
 def _video(p):
     if p["kind"] not in ("film", "animation"):
         raise NotImplementedYet(f"Video non previsto per '{p['kind']}'")
-    from . import resources, video_gen
-    from .errors import InsufficientResources
+    from . import comfy_runtime, motion, providers, soundtrack, video_gen
 
-    wf = workflow_library.default_for("video_shot", p["id"])
-    try:
-        resources.preflight(wf["name"], workflow_library.required_models(wf))
-    except InsufficientResources as e:
-        # es. Wan su GPU AMD: serve CUDA (NVIDIA). Meglio dirlo subito che fallire ripresa per ripresa.
+    pid = p["id"]
+    if not video_gen.shots(pid):
+        soundtrack.plan(pid)
+    if not comfy_runtime.ensure_running():
+        h = providers.comfyui().health()
         raise EngineNotInstalled(
-            "I video non si possono generare su questo PC: " + e.message.split(": ", 1)[-1],
-            hint="La generazione video richiede una GPU NVIDIA. Testi, storyboard e montaggio restano disponibili.",
-        ) from e
-    plan = video_gen.plan_shots(p["id"])
-    gen = video_gen.generate_all(p["id"])
-    tl = video_gen.to_timeline(p["id"])
-    if gen["errors"] and not gen["generated"]:
-        first = gen["errors"][0]["error"]
-        raise EngineNotInstalled("Nessuna ripresa generata: " + first)
-    return {"shots_planned": plan["created"], **gen, **tl}
+            "ComfyUI non e attivo: le inquadrature non possono essere disegnate"
+            + (f" ({h['error']})" if h.get("error") else ""),
+            hint="Controlla Sistema > Motori > ComfyUI, poi premi RIPROVA: le inquadrature gia fatte restano.",
+        )
+    sb = workflow_library.default_for("comic_panel", pid)
+    missing = workflow_library.missing_models(sb)
+    if missing:
+        raise EngineNotInstalled("Modelli immagine mancanti: " + ", ".join(missing), hint="Profilo COMIC in AGGIORNA.bat")
+    real = _real_video_possible(pid)
+    hint = STYLE_HINT.get(p["kind"], "") + (f", {p['style']}" if p.get("style") else "")
+    done, motion_done, errors = 0, 0, []
+    for s in video_gen.shots(pid):
+        if s["status"] == "generated" and s["asset_id"]:
+            continue
+        if not comfy_runtime.ensure_running():
+            errors.append({"shot": s["ordinal"], "error": "ComfyUI non risponde"})
+            break
+        dur = soundtrack.shot_duration(s)
+        if real:
+            try:
+                video_gen.generate(pid, s["id"])
+                done += 1
+                continue
+            except Exception as e:  # noqa: BLE001 - la ripresa video non riesce: fotogramma animato
+                if comfy_runtime.is_gpu_crash(getattr(e, "message", str(e))):
+                    real = False  # la GPU non regge i modelli video: il resto del film con i fotogrammi animati
+        try:
+            motion.make_shot(pid, video_gen.get_shot(pid, s["id"]), dur, hint)
+            done += 1
+            motion_done += 1
+        except Exception as e:  # noqa: BLE001
+            msg = getattr(e, "message", str(e))
+            core.exec("UPDATE video_shots SET status='failed',error=?,updated_at=? WHERE id=?", (msg, core.now(), s["id"]))
+            errors.append({"shot": s["ordinal"], "error": msg})
+            if len(errors) >= 3 and not done:
+                break
+    if errors:
+        missing_n = sum(1 for s in video_gen.shots(pid) if s["status"] != "generated")
+        raise EngineNotInstalled(
+            f"{missing_n} inquadrature non sono state generate. Primo errore: {errors[0]['error'][:300]}",
+            hint="Premi RIPROVA: vengono rifatte solo le inquadrature mancanti.",
+        )
+    return {"generated": done, "animated_stills": motion_done, "real_video": real}
 
 
 def _audio(p):
@@ -75,7 +131,54 @@ def _audio(p):
         }
     if p["kind"] == "audio":
         return voice.narrate_project(p["id"])
+    if p["kind"] in ("film", "animation"):
+        from . import soundtrack
+
+        return soundtrack.prepare(p["id"])
+    if p["kind"] == "book":
+        return _book_extras(p)
     raise NotImplementedYet(f"Colonna sonora automatica per '{p['kind']}' prevista nelle fasi P3-P5")
+
+
+def _book_extras(p):
+    """Copertina illustrata (ComfyUI) e audiolibro (voce narrante Piper): se un motore manca il libro esce lo stesso."""
+    from . import comfy_runtime, comic_batch, cover, gifts, providers
+
+    pid, out, notes = p["id"], {}, []
+    if gifts.is_illustrated(pid):
+        # libro illustrato personalizzato: le illustrazioni sono il cuore del regalo, senza ComfyUI ci si ferma qui
+        if not comfy_runtime.ensure_running():
+            h = providers.comfyui().health()
+            raise EngineNotInstalled(
+                "ComfyUI non e attivo: le illustrazioni del libro non possono essere disegnate"
+                + (f" ({h['error']})" if h.get("error") else ""),
+                hint="Controlla Sistema > Motori > ComfyUI, poi premi RIPROVA: i capitoli gia scritti restano.",
+            )
+        out.update(gifts.illustrate_chapters(pid))
+        if not core.one("SELECT id FROM assets WHERE project_id=? AND metadata_json LIKE '%cover_art%' LIMIT 1", (pid,)):
+            out["cover_art"] = gifts.cover_art(pid)["id"]
+    if core.one("SELECT id FROM assets WHERE project_id=? AND metadata_json LIKE '%cover_art%' LIMIT 1", (pid,)):
+        out["cover_art"] = "presente"
+    else:
+        try:
+            wf = workflow_library.default_for("comic_panel", pid)
+            if workflow_library.missing_models(wf):
+                notes.append("copertina tipografica: modello immagini non installato")
+            elif not comfy_runtime.ensure_running():
+                notes.append("copertina tipografica: ComfyUI non attivo")
+            else:
+                cpu = comic_batch.comfy_backend() == "cpu" or comfy_runtime.level() >= 2
+                values = {"width": 640, "height": 960, "steps": 20} if cpu else {}
+                out["cover_art"] = cover.generate_art(pid, timeout=3600 if cpu else 1200, values=values)["id"]
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"copertina tipografica: {getattr(e, 'message', str(e))[:160]}")
+    try:
+        out["audiobook_takes"] = voice.narrate_project(pid)["takes"]
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"audiolibro non creato: {getattr(e, 'message', str(e))[:160]}")
+    if notes:
+        out["note"] = "; ".join(notes)
+    return out
 
 
 def _render(p):
@@ -92,9 +195,9 @@ def _render(p):
         comic_batch.compose_all(p["id"])
         return {"composed": True}
     if p["kind"] in ("film", "animation"):
-        from . import media
+        from . import soundtrack
 
-        return media.render(p["id"])
+        return soundtrack.render_final(p["id"])
     raise NotImplementedYet(f"Render non previsto per '{p['kind']}'")
 
 

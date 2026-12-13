@@ -279,6 +279,12 @@ jobs:
             $pg2 = (Invoke-RestMethod "$api/projects/$($pr.id)/comic/pages")[0]
             if (-not $pg2.panels[0].asset_id) { throw "la vignetta non ha un'immagine" }
             Invoke-RestMethod -Method Post "$api/projects/$($pr.id)/comic/pages/$($pg.id)/compose" | Out-Null
+            # storia animata senza CUDA: la stessa immagine SDXL diventa un'inquadratura con carrello avanti (FFmpeg)
+            $py = 'C:\lacs-home\tools\venvs\app\Scripts\python.exe'
+            $projId = [string]$pr.id
+            $imgId = [string]$pg2.panels[0].asset_id
+            & $py -c "import sys; from backend.app import motion, core, providers; c=motion.clip_from_still(sys.argv[1], {'id':'ci','ordinal':1,'movement':'dolly_in'}, sys.argv[2], 4.0); i=providers.ffmpeg().probe(core.resolve(c['path'])); d=float(i['format']['duration']); print('inquadratura animata', d, 's'); assert 3.5 < d < 4.5" $projId $imgId
+            if ($LASTEXITCODE -ne 0) { throw "inquadratura animata dalla vignetta non riuscita" }
           } finally {
             & bin\StudioLauncher.exe -stop
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue

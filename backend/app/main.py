@@ -75,7 +75,7 @@ from . import (
     workflow_library,
     writer,
 )
-from .errors import NotFound, StudioError
+from .errors import InvalidInput, NotFound, StudioError
 
 STATIC = core.ROOT / "backend" / "static"
 
@@ -311,6 +311,26 @@ async def asset_upload(pid: str, files: list[UploadFile] = File(...), license_na
     for f in files:
         out.append(assets.ingest(pid, f.filename or "file.bin", await f.read(), f.content_type, license_name))
     return out
+
+
+# =========================================================================== regalo personalizzato
+@app.post("/api/gifts")
+async def gift_create(data: str = Form(...), photo: UploadFile | None = File(None)):
+    """Fumetto o libro illustrato con protagonista una persona: dati in JSON (campo data) e foto facoltativa."""
+    import json as _json
+
+    from . import gifts
+
+    try:
+        x = _json.loads(data)
+    except ValueError as e:
+        raise InvalidInput("Dati del regalo non validi") from e
+    ph = None
+    if photo is not None and photo.filename:
+        raw = await photo.read()
+        if raw:
+            ph = (photo.filename, raw, photo.content_type or "image/jpeg")
+    return gifts.create(x, ph, start=bool(x.get("start", True)))
 
 
 @app.get("/api/assets/{aid}/download")

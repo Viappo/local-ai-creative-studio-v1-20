@@ -1,0 +1,250 @@
+"""Regalo personalizzato: fumetto o libro illustrato con protagonista una persona vera.
+
+Come i libri e i fumetti personalizzati da regalare: nome, eta, carattere, manie, passioni, occasione e una foto.
+Lo Studio crea il progetto con il profilo della persona, la mette come protagonista nella bibbia della storia e usa la
+foto come riferimento di somiglianza (IP-Adapter) per tutti i disegni e la copertina; poi avvia la pipeline.
+  - "fumetto": avventura a fumetti (PDF, CBZ, PDF di stampa);
+  - "libro": libro illustrato, un'immagine per capitolo (DOCX, PDF di stampa, EPUB, copertina, audiolibro).
+Tutto resta sul PC: la foto non esce mai dalla cartella dello Studio.
+"""
+
+from __future__ import annotations
+
+import json
+
+from . import ai, assets, book, comfy_runtime, comic_batch, core, identity_control, personalization, story
+from . import workflow_library
+from .errors import InvalidInput
+
+FORMATS = {"fumetto": "comic", "libro": "book"}
+STYLES = {
+    "acquerello": "children's picture book illustration, soft watercolor and gouache, warm colors, whimsical",
+    "cartoon": "colorful cartoon illustration, clean lines, expressive, family animated movie look",
+    "fumetto": "modern comic book art, bold ink lines, vibrant flat colors",
+    "realistico": "detailed digital painting, cinematic lighting, realistic proportions",
+}
+NEGATIVE = "text, letters, watermark, logo, signature, deformed, extra limbs, blurry, lowres, nsfw"
+
+
+def _list(v) -> list[str]:
+    if isinstance(v, str):
+        return [x.strip() for x in v.replace(";", ",").split(",") if x.strip()]
+    return [str(x).strip() for x in (v or []) if str(x).strip()]
+
+
+def create(x: dict, photo: tuple[str, bytes, str] | None = None, start: bool = True) -> dict:
+    name = (x.get("name") or "").strip()
+    if not name:
+        raise InvalidInput("Scrivi il nome del protagonista")
+    fmt = x.get("format") or "libro"
+    if fmt not in FORMATS:
+        raise InvalidInput("Formato: fumetto o libro")
+    style_key = x.get("style") if x.get("style") in STYLES else ("fumetto" if fmt == "fumetto" else "acquerello")
+    traits, quirks, passions = _list(x.get("traits")), _list(x.get("quirks")), _list(x.get("passions"))
+    occasion = (x.get("occasion") or "").strip()
+    giver = (x.get("from_name") or "").strip()
+    age = str(x.get("age") or "").strip()
+    look = (x.get("appearance") or "").strip()
+    theme = (x.get("theme") or "").strip() or "una grande avventura"
+    title = (x.get("title") or "").strip() or (
+        f"{name} e {theme}" if (x.get("theme") or "").strip() else f"La grande avventura di {name}"
+    )
+    concept = (
+        f"Storia personalizzata con protagonista {name}"
+        + (f", {age} anni" if age else "")
+        + f". Tema: {theme}."
+        + (f" Carattere: {', '.join(traits)}." if traits else "")
+        + (f" Piccole manie e abitudini da citare con affetto: {', '.join(quirks)}." if quirks else "")
+        + (f" Passioni: {', '.join(passions)}." if passions else "")
+        + (f" Occasione: {occasion}." if occasion else "")
+        + (f" Regalo di {giver}." if giver else "")
+        + (f" Note: {x['notes'].strip()}." if (x.get("notes") or "").strip() else "")
+        + f" {name} e l'eroe della storia: i dettagli veri della sua vita diventano momenti della trama, con "
+        "tono affettuoso e divertente, mai offensivo."
+    )
+    kind = FORMATS[fmt]
+    pages = int(x.get("pages") or (24 if kind == "comic" else 40))
+    p = core.create_project(
+        {
+            "kind": kind,
+            "title": title[:120],
+            "concept": concept,
+            "style": STYLES[style_key],
+            "target_length": f"{pages} pagine",
+        }
+    )
+    pid = p["id"]
+    personalization.save(
+        pid,
+        {
+            "display_name": name,
+            "traits": traits + ([f"{age} anni"] if age else []),
+            "quirks": quirks,
+            "occasions": [occasion] if occasion else [],
+            "relationship_notes": (x.get("relationship") or "").strip(),
+            "cover_title": title[:120],
+            "cover_subtitle": f"Una storia per {name}" + (f", da {giver}" if giver else ""),
+        },
+    )
+    story.upsert_character(
+        pid,
+        {
+            "name": name,
+            "role": "protagonista",
+            "description": ", ".join(x for x in [f"{age} anni" if age else "", look, *traits] if x) or "protagonista",
+            "motivation": theme,
+            "visual_identity": {"prompt": look, "appearance": look},
+            "continuity_rules": ["stesso aspetto, viso e abiti in ogni immagine"],
+        },
+    )
+    char = core.one("SELECT id FROM story_characters WHERE project_id=? AND name=?", (pid, name))
+    photo_id = None
+    if photo:
+        fname, data, mime = photo
+        if not (mime or "").startswith("image/"):
+            raise InvalidInput("La foto deve essere un'immagine (JPG o PNG)")
+        a = assets.ingest(pid, fname or "foto.jpg", data, mime, "user-provided", {"gift_photo": True, "person": name})
+        photo_id = a["id"]
+        identity_control.save(pid, {"name": name, "mode": "ipadapter", "reference_asset_id": photo_id, "strength": 0.65})
+        personalization.visual_identity(
+            pid,
+            {
+                "character_id": char["id"] if char else None,
+                "name": name,
+                "reference_asset_ids": [photo_id],
+                "identity_prompt": look,
+                "approved": True,
+            },
+        )
+    if kind == "book":
+        dedication = (x.get("dedication") or "").strip() or (
+            f"Per {name}" + (f", con affetto da {giver}" if giver else "") + (f". Buon {occasion.lower()}!" if occasion else ".")
+        )
+        book.save_meta(
+            pid,
+            {
+                "dedication": dedication,
+                "audience": "bambini" if age.isdigit() and int(age) < 12 else "tutti",
+                "genre": f"libro illustrato personalizzato, {theme}",
+                "subtitle": f"Una storia per {name}",
+                "author": giver or None,
+                "trim_size": "17x24",
+            },
+        )
+    core.audit(pid, "gift.created", {"format": fmt, "photo": bool(photo_id)})
+    run = None
+    if start:
+        from . import pipelines
+
+        run = pipelines.start(pid)["run_id"]
+    return {"project": core.project(pid), "photo_asset_id": photo_id, "pipeline_run": run}
+
+
+def is_illustrated(pid) -> bool:
+    return bool(personalization.get(pid))
+
+
+def _values(base_w, base_h):
+    if comic_batch.comfy_backend() == "cpu" or comfy_runtime.level() >= 2:
+        return {"width": 768, "height": 576, "steps": 18}, 3600
+    return {"width": base_w, "height": base_h}, 1800 if comfy_runtime.level() == 1 else 900
+
+
+def draw(pid, prompt: str, asset_name: str, meta: dict, size=(1152, 896)) -> dict:
+    """Un'immagine con il workflow immagini del progetto (con la foto di riferimento se c'e), scendendo di livello
+    se la GPU si blocca."""
+    from . import visual_comics
+
+    last = None
+    for _ in range(3):
+        wf = workflow_library.default_for("comic_panel", pid)
+        graph = json.loads(wf["workflow_json"])
+        bindings = json.loads(wf["bindings_json"] or "{}")
+        applied = visual_comics.apply_identity_controls(pid, graph, bindings)
+        values, timeout = _values(*size)
+        try:
+            r = workflow_library.run(
+                pid,
+                {**wf, "workflow_json": json.dumps(graph)},
+                {"prompt": prompt, "negative_prompt": NEGATIVE, **values},
+                timeout=timeout,
+                asset_name=asset_name,
+                extra_meta={**meta, "identity_controls": applied},
+            )
+            return r["assets"][0]
+        except Exception as e:  # noqa: BLE001
+            msg = getattr(e, "message", str(e))
+            last = e
+            if comfy_runtime.is_gpu_crash(msg) and comfy_runtime.level() < 2 and comfy_runtime.degrade(msg)["ok"]:
+                continue
+            raise
+    raise last  # type: ignore[misc]
+
+
+def _look(pid) -> str:
+    pr = personalization.get(pid)
+    if not pr:
+        return ""
+    c = core.one("SELECT * FROM story_characters WHERE project_id=? AND name=?", (pid, pr["display_name"]))
+    vi = json.loads((c or {}).get("visual_identity_json") or "{}")
+    return vi.get("prompt") or ""
+
+
+def illustrate_chapters(pid) -> dict:
+    """Un'illustrazione per capitolo scritto (libro illustrato), con il protagonista somigliante alla foto."""
+    p = core.require_project(pid)
+    chs = [c for c in book.chapters(pid, with_text=True) if c["text"].strip() and not c.get("illustration_asset_id")]
+    if not chs:
+        return {"illustrated": 0}
+    schema = {
+        "type": "object",
+        "properties": {
+            "illustrations": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"chapter": {"type": "integer"}, "prompt_en": {"type": "string"}},
+                    "required": ["chapter", "prompt_en"],
+                },
+            }
+        },
+        "required": ["illustrations"],
+    }
+    listing = "\n".join(f"{c['number']}. {c['title']}: {c['summary'] or c['text'][:400]}" for c in chs)
+    try:
+        data = ai.structured(
+            "Sei un art director di libri illustrati.",
+            f"Libro: {p['title']}\nProtagonista: {_look(pid) or 'il protagonista'}\n\nCapitoli:\n{listing}\n\n"
+            "Per ogni capitolo descrivi in inglese UNA scena da illustrare (chi, cosa fa, dove, luce, atmosfera), "
+            "40-60 parole, senza testo nell'immagine.",
+            schema,
+            project_id=pid,
+            temperature=0.6,
+        )
+        prompts = {int(i["chapter"]): i["prompt_en"] for i in data.get("illustrations", [])}
+    except Exception:  # noqa: BLE001 - senza il modello di testo si usa il titolo del capitolo
+        prompts = {}
+    look = _look(pid)
+    done = 0
+    for c in chs:
+        scene = prompts.get(c["number"]) or f"scene from the chapter '{c['title']}'"
+        prompt = ", ".join(x for x in [scene, look, p["style"], "high detail, beautiful composition"] if x)
+        a = draw(pid, prompt, f"illustrazione_cap{c['number']:02d}", {"chapter_id": c["id"], "kind": "illustration"})
+        n = core.one("SELECT content_json FROM narrative_nodes WHERE id=?", (c["id"],))
+        content = {**json.loads(n["content_json"] or "{}"), "illustration_asset_id": a["id"]}
+        core.exec(
+            "UPDATE narrative_nodes SET content_json=?,updated_at=? WHERE id=?",
+            (json.dumps(content, ensure_ascii=False), core.now(), c["id"]),
+        )
+        done += 1
+    return {"illustrated": done}
+
+
+def cover_art(pid) -> dict:
+    p = core.require_project(pid)
+    look = _look(pid)
+    prompt = ", ".join(
+        x for x in [f"book cover illustration for '{p['title']}'", look, p["style"], "hero portrait, magical, no text"]
+        if x
+    )
+    return draw(pid, prompt, "copertina_arte", {"kind": "cover_art"}, size=(896, 1152))

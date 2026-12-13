@@ -22,6 +22,16 @@ FORMS = {
 }
 
 
+def total_words(project) -> int | None:
+    """Lunghezza complessiva in parole da target_length ('200 pagine', '30000 parole'); None se non indicata."""
+    t = (project.get("target_length") or "").lower()
+    m = re.search(r"(\d[\d.]*)\s*(pagin|parol|word|cartell)", t)
+    if not m:
+        return None
+    n = float(m.group(1).replace(".", ""))
+    return int(max(2000, min(150000, n * 280 if m.group(2).startswith(("pagin", "cartell")) else n)))
+
+
 def target_words(project, units: int) -> int:
     """Parole per unita dedotte da target_length ('20 pagine', '60000 parole', '90 minuti')."""
     t = (project.get("target_length") or "").lower()
@@ -83,6 +93,13 @@ def write_units(pid, only_missing=True, limit=None, model=None) -> dict:
     if p["kind"] == "book":
         from . import book
 
+        m = book.meta(pid)
+        if not m["logline"] and not any(c["words"] for c in book.chapters(pid)):
+            # libro nuovo: prima la struttura (logline, personaggi, scaletta con i beat), poi i capitoli
+            total = total_words(p)
+            if total:
+                book.save_meta(pid, {"target_words": total})
+            book.architect(pid, model=model)
         r = book.write_missing(pid, limit=limit, model=model)
         return {"written": r["written"], "total_units": r["total"], "chapters": r["chapters"]}
     units = _units(pid, p["kind"])
@@ -149,7 +166,7 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
     p = core.require_project(pid)
     pages = comics.pages(pid)
     if not pages:
-        comics.plan(pid, 8, 4)
+        comics.plan(pid, comics.pages_for(core.require_project(pid)), 4)
         pages = comics.pages(pid)
     schema = {
         "type": "object",

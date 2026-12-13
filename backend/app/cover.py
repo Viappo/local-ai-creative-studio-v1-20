@@ -270,7 +270,7 @@ def _record(pid, kind, settings_, art, path, pre):
     )
 
 
-def generate_art(pid, prompt=None, timeout=900):
+def generate_art(pid, prompt=None, timeout=900, values=None):
     """Illustrazione di copertina con il workflow immagini predefinito (ComfyUI, SDXL), formato verticale."""
     from . import workflow_library
 
@@ -289,6 +289,7 @@ def generate_art(pid, prompt=None, timeout=900):
             "negative_prompt": "text, letters, watermark, logo, signature, frame, border",
             "width": 832,
             "height": 1216,
+            **(values or {}),
         },
         timeout=timeout,
         asset_name="copertina_arte",

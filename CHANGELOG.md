@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.37.0 - 13 dicembre 2026 - Dall'idea al prodotto finito: storia animata, libro completo, regalo personalizzato
+
+### Nuovo
+- **Film e storia animata su ogni PC.** Sulle GPU AMD (niente CUDA) e sulla CPU le inquadrature sono fotogrammi SDXL
+  animati con FFmpeg (carrello, zoom, panoramica, tilt, gru, camera a mano secondo la grammatica dell'inquadratura);
+  con una GPU NVIDIA restano video veri (Wan) e se una ripresa fallisce si usa il fotogramma animato. Prima su AMD la
+  fase video si fermava ("serve CUDA").
+- Narrazione in italiano per ogni inquadratura, letta dalla voce narrante (Piper, sulla CPU); la clip dura quanto la
+  sua narrazione. Colonna sonora strumentale con ACE-Step lunga quanto il film (ora anche sulla CPU, lenta).
+  Sottotitoli italiani: file SRT tra le consegne e traccia nel file MP4. Montaggio automatico con dissolvenze, voce
+  sopra la musica, master MP4 720p con QC.
+- Pipeline film/animazione: testo -> voce e musica -> inquadrature -> montaggio -> QC -> consegna. Per le storie
+  animate le immagini hanno lo stile di un film d'animazione.
+- **Libro completo.** Il libro nuovo parte dallo Story Architect (logline, personaggi, scaletta con beat) e dalla
+  lunghezza indicata ("200 pagine", "30000 parole"); poi capitoli, copertina illustrata generata con ComfyUI e
+  audiolibro MP3 con la voce narrante, oltre a DOCX, PDF di stampa ed EPUB. Se un motore manca il libro esce lo stesso
+  (copertina tipografica, senza audiolibro) e il risultato lo dice.
+- **Regalo personalizzato** (pulsante nella barra laterale): libro illustrato o fumetto con protagonista una persona
+  vera. Nome, eta, aspetto, carattere, manie, passioni, tema, occasione, dedica e una foto: la foto diventa il
+  riferimento di somiglianza (IP-Adapter) per tutti i disegni e la copertina. Il libro illustrato ha un'immagine per
+  capitolo anche nel PDF, nell'EPUB e nel DOCX. La foto resta sul PC.
+- Nuovo progetto: "Produci tutto in automatico" avvia subito la pipeline completa.
+- Il fumetto usa il numero di tavole indicato nella lunghezza ("24 tavole"), non piu sempre 8.
+
 ## 1.36.8 - 12 dicembre 2026 - Blocco all'avvio di ComfyUI, versione vecchia aperta dal collegamento
 
 ### Corretto

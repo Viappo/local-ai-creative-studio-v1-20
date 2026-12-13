@@ -1,7 +1,19 @@
-# Local AI Creative Studio 1.36.8
+# Local AI Creative Studio 1.37.0
 
 Workstation creativa AI **local-first**: libri, fumetti, voce, musica, video, animazione e videogiochi
 partendo da una conversazione, con motori open source installati sul tuo PC. Nessun servizio a pagamento richiesto.
+
+## Cosa fa, da un'idea al prodotto finito
+
+- **Libro**: scaletta (personaggi, archi, capitoli con beat), capitoli scritti, copertina illustrata, DOCX, PDF di
+  stampa, EPUB e audiolibro MP3 con voce narrante.
+- **Fumetto**: sceneggiatura, tavole disegnate con personaggi coerenti, lettering, PDF, CBZ e PDF di stampa.
+- **Film e storia animata**: sceneggiatura, inquadrature con narrazione, immagini animate con movimenti di camera
+  (su qualsiasi PC, anche AMD o solo CPU) o video veri con una GPU NVIDIA, voce narrante, colonna sonora, sottotitoli
+  italiani, MP4.
+- **Regalo personalizzato**: libro illustrato o fumetto con protagonista una persona vera (nome, carattere, manie,
+  occasione, dedica e foto per la somiglianza), pronto da stampare.
+- Musica, audio e podcast, videogiochi (Godot), Regia unica a parole.
 
 ## Installazione (Windows 10/11, 64 bit)
 

@@ -12,6 +12,7 @@
       <h2 class="brand"><img src="/static/logo.png" alt="SV" />CREATIVE<span>OS</span></h2>
       <div id="health"></div>
       <button onclick="showNew()">+ NUOVO PROGETTO</button>
+      <button onclick="location.href='/static/regalo.html'">🎁 REGALO PERSONALIZZATO</button>
       <button onclick="location.href='/static/system.html'">SISTEMA</button>
       <button onclick="location.href='/static/models.html'">MODELLI E HARDWARE</button>
       <button onclick="location.href='/static/storage.html'">DISCHI E OFFLINE</button>
@@ -25,6 +26,11 @@
       </header>
       <section id="new" class="card">
         <h2>Nuovo progetto</h2>
+        <p class="hint">
+          Scrivi l'idea anche in una frase: lo Studio scrive la storia, crea personaggi, immagini, voce, musica e
+          consegna il prodotto finito (libro con copertina e audiolibro, fumetto, film o storia animata con voce,
+          musica e sottotitoli).
+        </p>
         <select id="kind">
           <option value="book">Libro</option>
           <option value="comic">Fumetto</option>
@@ -37,6 +43,7 @@
           id="length"
           placeholder="Lunghezza / durata"
         /><textarea id="concept" placeholder="Idea completa"></textarea
+        ><label class="inline"><input type="checkbox" id="autostart" checked /> Produci tutto in automatico</label
         ><button onclick="createProject()">CREA</button>
       </section>
       <section id="studio" class="hidden">

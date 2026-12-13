@@ -16,6 +16,14 @@ from . import comic_layout, core, lettering
 SCREEN_DPI = 200
 
 
+def pages_for(project) -> int:
+    """Numero di tavole dalla lunghezza indicata ('24 tavole', '12 pagine'); 8 se non indicata."""
+    import re
+
+    m = re.search(r"(\d+)\s*(tavol|pagin)", (project.get("target_length") or "").lower())
+    return max(4, min(48, int(m.group(1)))) if m else 8
+
+
 def plan(pid, page_count=8, panels_per_page=4):
     preset = {
         1: "splash",

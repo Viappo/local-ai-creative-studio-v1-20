@@ -39,7 +39,16 @@ def plan_shots(pid, per_scene=1):
         "properties": {
             "shots": {
                 "type": "array",
-                "items": {"type": "object", "properties": {"prompt_en": {"type": "string"}}, "required": ["prompt_en"]},
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "prompt_en": {"type": "string"},
+                        "narration_it": {"type": "string"},
+                        "movement": {"type": "string", "enum": list(MOVES)},
+                        "shot_size": {"type": "string", "enum": list(SIZES)},
+                    },
+                    "required": ["prompt_en", "narration_it"],
+                },
             }
         },
         "required": ["shots"],
@@ -53,8 +62,11 @@ def plan_shots(pid, per_scene=1):
             continue
         data = ai.structured(
             "Sei un direttore della fotografia. Scrivi prompt per un generatore text-to-video.",
-            f"Stile visivo: {p['style']}\nScena:\n{c['text'][:3000]}\n\nCrea {per_scene} inquadrature da 2-5 secondi. "
-            "Ogni prompt in inglese: soggetto, azione, ambientazione, movimento di camera, luce. Personaggi descritti in modo coerente.",
+            f"Stile visivo: {p['style']}\nScena:\n{c['text'][:3000]}\n\nCrea {per_scene} inquadrature da 3-8 secondi. "
+            "Ogni prompt in inglese: soggetto, azione, ambientazione, luce. Personaggi descritti in modo coerente "
+            "(stesso aspetto, abiti e colori in ogni inquadratura). Per ogni inquadratura scrivi anche la narrazione in "
+            "italiano (narration_it, 1-2 frasi da leggere a voce, che raccontano la storia), il movimento di camera "
+            f"(movement: {', '.join(MOVES)}) e il taglio (shot_size: {', '.join(SIZES)}).",
             schema,
             project_id=pid,
         )
@@ -62,9 +74,23 @@ def plan_shots(pid, per_scene=1):
             n_ord += 1
             sid = core.uid()
             core.exec(
-                "INSERT INTO video_shots(id,project_id,node_id,ordinal,prompt,negative_prompt,duration_s,created_at,updated_at) "
-                "VALUES(?,?,?,?,?,?,?,?,?)",
-                (sid, pid, node["id"], n_ord, s["prompt_en"], NEGATIVE, round(33 / 16, 3), core.now(), core.now()),
+                "INSERT INTO video_shots(id,project_id,node_id,ordinal,prompt,negative_prompt,duration_s,narration,"
+                "movement,shot_size,transition,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    sid,
+                    pid,
+                    node["id"],
+                    n_ord,
+                    s["prompt_en"],
+                    NEGATIVE,
+                    round(33 / 16, 3),
+                    (s.get("narration_it") or "").strip(),
+                    s.get("movement") if s.get("movement") in MOVES else "dolly_in",
+                    s.get("shot_size") if s.get("shot_size") in SIZES else "MS",
+                    "dissolve",
+                    core.now(),
+                    core.now(),
+                ),
             )
             dependencies.link(pid, "narrative_node", node["id"], "video_shot", sid)
             created += 1

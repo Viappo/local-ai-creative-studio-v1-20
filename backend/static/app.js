@@ -52,6 +52,9 @@ async function createProject() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(x),
   });
+  if (q("#autostart") && q("#autostart").checked) {
+    await api(`/api/projects/${p.id}/pipeline/start`, { method: "POST" });
+  }
   openP(p.id);
 }
 async function openP(id) {
@@ -249,6 +252,10 @@ async function loadBible() {
 }
 health();
 list();
+{
+  const wanted = new URLSearchParams(location.search).get("project");
+  if (wanted) openP(wanted).catch(() => {});
+}
 setInterval(health, 10000);
 setInterval(jobs, 5000);
 

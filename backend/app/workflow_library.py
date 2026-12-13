@@ -72,7 +72,28 @@ def default_for(kind_key: str, project_id: str | None = None) -> dict:
     name = settings.get("workflows", kind_key)
     if not name:
         raise EngineNotInstalled(f"Nessun workflow predefinito configurato per '{kind_key}'")
+    if kind_key == "comic_panel" and project_id and _has_reference(project_id):
+        # progetto con una foto di riferimento (es. regalo personalizzato): disegni somiglianti con IP-Adapter
+        try:
+            wf = get(IDENTITY_WORKFLOW, project_id)
+            if not missing_models(wf):
+                return wf
+        except NotFound:
+            pass
     return get(name, project_id)
+
+
+IDENTITY_WORKFLOW = "comic_sdxl_ipadapter"
+
+
+def _has_reference(project_id) -> bool:
+    return bool(
+        core.one(
+            "SELECT id FROM identity_presets WHERE project_id=? AND mode='ipadapter' AND enabled=1 "
+            "AND reference_asset_id IS NOT NULL LIMIT 1",
+            (project_id,),
+        )
+    )
 
 
 def required_models(wf: dict) -> list[str]:

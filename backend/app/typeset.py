@@ -20,6 +20,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import BaseDocTemplate, Frame, PageBreak, PageTemplate, Paragraph, Spacer
+from reportlab.platypus import Image as RLImage
 from reportlab.platypus.flowables import Flowable
 from reportlab.platypus.tableofcontents import TableOfContents
 
@@ -72,6 +73,17 @@ class ChapterMarker(Flowable):
 
     def draw(self):
         pass
+
+
+def _illustration(path, max_w, max_h):
+    from PIL import Image as PILImage
+
+    with PILImage.open(path) as im:
+        w, h = im.size
+    k = min(max_w / w, max_h / h)
+    img = RLImage(str(path), width=w * k, height=h * k)
+    img.hAlign = "CENTER"
+    return img
 
 
 def margins(trim_w_mm, pages):
@@ -264,6 +276,9 @@ def build_pdf(pid, out_path: Path, chapters=None, settings_override=None, pad_to
                 st.append(Paragraph(html.escape(c["title"]), ch_title))
             else:
                 st.append(Spacer(1, fs * 2.5))
+            if c.get("illustration_path") and Path(c["illustration_path"]).exists():
+                st.append(_illustration(c["illustration_path"], W - (mg["inner"] + mg["outer"]) * mm, H * 0.42))
+                st.append(Spacer(1, fs * 1.2))
             first_para = True
             for para in book._paras(c["text"]):
                 if re.fullmatch(r"[*#\s]{1,9}|(\* ?){3}", para):

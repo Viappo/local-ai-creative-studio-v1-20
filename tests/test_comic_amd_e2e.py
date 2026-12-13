@@ -108,13 +108,46 @@ def test_video_workflow_is_never_used_for_panels(project, fake_llm, fake_comfy, 
     assert core.one("SELECT status FROM comic_batch_runs WHERE id=?", (b["id"],))["status"] == "canceled"
 
 
-def test_film_on_amd_says_video_needs_nvidia(project, fake_llm, fake_comfy, monkeypatch):
+@pytest.mark.parametrize("kind", ["film", "animation"])
+def test_film_on_amd_is_made_with_animated_stills(project, fake_llm, fake_comfy, fake_piper, monkeypatch, kind):
+    """Sulla RX 6600 (niente CUDA) il film si fa lo stesso: fotogrammi SDXL animati, voce, musica, sottotitoli, MP4."""
+    import subprocess
+
     monkeypatch.setattr(compat, "machine", lambda force=False: AMD)
-    p = project(kind="film")
+    _lock("rocm")
+    _realistic(fake_comfy, monkeypatch)
+    p = project(kind=kind)
     pipelines.start(p["id"])
     _drain()
-    st = {r["queue"]: r for r in core.rows("SELECT queue,status,error FROM jobs WHERE project_id=?", (p["id"],))}
-    assert st["video-gpu"]["status"] == "blocked" and "CUDA" in st["video-gpu"]["error"]
+    jobs = core.rows("SELECT queue,status,error FROM jobs WHERE project_id=?", (p["id"],))
+    assert {j["status"] for j in jobs} == {"completed"}, "\n".join(f"{j['queue']} {j['status']} {j['error']}" for j in jobs)
+    res = {j["queue"]: j["result_json"] for j in core.rows("SELECT queue,result_json FROM jobs WHERE project_id=?", (p["id"],))}
+    shots = core.rows("SELECT * FROM video_shots WHERE project_id=?", (p["id"],))
+    assert shots and all(s["status"] == "generated" and s["narration_asset_id"] for s in shots), res["audio-gpu"]
+    # nessun modello video (Wan) usato: solo immagini SDXL e musica
+    classes = {n.get("class_type") for g in fake_comfy.graphs for n in g.values()}
+    assert "SaveVideo" not in classes and "SaveAudio" in classes, res["audio-gpu"]
+    master = core.one("SELECT * FROM deliverables WHERE project_id=? AND type='video_master'", (p["id"],))
+    meta = json.loads(master["metadata_json"])
+    assert meta["subtitles"] and meta["audio_tracks"] >= len(shots) + 1
+    f = core.resolve(master["path"])
+    from backend.app import providers
+
+    info = providers.ffmpeg().probe(f)
+    kinds = {st["codec_type"] for st in info["streams"]}
+    assert kinds == {"video", "audio", "subtitle"}, kinds
+    assert abs(float(info["format"]["duration"]) - meta["timeline_s"]) < 1.0
+    # la camera si muove davvero: primo e ultimo fotogramma della prima clip sono diversi
+    clip = core.one("SELECT a.path FROM video_shots s JOIN assets a ON a.id=s.asset_id WHERE s.project_id=? "
+                    "ORDER BY s.ordinal LIMIT 1", (p["id"],))
+    ff = providers.ffmpeg().exe()
+    first = subprocess.run([ff, "-v", "error", "-i", str(core.resolve(clip["path"])), "-vframes", "1", "-f", "rawvideo",
+                            "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
+    last = subprocess.run([ff, "-v", "error", "-sseof", "-0.1", "-i", str(core.resolve(clip["path"])), "-vframes", "1",
+                           "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
+    assert first != last
+    types = {d["type"] for d in core.rows("SELECT type FROM deliverables WHERE project_id=?", (p["id"],))}
+    assert "subtitles_srt" in types
 
 
 def test_film_on_nvidia_laptop_generates_video(project, fake_llm, fake_comfy, monkeypatch):

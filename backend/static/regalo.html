@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Regalo personalizzato</title>
+    <link rel="icon" type="image/png" href="/static/favicon.png" />
+    <link rel="stylesheet" href="/static/app.css" />
+    <style>
+      main {
+        margin-left: 280px;
+      }
+      .form {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px 16px;
+        max-width: 980px;
+      }
+      .form label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 13px;
+      }
+      .form .wide {
+        grid-column: 1 / -1;
+      }
+      .choice {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .choice label {
+        flex-direction: row;
+        align-items: center;
+        border: 1px solid #2a3b55;
+        border-radius: 10px;
+        padding: 10px 14px;
+        cursor: pointer;
+      }
+      #preview {
+        max-width: 160px;
+        max-height: 200px;
+        border-radius: 10px;
+        display: none;
+      }
+      .note {
+        opacity: 0.8;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <h2 class="brand"><img src="/static/logo.png" alt="SV" />CREATIVE<span>OS</span></h2>
+      <button onclick="location.href='/'">← PROGETTI</button>
+    </aside>
+    <main>
+      <header>
+        <h1>🎁 Regalo personalizzato</h1>
+        <b>FUMETTO O LIBRO ILLUSTRATO CON PROTAGONISTA UNA PERSONA VERA</b>
+      </header>
+      <section class="card">
+        <p class="note">
+          Racconta chi è la persona: lo Studio scrive una storia in cui è lei l'eroe, con le sue passioni e le sue
+          piccole manie, la disegna somigliante alla foto e prepara il file pronto da stampare (PDF), l'ebook e, per il
+          libro, anche l'audiolibro. Tutto resta sul tuo PC: la foto non viene inviata da nessuna parte.
+        </p>
+        <div class="form">
+          <div class="wide choice">
+            <label><input type="radio" name="format" value="libro" checked /> 📖 Libro illustrato</label>
+            <label><input type="radio" name="format" value="fumetto" /> 💥 Fumetto</label>
+          </div>
+          <label>Nome del protagonista *<input id="name" placeholder="Es. Sofia" /></label>
+          <label>Età<input id="age" type="number" min="0" max="120" placeholder="Es. 7" /></label>
+          <label class="wide"
+            >Aspetto (in poche parole: capelli, occhi, vestiti preferiti)<input
+              id="appearance"
+              placeholder="Es. capelli ricci castani, occhiali rossi, impermeabile giallo"
+          /></label>
+          <label>Carattere (separati da virgola)<input id="traits" placeholder="curiosa, coraggiosa, generosa" /></label>
+          <label>Passioni<input id="passions" placeholder="stelle, cani, calcio" /></label>
+          <label class="wide"
+            >Piccole manie e abitudini (le battute di famiglia)<input
+              id="quirks"
+              placeholder="mangia solo gelato al pistacchio, canta sotto la doccia"
+          /></label>
+          <label>Tema della storia<input id="theme" placeholder="Es. il segreto del faro, la corsa del rally" /></label>
+          <label>Occasione<input id="occasion" placeholder="Compleanno, Natale, anniversario..." /></label>
+          <label>Da parte di<input id="from_name" placeholder="Es. Nonno Stefano" /></label>
+          <label
+            >Stile dei disegni<select id="style">
+              <option value="acquerello">Acquerello (libro per bambini)</option>
+              <option value="cartoon">Cartone animato</option>
+              <option value="fumetto">Fumetto</option>
+              <option value="realistico">Pittura realistica</option>
+            </select></label
+          >
+          <label>Pagine<input id="pages" type="number" min="4" max="200" value="24" /></label>
+          <label class="wide">Dedica (facoltativa)<input id="dedication" placeholder="Per Sofia, che illumina ogni giornata" /></label>
+          <label class="wide">Altre note per la storia<textarea id="notes" placeholder="Nomi di amici, animali, luoghi del cuore..."></textarea></label>
+          <label class="wide"
+            >Foto della persona (viso ben visibile, facoltativa ma consigliata)<input
+              id="photo"
+              type="file"
+              accept="image/*"
+              onchange="showPhoto()"
+          /></label>
+          <img id="preview" alt="" />
+        </div>
+        <button class="primary" onclick="create()">CREA IL REGALO</button>
+        <p id="out" class="note"></p>
+      </section>
+    </main>
+    <script src="/static/common.js"></script>
+    <script>
+      const $ = (x) => document.querySelector(x);
+      function showPhoto() {
+        const f = $("#photo").files[0];
+        if (!f) return;
+        const img = $("#preview");
+        img.src = URL.createObjectURL(f);
+        img.style.display = "block";
+      }
+      async function create() {
+        const fmt = document.querySelector("input[name=format]:checked").value;
+        const data = { format: fmt, start: true };
+        for (const k of ["name", "age", "appearance", "traits", "passions", "quirks", "theme", "occasion", "from_name", "style", "pages", "dedication", "notes"])
+          data[k] = $("#" + k).value;
+        if (!data.name.trim()) return alert("Scrivi il nome del protagonista");
+        const fd = new FormData();
+        fd.append("data", JSON.stringify(data));
+        if ($("#photo").files[0]) fd.append("photo", $("#photo").files[0]);
+        $("#out").textContent = "Creo il progetto...";
+        const r = await fetch("/api/gifts", { method: "POST", body: fd });
+        const j = await r.json();
+        if (!r.ok) {
+          $("#out").textContent = "Errore: " + (j.message || j.detail || JSON.stringify(j));
+          return;
+        }
+        $("#out").textContent =
+          "Fatto! Il progetto «" + j.project.title + "» è in produzione: lo trovi tra i progetti. Puoi chiudere questa pagina.";
+        setTimeout(() => (location.href = "/?project=" + j.project.id), 2500);
+      }
+    </script>
+  </body>
+</html>

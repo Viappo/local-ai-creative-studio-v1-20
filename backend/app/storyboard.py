@@ -22,7 +22,7 @@ from .providers import set_path
 ASPECTS = {"16:9": (1344, 768), "9:16": (768, 1344), "2.39:1": (1536, 640), "1:1": (1024, 1024), "4:3": (1152, 896)}
 
 
-def generate_frame(pid, shot_id, aspect="16:9", timeout=900) -> dict:
+def generate_frame(pid, shot_id, aspect="16:9", timeout=900, values=None, style_hint="") -> dict:
     s = video_gen.get_shot(pid, shot_id)
     if aspect not in ASPECTS:
         raise InvalidInput("Formato: " + ", ".join(ASPECTS))
@@ -42,7 +42,7 @@ def generate_frame(pid, shot_id, aspect="16:9", timeout=900) -> dict:
             f"storyboard frame, cinematic film still, {video_gen.grammar(s)}",
             s["prompt"],
             *looks,
-            f"{p['style']} film look",
+            style_hint or f"{p['style']} film look",
             "professional cinematography, high detail",
         ]
         if x
@@ -59,7 +59,7 @@ def generate_frame(pid, shot_id, aspect="16:9", timeout=900) -> dict:
     r = workflow_library.run(
         pid,
         {**wf, "workflow_json": json.dumps(graph)},
-        {"prompt": prompt, "negative_prompt": negative, "width": w, "height": h},
+        {"prompt": prompt, "negative_prompt": negative, "width": w, "height": h, **(values or {})},
         timeout=timeout,
         asset_name=f"storyboard_{s['ordinal']:03d}",
         extra_meta={"shot_id": shot_id, "storyboard": True, "identity_controls": applied},

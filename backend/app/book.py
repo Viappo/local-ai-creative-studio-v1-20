@@ -166,6 +166,11 @@ def _chapter_view(n, part, with_text):
         "target_words": c.get("target_words") or 0,
         "subplots": c.get("subplots", []),
     }
+    if c.get("illustration_asset_id"):  # libro illustrato (es. regalo personalizzato): un'immagine per capitolo
+        a = core.one("SELECT path FROM assets WHERE id=?", (c["illustration_asset_id"],))
+        if a:
+            v["illustration_asset_id"] = c["illustration_asset_id"]
+            v["illustration_path"] = str(core.resolve(a["path"]))
     if with_text:
         v["text"] = c.get("text", "")
     return v

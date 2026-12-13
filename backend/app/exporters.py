@@ -182,6 +182,9 @@ def _docx(pid, p, m, written, dest: Path):
         newsec.page_width, newsec.page_height = Mm(tw), Mm(th)
         h = doc.add_heading(c["title"], 1)
         h.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if c.get("illustration_path") and Path(c["illustration_path"]).exists():
+            doc.add_picture(c["illustration_path"], width=Mm(max(40, tw - 50)))
+            doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
         first_para = True
         for para in _paragraphs(c["text"]):
             if re.fullmatch(r"[*#\s]{1,9}", para):
@@ -209,6 +212,13 @@ def book(pid, cover_asset_id=None, with_print_cover=True):
             "Nessun capitolo scritto: il libro non puo essere esportato come manoscritto.",
             hint="Avvia la pipeline (fase testo) o usa 'Scrivi capitoli' con Ollama attivo.",
         )
+    if cover_asset_id is None:  # illustrazione generata dalla pipeline (fase copertina e audiolibro)
+        art = core.one(
+            "SELECT id FROM assets WHERE project_id=? AND type='image' AND metadata_json LIKE '%cover_art%' "
+            "ORDER BY created_at DESC LIMIT 1",
+            (pid,),
+        )
+        cover_asset_id = art["id"] if art else None
     out = _out(pid)
     base = safe(p["title"])
     words = sum(book_mod.words(c["text"]) for c in written)
@@ -242,6 +252,13 @@ def book(pid, cover_asset_id=None, with_print_cover=True):
             {"warnings": ebook_cover["warnings"]},
         ),
     ]
+    if core.one("SELECT id FROM voice_takes WHERE project_id=? AND status!='stale' LIMIT 1", (pid,)):
+        from . import voice
+
+        try:  # audiolibro dalle letture dei capitoli (voce narrante)
+            out_list.append(voice.export_program(pid, preset=None))
+        except Exception:  # noqa: BLE001 - il libro resta valido anche senza audiolibro
+            pass
     if with_print_cover:
         pc = cover_mod.print_cover(pid, ts["pages"], cover_asset_id)
         out_list.append(
@@ -315,7 +332,25 @@ def epub(p, chapters, dest: Path, m=None, cover_path: Path | None = None):
                 continue
             body.append(f'<p{" class=\"first\"" if first else ""}>{esc(t)}</p>')
             first = False
-        page(name, c["title"], f'<section epub:type="chapter"><h1>{esc(c["title"])}</h1>{"".join(body)}</section>')
+        pic = ""
+        if c.get("illustration_path") and Path(c["illustration_path"]).exists():
+            import io
+
+            from PIL import Image as PILImage
+
+            with PILImage.open(c["illustration_path"]) as im:
+                im = im.convert("RGB")
+                im.thumbnail((1600, 1600))
+                b = io.BytesIO()
+                im.save(b, "JPEG", quality=88)
+            files[f"img{i:03d}.jpg"] = b.getvalue()
+            items.append(f'<item id="img{i}" href="img{i:03d}.jpg" media-type="image/jpeg"/>')
+            pic = f'<div class="ill"><img src="img{i:03d}.jpg" alt="{esc(c["title"])}"/></div>'
+        page(
+            name,
+            c["title"],
+            f'<section epub:type="chapter"><h1>{esc(c["title"])}</h1>{pic}{"".join(body)}</section>',
+        )
         items.append(f'<item id="c{i}" href="{name}" media-type="application/xhtml+xml"/>')
         spine.append(f'<itemref idref="c{i}"/>')
         nav.append(f'<li><a href="{name}">{esc(c["title"])}</a></li>')
@@ -326,6 +361,7 @@ def epub(p, chapters, dest: Path, m=None, cover_path: Path | None = None):
         ".title,.colophon,.dedica{text-align:center}.title h1{font-size:2em;margin-top:30%}.colophon{margin-top:60%;font-size:.8em}"
         ".colophon p,.title p,.dedica p{text-indent:0;text-align:center}.dedica{margin-top:30%;font-style:italic}"
         ".cover{text-align:center;margin:0;padding:0}.cover img{max-width:100%;max-height:100%}"
+        ".ill{text-align:center;margin:0 0 1em}.ill img{max-width:100%;max-height:60vh}"
     )
     modified = core.now()[:19] + "Z"
     meta_xml = (
@@ -593,6 +629,17 @@ def media_master(pid):
 
     p = core.project(pid)
     if p["kind"] in ("film", "animation"):
+        from . import soundtrack
+
+        if core.one("SELECT id FROM video_shots WHERE project_id=? AND status='generated' LIMIT 1", (pid,)):
+            last = core.one(
+                "SELECT * FROM deliverables WHERE project_id=? AND type='video_master' ORDER BY created_at DESC LIMIT 1",
+                (pid,),
+            )
+            newest = core.one("SELECT MAX(updated_at) t FROM video_shots WHERE project_id=?", (pid,))["t"]
+            if last and newest and last["created_at"] >= newest and core.resolve(last["path"]).exists():
+                return [last]  # master appena fatto dalla fase di montaggio: non si rifa
+            return [soundtrack.render_final(pid)]
         return [media.render(pid)]
     if p["kind"] == "music":
         from . import music
