@@ -22,7 +22,7 @@ async function health() {
     } catch (e) {}
   }
   q("#health").innerHTML = (versionNote ? `<div class="bad" style="white-space:normal">⚠ ${esc(versionNote)}</div>` : "") + Object.entries(h)
-    .map(([k, v]) => `<div class="${esc(v.ok ? "ok" : "bad")}" title="${esc(v.error || v.version || "")}"${!v.ok && k === "comfyui" ? ` style="cursor:pointer" onclick="location.href='/static/system.html?tab=prov'"` : ""}>● ${esc(k)}: ${esc(v.ok ? "OK" : "NON ATTIVO")}${!v.ok && k === "comfyui" ? " <u>perché?</u>" : ""}</div>`)
+    .map(([k, v]) => `<div class="${esc(v.ok ? "ok" : "bad")}" title="${esc(v.error || v.message || v.version || "")}"${!v.ok && k === "comfyui" ? ` style="cursor:pointer" onclick="location.href='/static/system.html?tab=prov'"` : ""}>● ${esc(k)}: ${esc(v.ok ? "OK" : "NON ATTIVO")}${!v.ok && k === "comfyui" ? " <u>perché?</u>" : ""}</div>`)
     .join("");
 }
 async function list() {
@@ -98,7 +98,19 @@ const STATI = { pending: "in coda", retrying: "nuovo tentativo", running: "in es
   blocked: "bloccato", failed: "fallito", canceled: "annullato", planned: "pianificato" };
 async function jobs() {
   let j = await api("/api/jobs" + (pid ? "?project_id=" + encodeURIComponent(pid) : ""));
-  q("#jobs").innerHTML = j
+  let w = null;
+  try { w = await api("/api/system/worker"); } catch (e) {}
+  let head = "";
+  if (w) {
+    let mins = Math.floor((w.busy_s || 0) / 60);
+    head = w.ok
+      ? `<div class="node"><b>Lo Studio sta lavorando:</b> ${esc(w.doing || "")}${mins ? ` <small>(da ${mins} min)</small>` : ""}` +
+        (w.project_id && pid && w.project_id !== pid && j.some((x) => x.status === "pending")
+          ? `<br><small>I lavori di questo progetto partono appena finisce il passo in corso di un altro progetto: fumetti, film e libri si alternano.</small>` : "") +
+        `</div>`
+      : `<div class="node job-failed"><b>Il motore dei lavori non risponde.</b> ${esc(w.error || "")}${w.hint ? `<br><small>${esc(w.hint)}</small>` : ""}</div>`;
+  }
+  q("#jobs").innerHTML = head + j
     .map(
       (x) =>
         `<div class="node job-${esc(x.status)}"><b>${esc(x.queue)}</b> · ${esc(STATI[x.status] || x.status)}` +
@@ -106,7 +118,7 @@ async function jobs() {
         (["failed", "blocked", "canceled"].includes(x.status) ? ` <button onclick="retryJob('${esc(x.id)}')">RIPROVA</button>` : "") +
         `</div>`,
     )
-    .join("") || "<i>Nessun lavoro</i>";
+    .join("") || head || "<i>Nessun lavoro</i>";
 }
 async function retryJob(id) {
   await api(`/api/jobs/${id}/retry`, { method: "POST" });

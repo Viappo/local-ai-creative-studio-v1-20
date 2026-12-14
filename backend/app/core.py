@@ -366,6 +366,10 @@ def health():
     out = {"database": {"ok": True, "path": str(settings.db_file()), **db_status()}}
     for name, prov in providers.registry().items():
         out[name] = prov.health()
+    from . import worker_status
+
+    w = worker_status.status()
+    out["worker"] = {k: w.get(k) for k in ("ok", "error", "doing", "message", "hint") if w.get(k) is not None}
     return out
 
 

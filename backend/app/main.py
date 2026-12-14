@@ -2829,6 +2829,13 @@ def system_info():
 _versions_cache: dict = {"at": 0.0, "data": None}
 
 
+@app.get("/api/system/worker")
+def system_worker():
+    from . import worker_status
+
+    return worker_status.status()
+
+
 @app.get("/api/system/versions")
 def system_versions():
     """Versione in esecuzione e un'eventuale versione piu recente estratta in un'altra cartella."""

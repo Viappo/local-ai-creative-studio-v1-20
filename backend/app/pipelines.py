@@ -1,3 +1,5 @@
+import json
+
 from . import core, memory, exporters
 
 
@@ -49,13 +51,71 @@ def _retire_old_runs(pid):
     )
 
 
+def _run_jobs(run):
+    return [
+        j
+        for j in core.rows("SELECT id,queue,status,payload_json,created_at FROM jobs WHERE type='pipeline_stage' ORDER BY created_at")
+        if json.loads(j["payload_json"] or "{}").get("pipeline_run") == run
+    ]
+
+
+def _working(run) -> bool:
+    return any(j["status"] == "running" for j in _run_jobs(run))
+
+
+def upgrade_runs():
+    """All'avvio del worker: le pipeline create da una versione precedente con fasi diverse (es. un film senza la fase
+    voce e musica) vengono rimesse in coda con le fasi di questa versione. Le fasi gia completate non si rifanno."""
+    out = []
+    for r in core.rows(
+        "SELECT r.*,p.kind FROM pipeline_runs r JOIN projects p ON p.id=r.project_id WHERE r.status='running'"
+    ):
+        want = QUEUES.get(r["kind"])
+        jobs = _run_jobs(r["id"])
+        if not want or not jobs or _working(r["id"]):
+            continue
+        plan = json.loads(jobs[0]["payload_json"] or "{}").get("plan")
+        if [j["queue"] for j in jobs] == want or plan == want:
+            continue
+        done = {j["queue"] for j in jobs if j["status"] == "completed"}
+        t = core.now()
+        for j in jobs:
+            if j["status"] != "completed":
+                core.exec(
+                    "UPDATE jobs SET status='canceled',finished_at=?,error=? WHERE id=?",
+                    (t, "Fase aggiornata alla nuova versione dello Studio", j["id"]),
+                )
+        core.exec("UPDATE pipeline_runs SET status='canceled',finished_at=? WHERE id=?", (t, r["id"]))
+        run = core.uid()
+        core.exec(
+            "INSERT INTO pipeline_runs VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (run, r["project_id"], r["kind"], "running", "planning", 0, None, None, core.now(), None),
+        )
+        todo = [q for q in want if q not in done]
+        for n, q in enumerate(todo):
+            core.enqueue(
+                r["project_id"], q, "pipeline_stage", {"pipeline_run": run, "stage": q, "ordinal": n, "plan": want}
+            )
+        out.append({"project_id": r["project_id"], "run_id": run, "queues": todo})
+    return out
+
+
 def start(pid):
     p = core.require_project(pid)
-    active = core.one("SELECT id FROM pipeline_runs WHERE project_id=? AND status='running'", (pid,))
+    active = core.one("SELECT id,created_at FROM pipeline_runs WHERE project_id=? AND status='running'", (pid,))
     if active:
-        from .errors import Conflict
+        import datetime
 
-        raise Conflict("Una pipeline e gia in esecuzione per questo progetto")
+        age = datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(active["created_at"])
+        if _working(active["id"]) or age.total_seconds() < 120:
+            from .errors import Conflict
+
+            raise Conflict(
+                "Una pipeline e gia in esecuzione per questo progetto: guarda la coda dei lavori",
+                hint="Se resta ferma, tra due minuti AVVIA PIPELINE la sostituisce",
+            )
+    if active:  # pipeline in coda ma ferma (nessuna fase in lavorazione): AVVIA PIPELINE la sostituisce
+        core.exec("UPDATE pipeline_runs SET status='canceled',finished_at=? WHERE id=?", (core.now(), active["id"]))
     _retire_old_runs(pid)
     gates(pid, p["kind"])
     memory.rebuild(pid)

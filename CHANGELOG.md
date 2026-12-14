@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.37.1 - 14 dicembre 2026 - Il cortometraggio non restava piu in coda
+
+### Corretto
+- **Cortometraggio fermo "in coda".** Il motore dei lavori dava sempre la precedenza alle vignette dei fumetti in
+  batch: con un fumetto lungo in corso (sulla CPU anche ore) le fasi del film, del libro o di altri progetti non
+  partivano mai. Ora vignette e fasi delle pipeline si alternano, e un errore del batch non blocca piu gli altri lavori.
+- Le pipeline create da una versione precedente con fasi diverse (il film della 1.36 senza la fase voce e musica)
+  si aggiornano da sole all'avvio: le fasi gia completate restano, le altre vengono rimesse in coda nell'ordine giusto.
+- AVVIA PIPELINE su una pipeline rimasta ferma (nessuna fase in lavorazione da almeno 2 minuti) la sostituisce invece di rispondere
+  "Una pipeline e gia in esecuzione".
+- Chiudere lo Studio a meta di un lavoro lungo non lo fa piu fallire dopo 3 riaperture: riprende (fino a 10 volte).
+
+### Nuovo
+- Il motore dei lavori scrive il suo stato (logs/worker_status.json). La coda del progetto mostra cosa sta facendo lo
+  Studio in quel momento e da quanto, e perche i lavori di un progetto aspettano; nella barra laterale compare
+  "worker". Se il motore non risponde da 2 minuti con lavori in coda, lo Studio lo riavvia da solo (API
+  /api/system/worker).
+
 ## 1.37.0 - 13 dicembre 2026 - Dall'idea al prodotto finito: storia animata, libro completo, regalo personalizzato
 
 ### Nuovo

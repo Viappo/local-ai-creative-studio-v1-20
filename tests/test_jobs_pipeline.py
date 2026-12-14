@@ -51,7 +51,7 @@ def test_stale_running_jobs_are_recovered(project):
     j = core.enqueue(p["id"], "quality-control", "pipeline_stage", {})
     core.exec("UPDATE jobs SET status='running',attempt=1 WHERE id=?", (j["id"],))
     j2 = core.enqueue(p["id"], "quality-control", "pipeline_stage", {})
-    core.exec("UPDATE jobs SET status='running',attempt=3 WHERE id=?", (j2["id"],))
+    core.exec("UPDATE jobs SET status='running',attempt=? WHERE id=?", (worker.MAX_INTERRUPTIONS, j2["id"]))
     assert worker.recover_stale() == 2
     assert core.one("SELECT status FROM jobs WHERE id=?", (j["id"],))["status"] == "retrying"
     assert core.one("SELECT status FROM jobs WHERE id=?", (j2["id"],))["status"] == "failed"

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import signal
+import threading
 import time
 import traceback
 
@@ -13,14 +15,45 @@ from .errors import EngineNotInstalled, NotImplementedYet, ProviderUnavailable, 
 
 log = logging.getLogger("lacs.worker")
 MAX_ATTEMPTS = 3
+MAX_INTERRUPTIONS = 10  # chiudere lo Studio a meta di un lavoro lungo (es. un film sulla CPU) non e un errore
 _stop = False
+_activity = {"doing": "avvio", "since": time.time(), "project_id": None}
+
+
+def set_activity(doing: str, project_id: str | None = None) -> None:
+    if _activity.get("doing") != doing:
+        _activity.update(doing=doing, since=time.time(), project_id=project_id)
+
+
+def write_status() -> None:
+    """Battito del worker in logs/worker_status.json: l'app mostra cosa sta facendo e si accorge se si e fermato."""
+    f = settings.path("logs") / "worker_status.json"
+    data = {
+        "pid": os.getpid(),
+        "at": time.time(),
+        "doing": _activity["doing"],
+        "since": _activity["since"],
+        "project_id": _activity["project_id"],
+    }
+    tmp = f.with_suffix(".tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, f)
+    except OSError:
+        pass
+
+
+def _heartbeat():
+    while not _stop:
+        write_status()
+        time.sleep(15)
 
 
 def recover_stale():
     """Dopo un crash o una chiusura forzata: i job 'running' tornano in coda (o falliscono dopo 3 tentativi)."""
     n = 0
     for j in core.rows("SELECT id,attempt FROM jobs WHERE status='running'"):
-        if j["attempt"] < MAX_ATTEMPTS:
+        if j["attempt"] < MAX_INTERRUPTIONS:
             core.exec(
                 "UPDATE jobs SET status='retrying',error='Interrotto: ripreso automaticamente' WHERE id=?", (j["id"],)
             )
@@ -137,12 +170,60 @@ def once():
     j = claim()
     if not j:
         return False
+    p = core.project(j["project_id"]) if j.get("project_id") else None
+    set_activity(f"{LABELS.get(j['queue'], j['queue'])}" + (f" - {p['title']}" if p else ""), j.get("project_id"))
     try:
         process(j)
     except Exception as e:  # noqa: BLE001 - errore inatteso: registrato, il worker continua
         log.error("Job %s: %s", j["id"], traceback.format_exc())
         _finish(j, "failed", error=f"Errore interno: {type(e).__name__}: {e}")
     return True
+
+
+LABELS = {
+    "text-high": "Scrittura dei testi",
+    "image-gpu": "Disegni",
+    "video-gpu": "Inquadrature del film",
+    "audio-gpu": "Voce, musica e copertina",
+    "render-cpu": "Montaggio e impaginazione",
+    "quality-control": "Controllo qualita",
+    "export": "Consegna",
+    "director": "Regia",
+    "acceptance": "Collaudo",
+}
+
+
+def _safe(fn) -> bool:
+    try:
+        return bool(fn())
+    except Exception:  # noqa: BLE001 - un errore di una coda non deve fermare l'altra
+        log.error(traceback.format_exc())
+        time.sleep(2)
+        return False
+
+
+def _batch() -> bool:
+    b = core.one(
+        "SELECT b.project_id,b.completed_panels,b.total_panels,p.title FROM comic_batch_runs b "
+        "LEFT JOIN projects p ON p.id=b.project_id WHERE b.status='pending' ORDER BY b.priority ASC,b.created_at LIMIT 1"
+    )
+    if b:
+        set_activity(
+            f"Disegno vignette {b['completed_panels'] + 1}/{b['total_panels']} - {b['title'] or ''}".rstrip(" -"),
+            b["project_id"],
+        )
+    return comic_batch.process_one()
+
+
+def step(turn: int) -> bool:
+    """Un passo del worker. Vignette dei fumetti e fasi delle pipeline si alternano: un fumetto lungo non blocca piu
+    il film o il libro di un altro progetto (prima le vignette avevano sempre la precedenza)."""
+    order = (_batch, once) if turn % 2 == 0 else (once, _batch)
+    for fn in order:
+        if _safe(fn):
+            return True
+    set_activity("in attesa di lavori")
+    return False
 
 
 def _on_signal(*_):
@@ -170,23 +251,26 @@ def main():
     print("Worker avviato", flush=True)
     signal.signal(signal.SIGINT, _on_signal)
     signal.signal(signal.SIGTERM, _on_signal)
-    last_care = 0.0
-    while not _stop:
-        try:
-            if (
-                time.time() - last_care > 30
-            ):  # manutenzione: dischi ricollegati, backup e prove di ripristino pianificati
-                last_care = time.time()
-                from . import maintenance
+    try:
+        from . import pipelines
 
-                maintenance.tick()
-            if comic_batch.process_one():
-                continue
-            if not once():
-                time.sleep(1)
-        except Exception:  # noqa: BLE001
-            log.error(traceback.format_exc())
-            time.sleep(3)
+        up = pipelines.upgrade_runs()
+        if up:
+            log.info("Pipeline aggiornate alle fasi di questa versione: %s", up)
+    except Exception:  # noqa: BLE001
+        log.error(traceback.format_exc())
+    threading.Thread(target=_heartbeat, daemon=True).start()
+    last_care = 0.0
+    turn = 0
+    while not _stop:
+        if time.time() - last_care > 30:  # manutenzione: dischi ricollegati, backup e prove di ripristino pianificati
+            last_care = time.time()
+            from . import maintenance
+
+            _safe(maintenance.tick)
+        if not step(turn):
+            time.sleep(1)
+        turn += 1
     log.info("Worker arrestato")
 
 
