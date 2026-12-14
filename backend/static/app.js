@@ -68,8 +68,12 @@ async function openP(id) {
   q("#concept_text").textContent = x.project.concept || "";
   cur = x.project;
   nextStep().catch(() => {});
+  loadProduction().catch(() => {});
+  const NODE_STATI = { draft: "da scrivere", written: "scritto", approved: "approvato", locked: "bloccato" };
+  const TIPI = { sequence: "sequenza", scene: "scena", chapter: "capitolo", act: "atto", page: "pagina", panel: "vignetta", track: "traccia", episode: "episodio", level: "livello" };
+  const written = new Set(x.nodes.filter((n) => n.status !== "draft").map((n) => n.parent_id));
   q("#nodes").innerHTML = x.nodes
-    .map((n) => `<div class="node"><b>${esc(n.title)}</b> · ${esc(n.type)} · ${esc(n.status)}</div>`)
+    .map((n) => `<div class="node"><b>${esc(n.title)}</b> · ${esc(TIPI[n.type] || n.type)} · ${esc(n.status === "draft" && written.has(n.id) ? "scritto" : NODE_STATI[n.status] || n.status)}</div>`)
     .join("");
   tab("overview");
   jobs();
@@ -94,6 +98,8 @@ async function revisionPlan() {
     openP(pid);
   };
 }
+const CODE = { "text-high": "Testi", "image-gpu": "Disegni", "video-gpu": "Inquadrature", "audio-gpu": "Voce, musica e copertina",
+  "render-cpu": "Montaggio e impaginazione", "quality-control": "Controllo qualita", export: "Consegna", director: "Regia", acceptance: "Collaudo" };
 const STATI = { pending: "in coda", retrying: "nuovo tentativo", running: "in esecuzione", completed: "completato",
   blocked: "bloccato", failed: "fallito", canceled: "annullato", planned: "pianificato" };
 async function jobs() {
@@ -103,7 +109,10 @@ async function jobs() {
   let head = "";
   if (w) {
     let mins = Math.floor((w.busy_s || 0) / 60);
-    head = w.ok
+    let idle = !w.doing || w.doing.startsWith("in attesa") || w.doing === "avvio";
+    head = w.ok && idle
+      ? `<div class="node"><b>Lo Studio e pronto:</b> nessun lavoro in corso.</div>`
+      : w.ok
       ? `<div class="node"><b>Lo Studio sta lavorando:</b> ${esc(w.doing || "")}${mins ? ` <small>(da ${mins} min)</small>` : ""}` +
         (w.project_id && pid && w.project_id !== pid && j.some((x) => x.status === "pending")
           ? `<br><small>I lavori di questo progetto partono appena finisce il passo in corso di un altro progetto: fumetti, film e libri si alternano.</small>` : "") +
@@ -113,7 +122,7 @@ async function jobs() {
   q("#jobs").innerHTML = head + j
     .map(
       (x) =>
-        `<div class="node job-${esc(x.status)}"><b>${esc(x.queue)}</b> · ${esc(STATI[x.status] || x.status)}` +
+        `<div class="node job-${esc(x.status)}"><b>${esc(CODE[x.queue] || x.queue)}</b> · ${esc(STATI[x.status] || x.status)}` +
         (x.error ? `<br><small>${esc(x.error)}</small>` : "") +
         (["failed", "blocked", "canceled"].includes(x.status) ? ` <button onclick="retryJob('${esc(x.id)}')">RIPROVA</button>` : "") +
         `</div>`,
@@ -294,16 +303,24 @@ async function loadProduction() {
     q("#production").innerHTML = "<p class=\"muted\">Produzione non ancora avviata: premi <b>AVVIA PIPELINE</b>.</p>";
     return;
   }
+  const play = (d) => {
+    let u = `/api/deliverables/${esc(d.id)}/download`;
+    if (d.type === "video_master") return `<video controls preload="metadata" src="${u}" style="width:100%;max-height:360px;border-radius:8px;margin-top:6px"></video>`;
+    if (/^(audio_master_mp3|music_mp3|audiobook)/.test(d.type)) return `<audio controls preload="none" src="${u}" style="width:100%;margin-top:6px"></audio>`;
+    return "";
+  };
+  let run = x.runs[0];
   q("#production").innerHTML =
-    "<h4>Fasi di revisione</h4>" +
-    (x.gates.map((g) => `<div class="node">${esc(g.name)} · ${esc(g.status)}</div>`).join("") || "<p class=\"muted\">nessuna</p>") +
-    "<h4>File finali</h4>" +
+    (run ? `<div class="node"><b>Pipeline:</b> ${esc(STATI[run.status] || run.status)} · ${Math.round((run.progress || 0) * 100)}%${run.error ? `<br><small>${esc(run.error)}</small>` : ""}</div>` : "") +
+    "<h4>Prodotto finito</h4>" +
     (x.deliverables
       .map(
         (d) =>
-          `<div class="node">${esc(d.title)} · <a href="/api/deliverables/${esc(d.id)}/download">Scarica</a></div>`,
+          `<div class="node"><b>${esc(d.title)}</b> · <a href="/api/deliverables/${esc(d.id)}/download">Scarica</a>${play(d)}</div>`,
       )
-      .join("") || "<p class=\"muted\">ancora nessuno: si creano con GENERA DELIVERABLE</p>");
+      .join("") || "<p class=\"muted\">ancora nessuno: compare qui quando la pipeline arriva alla consegna</p>") +
+    "<h4>Fasi di revisione</h4>" +
+    (x.gates.map((g) => `<div class="node">${esc(g.name)} · ${esc({ pending: "da approvare", approved: "approvata", rejected: "da rifare" }[g.status] || g.status)}</div>`).join("") || "<p class=\"muted\">nessuna</p>");
 }
 // tipi di progetto che hanno bisogno di ComfyUI per immagini, video o musica
 const NEEDS_COMFY = { comic: "le tavole", film: "storyboard e video", animation: "i disegni e le animazioni", music: "la musica", videogame: "ritratti e sfondi" };

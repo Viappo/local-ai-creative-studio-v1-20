@@ -73,7 +73,11 @@ def claim():
     with core.conn() as c:
         c.execute("BEGIN IMMEDIATE")
         r = c.execute(
-            "SELECT * FROM jobs WHERE status IN ('pending','ready','retrying') ORDER BY priority,created_at LIMIT 1"
+            "SELECT * FROM jobs WHERE status IN ('pending','ready','retrying') "
+            # le fasi dopo i disegni aspettano che il batch delle vignette del loro progetto sia finito
+            "AND NOT (type='pipeline_stage' AND project_id IN "
+            "(SELECT project_id FROM comic_batch_runs WHERE status IN ('pending','running'))) "
+            "ORDER BY priority,created_at LIMIT 1"
         ).fetchone()
         if not r:
             return None

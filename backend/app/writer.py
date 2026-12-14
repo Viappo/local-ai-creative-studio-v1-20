@@ -86,6 +86,67 @@ def _units(pid, kind):
     return units
 
 
+def ensure_cast(pid, model=None) -> list[dict]:
+    """Personaggi principali nella Story Bible se il progetto non ne ha: servono a scrittura coerente, Animation Studio,
+    casting delle voci e immagini (prima film e animazioni partivano senza personaggi)."""
+    from . import story
+
+    if core.one("SELECT id FROM story_characters WHERE project_id=? LIMIT 1", (pid,)):
+        return []
+    p = core.require_project(pid)
+    schema = {
+        "type": "object",
+        "properties": {
+            "cast": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string"},
+                        "role": {"type": "string"},
+                        "description": {"type": "string"},
+                        "motivation": {"type": "string"},
+                        "look_en": {"type": "string"},
+                    },
+                    "required": ["name", "role", "description"],
+                },
+            }
+        },
+        "required": ["cast"],
+    }
+    try:
+        data = ai.structured(
+            "Sei uno story editor. Rispondi solo in JSON.",
+            f"OPERA: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\n\n"
+            "Crea da 2 a 5 personaggi principali coerenti con l'idea (nomi italiani o adatti al mondo della storia): "
+            "ruolo (protagonista, antagonista, mentore, comprimario), descrizione in italiano di aspetto e carattere, "
+            "motivazione, e in look_en una descrizione visiva breve in inglese per le immagini.",
+            schema,
+            project_id=pid,
+            model=model,
+            temperature=0.7,
+        )
+    except Exception:  # noqa: BLE001 - senza personaggi si scrive lo stesso
+        return []
+    out = []
+    for c in (data.get("cast") or [])[:5]:
+        if not (c.get("name") or "").strip():
+            continue
+        out.append(
+            story.upsert_character(
+                pid,
+                {
+                    "name": c["name"].strip()[:80],
+                    "role": c.get("role", ""),
+                    "description": c.get("description", ""),
+                    "motivation": c.get("motivation", ""),
+                    "visual_identity": {"look_en": c.get("look_en", "")} if c.get("look_en") else {},
+                },
+            )
+        )
+    return out
+
+
 def write_units(pid, only_missing=True, limit=None, model=None) -> dict:
     p = core.require_project(pid)
     if p["kind"] == "comic":
@@ -105,6 +166,8 @@ def write_units(pid, only_missing=True, limit=None, model=None) -> dict:
     units = _units(pid, p["kind"])
     if not units:
         raise InvalidInput("Il progetto non ha unita narrative da scrivere")
+    if p["kind"] in ("film", "animation", "audio"):
+        ensure_cast(pid, model=model)
     words = target_words(p, len(units))
     form = FORMS[p["kind"]]
     previous = []

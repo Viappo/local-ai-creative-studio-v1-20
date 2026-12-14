@@ -8,7 +8,16 @@ from .errors import EngineNotInstalled, NotImplementedYet
 
 
 def _text(p):
-    return writer.write_units(p["id"])
+    out = writer.write_units(p["id"])
+    if p["kind"] in ("film", "animation"):
+        # la sceneggiatura nel Film Studio (scene, dialoghi, PDF Courier, Fountain) si fa anche in automatico
+        from . import screenplay
+
+        try:
+            out = {**(out if isinstance(out, dict) else {"written": out}), "screenplay_scenes": len(screenplay.from_narrative(p["id"]))}
+        except Exception as e:  # noqa: BLE001 - la sceneggiatura non deve fermare il film
+            out = {**(out if isinstance(out, dict) else {"written": out}), "screenplay_note": getattr(e, "message", str(e))[:200]}
+    return out
 
 
 def _image(p):
@@ -120,13 +129,34 @@ def _video(p):
     return {"generated": done, "animated_stills": motion_done, "real_video": real}
 
 
+def _music_seconds(p) -> int:
+    """Durata del brano dalla lunghezza indicata nel progetto ('3 minuti', '90 secondi'); 60 s se non indicata."""
+    import re
+
+    t = (p.get("target_length") or "").lower().replace(",", ".")
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(min|sec|s\b|\')", t)
+    if not m:
+        return 60
+    n = float(m.group(1)) * (60 if m.group(2).startswith(("min", "'")) else 1)
+    return int(max(10, min(240, n)))
+
+
 def _audio(p):
     if p["kind"] == "music":
         from . import music
 
         return {
             "tracks": len(
-                music.create(p["id"], {"mode": "simple", "prompt": p["concept"], "style": p["style"], "variants": 2})
+                music.create(
+                    p["id"],
+                    {
+                        "mode": "simple",
+                        "prompt": p["concept"],
+                        "style": p["style"],
+                        "variants": 2,
+                        "duration": _music_seconds(p),
+                    },
+                )
             )
         }
     if p["kind"] == "audio":

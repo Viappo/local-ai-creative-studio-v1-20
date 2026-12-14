@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.37.1 - 14 dicembre 2026 - Il cortometraggio non restava piu in coda
+## 1.37.1 - 15 dicembre 2026 - Cortometraggio sbloccato e collaudo completo di tutti gli studi
 
 ### Corretto
 - **Cortometraggio fermo "in coda".** Il motore dei lavori dava sempre la precedenza alle vignette dei fumetti in
@@ -11,6 +11,21 @@
 - AVVIA PIPELINE su una pipeline rimasta ferma (nessuna fase in lavorazione da almeno 2 minuti) la sostituisce invece di rispondere
   "Una pipeline e gia in esecuzione".
 - Chiudere lo Studio a meta di un lavoro lungo non lo fa piu fallire dopo 3 riaperture: riprende (fino a 10 volte).
+
+- Collaudo completo dall'app di tutti gli studi sul profilo del fisso AMD (RX 6600, ROCm, niente CUDA): libro, fumetto,
+  film, animazione, musica, audio, videogioco, regalo personalizzato, Regia ed ELIMINA PROGETTO. Corretto quello che
+  il collaudo ha trovato:
+  - l'impaginazione del fumetto aspetta la fine di tutte le vignette (prima, con i lavori alternati, partiva dopo la
+    prima vignetta e si fermava con "15 vignette su 16 non sono state disegnate");
+  - il prodotto finito compare nella pagina del progetto: lettore video per film e animazioni, lettore audio per
+    musica, audio e audiolibri, link Scarica (prima la sezione appariva solo dopo qualche secondo e in fondo);
+  - lo stesso file consegnato piu volte (fine batch, consegna, GENERA DELIVERABLE) compare una volta sola;
+  - la musica dura quanto chiesto nel progetto ("2 minuti" = 120 s; prima sempre 60 s);
+  - la pagina GENERA FUMETTO BATCH apre da sola il batch del progetto (prima "Nessun batch selezionato");
+  - film e animazioni: la pipeline scrive anche la sceneggiatura del Film Studio (prima vuota) e crea i personaggi
+    principali nella Story Bible (prima l'Animation Studio diceva "Nessun personaggio"); lo stesso per l'audio;
+  - nella shot list si legge e si ascolta la voce narrante di ogni inquadratura;
+  - coda lavori e struttura in italiano (Testi, Inquadrature, Consegna...; scena "scritta" invece di "draft").
 
 ### Nuovo
 - Il motore dei lavori scrive il suo stato (logs/worker_status.json). La coda del progetto mostra cosa sta facendo lo

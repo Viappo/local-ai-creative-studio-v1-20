@@ -54,7 +54,8 @@ def status(auto_restart: bool = True) -> dict:
             last_beat_s=int(now - float(s.get("at") or 0)),
         )
     if alive:
-        out["message"] = f"Sta lavorando: {s.get('doing')}"
+        idle = (s.get("doing") or "").startswith("in attesa")
+        out["message"] = "Pronto: nessun lavoro in corso" if idle else f"Sta lavorando: {s.get('doing')}"
         if q["waiting"] and q["batches"]:
             out["message"] += (
                 " (fumetti e altre pipeline si alternano: i lavori in coda partono tra una vignetta e l'altra)"

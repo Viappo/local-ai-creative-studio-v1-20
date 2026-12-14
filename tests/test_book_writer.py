@@ -282,4 +282,5 @@ def test_scene_writing_for_film(project, fake_llm):
     p = project(kind="film")
     r = writer.write_units(p["id"], limit=2)
     assert r["written"] == 2
-    assert "sceneggiatura" in fake_llm.calls[0]["messages"][-1]["content"]
+    assert "personaggi principali" in fake_llm.calls[0]["messages"][-1]["content"]  # prima il cast
+    assert "sceneggiatura" in fake_llm.calls[1]["messages"][-1]["content"]

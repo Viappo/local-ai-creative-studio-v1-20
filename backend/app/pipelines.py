@@ -135,10 +135,20 @@ def start(pid):
     }
 
 
+def _latest(rows):
+    """Lo stesso file esportato piu volte (fine batch, consegna, GENERA DELIVERABLE) compare una volta sola."""
+    seen, out = set(), []
+    for d in rows:
+        if d["path"] not in seen:
+            seen.add(d["path"])
+            out.append(d)
+    return out
+
+
 def status(pid):
     return {
         "runs": core.rows("SELECT * FROM pipeline_runs WHERE project_id=? ORDER BY created_at DESC", (pid,)),
-        "deliverables": core.rows("SELECT * FROM deliverables WHERE project_id=? ORDER BY created_at DESC", (pid,)),
+        "deliverables": _latest(core.rows("SELECT * FROM deliverables WHERE project_id=? ORDER BY created_at DESC", (pid,))),
         "quality": core.rows("SELECT * FROM quality_checks WHERE project_id=? ORDER BY created_at DESC", (pid,)),
         "gates": core.rows("SELECT * FROM review_gates WHERE project_id=? ORDER BY ordinal", (pid,)),
     }

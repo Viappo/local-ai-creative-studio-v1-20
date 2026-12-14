@@ -34,6 +34,8 @@ async function start() {
 }
 async function runs() {
   let a = await api(`/api/projects/${pid}/comic/batches`);
+  // si apre da solo il batch piu recente del progetto (quello avviato dalla pipeline)
+  if (!bid && a.length) bid = [...a].sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0].id;
   q("#runs").innerHTML = a
     .map(
       (x) =>

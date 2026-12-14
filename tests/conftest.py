@@ -343,6 +343,15 @@ class FakeLLM:
                 "score": 0.9 if ok else 0.3,
                 "differences": [] if ok else ["capelli di colore diverso"],
             }
+        elif "cast" in props:  # personaggi principali di film, animazione e audio
+            data = {
+                "cast": [
+                    {"name": "Ada", "role": "protagonista", "description": "giovane guardiana del faro, capelli neri",
+                     "motivation": "scoprire la verita", "look_en": "young woman, long black hair, blue coat"},
+                    {"name": "Bruno", "role": "mentore", "description": "vecchio pescatore", "motivation": "proteggerla",
+                     "look_en": "old fisherman, grey beard"},
+                ]
+            }
         elif "clarification" in props:  # regia unica: piano sugli studi a partire dai riferimenti del contesto
             req = user.split("RICHIESTA DELLA REGIA:\n", 1)[1].lower()
             ctx = user.split("CONTESTO DEL PROGETTO:\n", 1)[1].split("RICHIESTA DELLA REGIA:", 1)[0]

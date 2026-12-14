@@ -1,0 +1,81 @@
+"""Collaudo di tutti gli studi come li usa Stefano: dall'app (API), sul fisso AMD RX 6600 senza CUDA (ComfyUI ROCm),
+con il worker vero che alterna i lavori. Motori simulati (Ollama, ComfyUI, Piper); FFmpeg vero."""
+
+import json
+
+import pytest
+
+from conftest import needs_ffmpeg
+
+from backend.app import compat, core, worker
+
+from test_comic_amd_e2e import AMD, _lock, _realistic
+
+BRIEF = {
+    "book": ("Il faro di Enialys", "Romanzo fantasy per ragazzi: una giovane guardiana scopre che il faro parla", "30 pagine"),
+    "comic": ("La Nascita di un Eroe", "Enialys scopre i suoi poteri e affronta l'ombra del villaggio", "4 pagine"),
+    "film": ("Prova di cortometraggio Fantasy", "Un drago anziano insegna a volare a una ragazza", "2 minuti"),
+    "animation": ("Storia animata", "Una volpe e un gufo cercano la luna caduta nel bosco", "1 minuto"),
+    "music": ("Tema di Enialys", "Tema orchestrale epico e malinconico", "2 minuti"),
+    "audio": ("Radiodramma", "Due fratelli trovano una radio che parla dal futuro", "5 minuti"),
+    "videogame": ("Enialys Quest", "Platform 2D: Enialys raccoglie frammenti di luce", ""),
+}
+
+# cosa deve uscire alla fine per ciascuno studio (tipi di consegna)
+EXPECT = {
+    "book": {"book_pdf", "book_epub", "book_docx"},
+    "comic": {"comic_pdf", "comic_cbz"},
+    "film": {"video_master", "subtitles_srt"},
+    "animation": {"video_master", "subtitles_srt"},
+    "music": set(),
+    "audio": set(),
+    "videogame": set(),
+}
+
+
+def _run(limit=3000):
+    for turn in range(limit):
+        if not worker.step(turn):
+            return turn
+    raise AssertionError("il worker non finisce")
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("kind", list(BRIEF))
+def test_every_studio_from_the_app_on_amd(kind, client, fake_llm, fake_comfy, fake_piper, fake_chatterbox, monkeypatch):
+    monkeypatch.setattr(compat, "machine", lambda force=False: AMD)
+    _lock("rocm")
+    _realistic(fake_comfy, monkeypatch)
+    title, concept, length = BRIEF[kind]
+    r = client.post("/api/projects", json={"kind": kind, "title": title, "concept": concept, "style": "fantasy",
+                                           "target_length": length})
+    assert r.status_code == 200, r.text
+    pid = r.json()["id"]
+    r = client.post(f"/api/projects/{pid}/pipeline/start")
+    assert r.status_code == 200, r.text
+    _run()
+    jobs = core.rows("SELECT queue,status,error,result_json FROM jobs WHERE project_id=? AND status!='canceled'", (pid,))
+    assert {j["status"] for j in jobs} == {"completed"}, "\n".join(f"{j['queue']} {j['status']} {j['error']}" for j in jobs)
+    st = client.get(f"/api/projects/{pid}/pipeline").json()
+    assert st["runs"][0]["status"] == "completed"
+    types = {d["type"] for d in st["deliverables"]}
+    assert types, "nessuna consegna"
+    assert EXPECT[kind] <= types, types
+    for d in core.rows("SELECT path FROM deliverables WHERE project_id=?", (pid,)):
+        f = core.resolve(d["path"])
+        assert f.exists() and f.stat().st_size > 0, d["path"]
+    paths = [d["path"] for d in st["deliverables"]]
+    assert len(paths) == len(set(paths)), "lo stesso file compare piu volte tra le consegne"
+    if kind == "music":  # "2 minuti" -> brani da 120 s (prima sempre 60 s)
+        from backend.app import providers
+
+        mp3 = core.one("SELECT path FROM deliverables WHERE project_id=? AND type='music_mp3'", (pid,))
+        dur = float(providers.ffmpeg().probe(core.resolve(mp3["path"]))["format"]["duration"])
+        assert abs(dur - 120) < 2, dur
+    if kind in ("film", "animation", "audio"):  # personaggi creati in automatico (Animation Studio, casting voci)
+        assert core.one("SELECT COUNT(*) n FROM story_characters WHERE project_id=?", (pid,))["n"] >= 2
+    if kind in ("film", "animation"):
+        assert st["runs"][0]["progress"] == 1
+        # il Film Studio mostra la sceneggiatura fatta dalla pipeline
+        assert core.one("SELECT COUNT(*) n FROM screenplay_scenes WHERE project_id=?", (pid,))["n"] > 0
+    print(f"\nCOLLAUDO {kind}: {sorted(types)}")

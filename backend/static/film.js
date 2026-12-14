@@ -197,6 +197,7 @@ function drawShots() {
           <label>Descrizione (decoupage) <input data-k="description" value="${esc(s.description || "")}" /></label>
           <label>Prompt visivo <textarea data-k="prompt" rows="3">${esc(s.prompt)}</textarea></label>
           <label>Dialogo / note audio <input data-k="dialogue" value="${esc(s.dialogue || "")}" /></label>
+          ${s.narration ? `<p class="muted"><b>Voce narrante:</b> ${esc(s.narration)}${s.narration_asset_id ? ` <audio controls preload="none" src="/api/assets/${esc(s.narration_asset_id)}/download" style="height:28px;vertical-align:middle"></audio>` : ""}</p>` : ""}
           <div class="row">
             <label>Fotogramma iniziale (i2v) <select data-k="keyframe_asset_id">${imgOpts(s.keyframe_asset_id)}</select></label>
             <label>Riferimento personaggio (ref) <select data-k="reference_asset_id">${imgOpts(s.reference_asset_id)}</select></label>
