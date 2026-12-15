@@ -271,3 +271,15 @@ def test_film_api(project, client, fake_llm, fake_comfy):
     cid = card["id"]
     ed = client.put(f"/api/projects/{pid}/timeline/clips/{cid}", json={"fade_in": 0.5}).json()
     assert ed["duration_seconds"] == 2 and json.loads(ed["metadata_json"])["fade_in"] == 0.5
+
+
+def test_every_h264_output_is_playable_on_windows():
+    """Da immagini RGB libx264 sceglie yuv444p (High 4:4:4) che il Lettore multimediale di Windows non apre."""
+    from backend.app.providers.media_tools import playable_h264
+
+    a = ["-i", "x.png", "-c:v", "libx264", "-crf", "20", "out.mp4"]
+    assert playable_h264(a) == ["-i", "x.png", "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-profile:v", "high", "out.mp4"]
+    already = ["-i", "x.png", "-c:v", "libx264", "-pix_fmt", "yuv420p", "out.mp4"]
+    assert playable_h264(already) == already
+    audio = ["-i", "a.wav", "-c:a", "libmp3lame", "out.mp3"]
+    assert playable_h264(audio) == audio

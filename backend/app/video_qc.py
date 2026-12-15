@@ -64,6 +64,7 @@ def analyze(path: Path) -> dict:
                 "duration_s": round(sdur(vs), 3),
                 "start_s": float(vs.get("start_time") or 0),
                 "pix_fmt": vs.get("pix_fmt"),
+                "profile": vs.get("profile"),
             }
             if vs
             else None
@@ -114,8 +115,12 @@ def check(a: dict, preset: str = "web1080", expected: dict | None = None) -> dic
                 )
             elif diff > 0.15:
                 warnings.append(f"Durata diversa di {diff:.2f} s da quella della timeline")
-        if v.get("pix_fmt") not in ("yuv420p", None):
-            warnings.append(f"Formato pixel {v['pix_fmt']}: alcuni lettori vogliono yuv420p")
+        if v.get("pix_fmt") not in ("yuv420p", "yuvj420p", None):
+            problems.append(
+                f"Formato pixel {v['pix_fmt']}: il Lettore multimediale di Windows e i telefoni non lo aprono (serve yuv420p)"
+            )
+        if v.get("codec") == "h264" and "4:4:4" in (v.get("profile") or ""):
+            problems.append(f"Profilo H.264 {v['profile']} non riproducibile in Windows (serve High)")
     dur = a.get("duration_s", 0)
     for b in a.get("black", []):
         at_edges = b["start"] < 1.0 or b["end"] > dur - 1.0
@@ -123,6 +128,9 @@ def check(a: dict, preset: str = "web1080", expected: dict | None = None) -> dic
             problems.append(f"Nero di {b['duration']:.1f} s a {b['start']:.1f} s")
         elif not at_edges:
             warnings.append(f"Nero di {b['duration']:.1f} s a {b['start']:.1f} s (voluto? es. dissolvenza al nero)")
+    black_total = sum(b["duration"] for b in a.get("black", []))
+    if dur and black_total >= 0.5 * dur:
+        problems.append(f"Video quasi tutto nero ({black_total:.0f} s su {dur:.0f} s): le immagini non sono state montate")
     for f in a.get("freeze", []):
         (problems if f["duration"] >= 4 else warnings).append(
             f"Immagine ferma per {f['duration']:.1f} s da {f['start']:.1f} s"

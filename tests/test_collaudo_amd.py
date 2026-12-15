@@ -76,6 +76,48 @@ def test_every_studio_from_the_app_on_amd(kind, client, fake_llm, fake_comfy, fa
         assert core.one("SELECT COUNT(*) n FROM story_characters WHERE project_id=?", (pid,))["n"] >= 2
     if kind in ("film", "animation"):
         assert st["runs"][0]["progress"] == 1
+        # il master si apre con il Lettore multimediale di Windows (15 dic: yuv444p / High 4:4:4 -> 0x80004005)
+        from backend.app import providers, video_qc
+
+        master = core.resolve(core.one("SELECT path FROM deliverables WHERE project_id=? AND type='video_master'", (pid,))["path"])
+        v = next(x for x in providers.ffmpeg().probe(master)["streams"] if x["codec_type"] == "video")
+        assert (v["codec_name"], v["pix_fmt"], v["profile"]) == ("h264", "yuv420p", "High"), v
+        a = video_qc.analyze(master)
+        assert sum(b["duration"] for b in a["black"]) < 0.2 * a["duration_s"], a["black"]  # immagini vere, non nero
+        assert video_qc.check(a, "hd720")["status"] != "failed", video_qc.check(a, "hd720")
+        # tutte le clip delle inquadrature sono riproducibili anche da sole
+        for s in core.rows("SELECT a.path FROM video_shots s JOIN assets a ON a.id=s.asset_id WHERE s.project_id=?", (pid,)):
+            cv = next(x for x in providers.ffmpeg().probe(core.resolve(s["path"]))["streams"] if x["codec_type"] == "video")
+            assert cv["pix_fmt"] == "yuv420p", cv
         # il Film Studio mostra la sceneggiatura fatta dalla pipeline
         assert core.one("SELECT COUNT(*) n FROM screenplay_scenes WHERE project_id=?", (pid,))["n"] > 0
     print(f"\nCOLLAUDO {kind}: {sorted(types)}")
+
+
+@needs_ffmpeg
+def test_old_unplayable_master_is_redone(client, fake_llm, fake_comfy, fake_piper, monkeypatch):
+    """Il master fatto dalla 1.37.1 (yuv444p) non si apriva in Windows: all'avvio il worker lo rifa."""
+    import subprocess
+
+    from backend.app import exporters, providers
+
+    monkeypatch.setattr(compat, "machine", lambda force=False: AMD)
+    _lock("rocm")
+    _realistic(fake_comfy, monkeypatch)
+    pid = client.post("/api/projects", json={"kind": "film", "title": "Corto", "concept": "Un drago insegna a volare",
+                                             "style": "fantasy", "target_length": "1 minuto"}).json()["id"]
+    client.post(f"/api/projects/{pid}/pipeline/start")
+    _run()
+    d = core.one("SELECT path FROM deliverables WHERE project_id=? AND type='video_master'", (pid,))
+    f = core.resolve(d["path"])
+    old = f.with_name("old.mp4")
+    subprocess.run([providers.ffmpeg().exe(), "-y", "-loglevel", "error", "-i", str(f), "-map", "0", "-c:a", "copy",
+                    "-c:s", "copy", "-c:v", "libx264", "-pix_fmt", "yuv444p", str(old)], check=True)
+    old.replace(f)
+    assert not exporters.playable(f)
+    assert exporters.redo_unplayable_masters() == [pid]
+    assert exporters.redo_unplayable_masters() == []  # gia in coda
+    _run()
+    new = core.one("SELECT path FROM deliverables WHERE project_id=? AND type='video_master' ORDER BY created_at DESC LIMIT 1", (pid,))
+    assert exporters.playable(core.resolve(new["path"]))
+    assert {j["status"] for j in core.rows("SELECT status FROM jobs WHERE project_id=?", (pid,))} == {"completed"}

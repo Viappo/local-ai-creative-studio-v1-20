@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.37.2 - 15 dicembre 2026 - Video che si aprono in Windows
+
+### Corretto
+- **Il master del cortometraggio non si apriva** con il Lettore multimediale di Windows ("impostazioni di codifica
+  non supportate", 0x80004005). Partendo dai fotogrammi SDXL (immagini RGB) FFmpeg sceglieva H.264 4:4:4 (yuv444p,
+  profilo High 4:4:4), che Windows, i telefoni e molti browser non decodificano. Ora ogni video H.264 dello Studio
+  (master, inquadrature, anteprime, animazioni) esce in yuv420p profilo High con audio AAC e faststart.
+- Il controllo qualita del video blocca la consegna se il formato non e riproducibile o se il video e quasi tutto
+  nero (prima il formato era solo un avviso e un video tutto nero dall'inizio alla fine non veniva segnalato).
+- I master gia prodotti con la 1.37.0/1.37.1 vengono rifatti da soli all'avvio (fase Consegna in coda).
+
 ## 1.37.1 - 15 dicembre 2026 - Cortometraggio sbloccato e collaudo completo di tutti gli studi
 
 ### Corretto

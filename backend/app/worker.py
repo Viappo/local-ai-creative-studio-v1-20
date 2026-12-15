@@ -263,6 +263,14 @@ def main():
             log.info("Pipeline aggiornate alle fasi di questa versione: %s", up)
     except Exception:  # noqa: BLE001
         log.error(traceback.format_exc())
+    try:
+        from . import exporters
+
+        redo = exporters.redo_unplayable_masters()
+        if redo:
+            log.info("Master video da rifare (non riproducibili in Windows): %s", redo)
+    except Exception:  # noqa: BLE001
+        log.error(traceback.format_exc())
     threading.Thread(target=_heartbeat, daemon=True).start()
     last_care = 0.0
     turn = 0

@@ -36,6 +36,15 @@ def _run(cmd, timeout=3600, input_text=None, cwd=None):
     return p
 
 
+def playable_h264(args: list[str]) -> list[str]:
+    """Ogni H.264 prodotto dallo Studio si apre con il Lettore multimediale di Windows, i telefoni e i browser:
+    yuv420p e profilo High. Senza, da immagini RGB (fotogrammi SDXL, PNG) libx264 sceglie yuv444p / High 4:4:4,
+    che Windows rifiuta ("impostazioni di codifica non supportate", 0xC00D5212/0x80004005)."""
+    if "libx264" not in args or "-pix_fmt" in args or "-pix_fmt:v" in args or len(args) < 2:
+        return args
+    return [*args[:-1], "-pix_fmt", "yuv420p", "-profile:v", "high", args[-1]]
+
+
 class FFmpegProvider(Provider):
     name = "ffmpeg"
     engine = "FFmpeg"
@@ -62,6 +71,7 @@ class FFmpegProvider(Provider):
         return {"ok": p.returncode == 0, "path": exe, "version": (p.stdout.splitlines() or [""])[0][:80]}
 
     def ffmpeg(self, args: list[str], timeout=7200) -> str:
+        args = playable_h264(args)
         p = _run([self.exe(), "-hide_banner", "-nostdin", *args], timeout=timeout)
         if p.returncode:
             # nel messaggio le ultime righe significative, cosi l'errore si capisce anche senza aprire i dettagli

@@ -624,6 +624,38 @@ def production_manifest(pid):
     )
 
 
+def playable(path) -> bool:
+    """Il video si apre con il Lettore multimediale di Windows (H.264 yuv420p, non High 4:4:4)."""
+    from . import providers
+
+    v = next((x for x in providers.ffmpeg().probe(Path(path)).get("streams", []) if x.get("codec_type") == "video"), None)
+    return bool(v) and v.get("pix_fmt") in ("yuv420p", "yuvj420p") and "4:4:4" not in (v.get("profile") or "")
+
+
+def redo_unplayable_masters() -> list[str]:
+    """All'avvio del worker: i master video fatti dalla 1.37.0-1.37.1 (yuv444p, Windows non li apre) si rifanno."""
+    out = []
+    for d in core.rows(
+        "SELECT d.project_id,d.path FROM deliverables d JOIN projects p ON p.id=d.project_id "
+        "WHERE d.type='video_master' AND p.kind IN ('film','animation') "
+        "AND d.created_at=(SELECT MAX(created_at) FROM deliverables x WHERE x.project_id=d.project_id AND x.type='video_master')"
+    ):
+        f = core.resolve(d["path"])
+        try:
+            if not f.exists() or playable(f):
+                continue
+        except Exception:  # noqa: BLE001 - FFmpeg assente: niente da rifare adesso
+            continue
+        if core.one(
+            "SELECT id FROM jobs WHERE project_id=? AND queue='export' AND status IN ('pending','retrying','running')",
+            (d["project_id"],),
+        ):
+            continue
+        core.enqueue(d["project_id"], "export", "pipeline_stage", {"reason": "master video non riproducibile in Windows"})
+        out.append(d["project_id"])
+    return out
+
+
 def media_master(pid):
     from . import media
 
@@ -637,7 +669,13 @@ def media_master(pid):
                 (pid,),
             )
             newest = core.one("SELECT MAX(updated_at) t FROM video_shots WHERE project_id=?", (pid,))["t"]
-            if last and newest and last["created_at"] >= newest and core.resolve(last["path"]).exists():
+            if (
+                last
+                and newest
+                and last["created_at"] >= newest
+                and core.resolve(last["path"]).exists()
+                and playable(core.resolve(last["path"]))
+            ):
                 return [last]  # master appena fatto dalla fase di montaggio: non si rifa
             return [soundtrack.render_final(pid)]
         return [media.render(pid)]
