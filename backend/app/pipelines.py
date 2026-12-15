@@ -100,6 +100,41 @@ def upgrade_runs():
     return out
 
 
+def stop(pid):
+    """FERMA PIPELINE: annulla le fasi in coda, ferma quella in corso al prossimo passo (inquadratura, capitolo...)
+    e mette in pausa il batch delle vignette. Tutto quello gia fatto resta: AVVIA PIPELINE riprende da li."""
+    core.require_project(pid)
+    t = core.now()
+    jobs = core.rows(
+        "SELECT id,status FROM jobs WHERE project_id=? AND type='pipeline_stage' "
+        "AND status IN ('pending','retrying','blocked','planned','running','ready')",
+        (pid,),
+    )
+    for j in jobs:
+        core.exec(
+            "UPDATE jobs SET status='canceled',finished_at=?,error=? WHERE id=?",
+            (t, "Fermato dall'utente (FERMA PIPELINE)", j["id"]),
+        )
+    runs = core.rows("SELECT id FROM pipeline_runs WHERE project_id=? AND status IN ('running','blocked')", (pid,))
+    core.exec(
+        "UPDATE pipeline_runs SET status='canceled',finished_at=?,error=? WHERE project_id=? AND status IN ('running','blocked')",
+        (t, "Fermata dall'utente", pid),
+    )
+    paused = core.rows("SELECT id FROM comic_batch_runs WHERE project_id=? AND status IN ('pending','running')", (pid,))
+    core.exec(
+        "UPDATE comic_batch_runs SET status='paused',error=? WHERE project_id=? AND status IN ('pending','running')",
+        ("Fermato con FERMA PIPELINE: RIPRENDI o AVVIA PIPELINE continuano", pid),
+    )
+    return {
+        "stopped_jobs": len(jobs),
+        "running_now": sum(1 for j in jobs if j["status"] == "running"),
+        "runs": len(runs),
+        "paused_batches": len(paused),
+        "message": "Pipeline fermata. Il lavoro gia fatto resta: AVVIA PIPELINE riprende da dove si era arrivati."
+        + (" La fase in corso si ferma alla fine del passo attuale." if any(j["status"] == "running" for j in jobs) else ""),
+    }
+
+
 def start(pid):
     p = core.require_project(pid)
     active = core.one("SELECT id,created_at FROM pipeline_runs WHERE project_id=? AND status='running'", (pid,))
@@ -156,3 +191,11 @@ def status(pid):
 
 def finalize(pid):
     return exporters.run(pid)
+
+
+def latest_runs():
+    """Ultima pipeline di ogni progetto (per l'avviso "prodotto pronto" nell'app)."""
+    return core.rows(
+        "SELECT r.project_id,r.status,r.error,r.progress,p.title FROM pipeline_runs r JOIN projects p ON p.id=r.project_id "
+        "WHERE r.created_at=(SELECT MAX(created_at) FROM pipeline_runs x WHERE x.project_id=r.project_id)"
+    )

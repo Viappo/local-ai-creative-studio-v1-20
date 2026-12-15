@@ -835,9 +835,11 @@ def write_chapter(pid, node_id, model=None, extra_instructions=""):
 
 def write_missing(pid, limit=None, model=None):
     done = []
-    for c in chapters(pid):
+    chs = chapters(pid)
+    for i, c in enumerate(chs):
         if c["words"] > 0:
             continue
+        core.step(i, len(chs), f"capitolo {i + 1} di {len(chs)}")
         if limit is not None and len(done) >= limit:
             break
         done.append(write_chapter(pid, c["id"], model=model))

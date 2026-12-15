@@ -632,6 +632,33 @@ def playable(path) -> bool:
     return bool(v) and v.get("pix_fmt") in ("yuv420p", "yuvj420p") and "4:4:4" not in (v.get("profile") or "")
 
 
+def fix_unplayable_clips(pid) -> int:
+    """Le clip delle inquadrature fatte dalla 1.37.0/1.37.1 (yuv444p) diventano riproducibili anche nelle anteprime
+    del Film Studio: si ricodificano al loro posto (stesso asset, impronta aggiornata)."""
+    import hashlib
+
+    from . import providers
+
+    n = 0
+    for r in core.rows(
+        "SELECT a.id,a.path FROM video_shots s JOIN assets a ON a.id=s.asset_id WHERE s.project_id=?", (pid,)
+    ):
+        f = core.resolve(r["path"])
+        if not f.exists() or f.suffix.lower() != ".mp4" or playable(f):
+            continue
+        tmp = f.with_name(f.stem + ".fix.mp4")
+        providers.ffmpeg().ffmpeg(
+            ["-y", "-i", str(f), "-map", "0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "copy",
+             "-movflags", "+faststart", str(tmp)],
+            timeout=1800,
+        )
+        tmp.replace(f)
+        data = f.read_bytes()
+        core.exec("UPDATE assets SET sha256=?,size=? WHERE id=?", (hashlib.sha256(data).hexdigest(), len(data), r["id"]))
+        n += 1
+    return n
+
+
 def redo_unplayable_masters() -> list[str]:
     """All'avvio del worker: i master video fatti dalla 1.37.0-1.37.1 (yuv444p, Windows non li apre) si rifanno."""
     out = []
@@ -664,6 +691,7 @@ def media_master(pid):
         from . import soundtrack
 
         if core.one("SELECT id FROM video_shots WHERE project_id=? AND status='generated' LIMIT 1", (pid,)):
+            fix_unplayable_clips(pid)
             last = core.one(
                 "SELECT * FROM deliverables WHERE project_id=? AND type='video_master' ORDER BY created_at DESC LIMIT 1",
                 (pid,),

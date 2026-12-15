@@ -11,7 +11,7 @@ import time
 import traceback
 
 from . import comic_batch, core, settings, stages
-from .errors import EngineNotInstalled, NotImplementedYet, ProviderUnavailable, StorageOffline, StudioError
+from .errors import EngineNotInstalled, JobCanceled, NotImplementedYet, ProviderUnavailable, StorageOffline, StudioError
 
 log = logging.getLogger("lacs.worker")
 MAX_ATTEMPTS = 3
@@ -114,6 +114,8 @@ def _finish(j, status, result=None, error=None):
     )
     payload = json.loads(j["payload_json"] or "{}")
     run = payload.get("pipeline_run")
+    if run and (core.one("SELECT status FROM pipeline_runs WHERE id=?", (run,)) or {}).get("status") == "canceled":
+        run = None  # pipeline fermata o sostituita: il suo stato non torna "in esecuzione"
     if run:
         sibs = [
             json.loads(x["payload_json"]).get("pipeline_run") == run and x
@@ -156,6 +158,8 @@ def process(j):
         # disco scollegato: il lavoro aspetta (nessun tentativo consumato) e riparte al ricollegamento
         core.exec("UPDATE jobs SET attempt=MAX(0,attempt-1) WHERE id=?", (j["id"],))
         _finish(j, "blocked", {"reason": e.code, "hint": e.hint, "details": e.details}, e.message)
+    except JobCanceled as e:
+        _finish(j, "canceled", {"reason": e.code}, e.message)
     except (EngineNotInstalled, NotImplementedYet) as e:
         _finish(j, "blocked", {"reason": e.code, "hint": e.hint}, e.message)
     except ProviderUnavailable as e:
@@ -176,11 +180,15 @@ def once():
         return False
     p = core.project(j["project_id"]) if j.get("project_id") else None
     set_activity(f"{LABELS.get(j['queue'], j['queue'])}" + (f" - {p['title']}" if p else ""), j.get("project_id"))
+    base = _activity["doing"]
+    core.set_current_job(j["id"], lambda note: _activity.update(doing=f"{base} - {note}"))  # "da X min" resta
     try:
         process(j)
     except Exception as e:  # noqa: BLE001 - errore inatteso: registrato, il worker continua
         log.error("Job %s: %s", j["id"], traceback.format_exc())
         _finish(j, "failed", error=f"Errore interno: {type(e).__name__}: {e}")
+    finally:
+        core.set_current_job(None)
     return True
 
 

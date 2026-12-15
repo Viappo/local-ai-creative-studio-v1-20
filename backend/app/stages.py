@@ -95,9 +95,11 @@ def _video(p):
     real = _real_video_possible(pid)
     hint = STYLE_HINT.get(p["kind"], "") + (f", {p['style']}" if p.get("style") else "")
     done, motion_done, errors = 0, 0, []
-    for s in video_gen.shots(pid):
+    all_shots = video_gen.shots(pid)
+    for i, s in enumerate(all_shots):
         if s["status"] == "generated" and s["asset_id"]:
             continue
+        core.step(i, len(all_shots), f"inquadratura {i + 1} di {len(all_shots)}")
         if not comfy_runtime.ensure_running():
             errors.append({"shot": s["ordinal"], "error": "ComfyUI non risponde"})
             break

@@ -394,6 +394,16 @@ def pipeline_start(pid: str):
     return pipelines.start(pid)
 
 
+@app.get("/api/pipelines/latest")
+def pipelines_latest():
+    return pipelines.latest_runs()
+
+
+@app.post("/api/projects/{pid}/pipeline/stop")
+def pipeline_stop(pid: str):
+    return pipelines.stop(pid)
+
+
 @app.get("/api/projects/{pid}/pipeline")
 def pipeline_status(pid: str):
     return pipelines.status(pid)

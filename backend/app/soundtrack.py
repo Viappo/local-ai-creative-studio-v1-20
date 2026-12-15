@@ -59,7 +59,8 @@ def narrate(pid) -> dict:
     except Exception as e:  # noqa: BLE001
         return {"narrated": 0, "skipped": getattr(e, "message", str(e))}
     done = 0
-    for s in todo:
+    for i, s in enumerate(todo):
+        core.step(i, len(todo) + 1, f"voce narrante {i + 1} di {len(todo)}")
         try:
             t = voice.synthesize(pid, v["id"], s["narration"])
         except Exception as e:  # noqa: BLE001 - senza voce il film si fa lo stesso, con i sottotitoli
@@ -213,6 +214,144 @@ def assemble(pid) -> dict:
             "voice": sum(1 for s in sh if s.get("narration_asset_id")), "music": bool(sc)}
 
 
+def poster(pid):
+    """Locandina del film (1080x1600 JPG) dal fotogramma piu rappresentativo, con titolo e stile."""
+    from PIL import Image, ImageDraw
+
+    from . import cover, exporters
+
+    p = core.require_project(pid)
+    stills = [
+        s["storyboard_asset_id"]
+        for s in video_gen.shots(pid)
+        if s.get("storyboard_asset_id")
+    ]
+    if not stills:
+        return None
+    a = core.one("SELECT path FROM assets WHERE id=?", (stills[len(stills) // 3],))  # un'inquadratura del primo atto
+    if not a:
+        return None
+    W, H = 1080, 1600
+    img = Image.open(core.resolve(a["path"])).convert("RGB")
+    scale = max(W / img.width, H / img.height)
+    img = img.resize((int(img.width * scale) + 1, int(img.height * scale) + 1), Image.LANCZOS)
+    left, top = (img.width - W) // 2, (img.height - H) // 3
+    img = img.crop((left, top, left + W, top + H))
+    shade = Image.new("L", (1, H))
+    for y in range(H):  # sfumatura scura in basso per il titolo
+        shade.putpixel((0, y), int(245 * min(1.0, max(0.0, (y - H * 0.40) / (H * 0.45))) ** 1.1))
+    img = Image.composite(Image.new("RGB", (W, H), (8, 10, 16)), img, shade.resize((W, H)))
+    d = ImageDraw.Draw(img)
+    title = (p["title"] or "Film").upper()
+    size = 120
+    while size > 44:
+        f = cover._font("Montserrat_700Bold.ttf", size)
+        lines = _poster_lines(d, title, f, W - 140)
+        if len(lines) <= 3 and all(d.textlength(x, font=f) <= W - 140 for x in lines):
+            break
+        size -= 8
+    y = H - 230 - len(lines) * int(size * 1.08)
+    for line in lines:
+        w = d.textlength(line, font=f)
+        d.text(((W - w) / 2 + 3, y + 4), line, font=f, fill=(0, 0, 0))  # ombra: leggibile su ogni immagine
+        d.text(((W - w) / 2, y), line, font=f, fill=(255, 255, 255))
+        y += int(size * 1.08)
+    sub = " · ".join(x for x in [(p.get("style") or "").strip(), "un film di animazione" if p["kind"] == "animation" else "un film"] if x)
+    fs = cover._font("Montserrat_400Regular.ttf", 34)
+    w = d.textlength(sub.upper(), font=fs)
+    d.text(((W - w) / 2, H - 170), sub.upper(), font=fs, fill=(200, 210, 225))
+    out = settings.path("exports") / pid
+    out.mkdir(parents=True, exist_ok=True)
+    f_out = out / "locandina.jpg"
+    img.save(f_out, "JPEG", quality=92)
+    return exporters.register(pid, "film_poster", "Locandina (JPG 1080x1600)", f_out, {"width": W, "height": H})
+
+
+def _poster_lines(d, text, font, maxw):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if d.textlength(t, font=font) <= maxw or not cur:
+            cur = t
+        else:
+            lines.append(cur)
+            cur = w
+    return lines + ([cur] if cur else [])
+
+
+def trailer(pid, seconds: float = 30.0):
+    """Trailer (MP4 720p, circa 30 s): momenti di 8 inquadrature distribuite nel film, sulla colonna sonora,
+    e il cartello con il titolo alla fine. Formato riproducibile ovunque (H.264 yuv420p + AAC)."""
+    from PIL import Image, ImageDraw
+
+    from . import cover, exporters
+
+    p = core.require_project(pid)
+    clips = []
+    for s in video_gen.shots(pid):
+        a = core.one("SELECT path FROM assets WHERE id=?", (s["asset_id"],)) if s.get("asset_id") else None
+        if a and core.resolve(a["path"]).exists():
+            clips.append(core.resolve(a["path"]))
+    if len(clips) < 2:
+        return None
+    n = min(8, len(clips))
+    pick = [clips[round(i * (len(clips) - 1) / max(1, n - 1))] for i in range(n)]
+    card_s = 3.5
+    seg = max(2.0, min(4.0, (seconds - card_s) / n))
+    out = settings.path("exports") / pid
+    out.mkdir(parents=True, exist_ok=True)
+    card = out / "trailer_titolo.png"
+    img = Image.new("RGB", (1280, 720), (6, 8, 12))
+    d = ImageDraw.Draw(img)
+    title = (p["title"] or "Film").upper()
+    size = 84
+    while size > 36:
+        f = cover._font("Montserrat_700Bold.ttf", size)
+        lines = _poster_lines(d, title, f, 1100)
+        if len(lines) <= 2 and all(d.textlength(x, font=f) <= 1100 for x in lines):
+            break
+        size -= 6
+    y = 360 - len(lines) * size * 0.6
+    for line in lines:
+        d.text(((1280 - d.textlength(line, font=f)) / 2, y), line, font=f, fill=(255, 255, 255))
+        y += size * 1.1
+    fs = cover._font("Montserrat_400Regular.ttf", 28)
+    sub = "PROSSIMAMENTE"
+    d.text(((1280 - d.textlength(sub, font=fs)) / 2, y + 30), sub, font=fs, fill=(170, 185, 205))
+    img.save(card)
+    args, parts = [], []
+    for i, c in enumerate(pick):
+        args += ["-i", str(c)]
+        parts.append(
+            f"[{i}:v]trim=0:{seg:.2f},setpts=PTS-STARTPTS,scale=1280:720:force_original_aspect_ratio=increase,"
+            f"crop=1280:720,fps=24,format=yuv420p,fade=t=in:st=0:d=0.3,fade=t=out:st={seg - 0.3:.2f}:d=0.3[v{i}]"
+        )
+    args += ["-loop", "1", "-t", f"{card_s}", "-i", str(card)]
+    parts.append(f"[{n}:v]scale=1280:720,fps=24,format=yuv420p,fade=t=in:st=0:d=0.5[v{n}]")
+    parts.append("".join(f"[v{i}]" for i in range(n + 1)) + f"concat=n={n + 1}:v=1:a=0[vout]")
+    total = seg * n + card_s
+    sc = _score(pid)
+    maps = ["-map", "[vout]"]
+    if sc and sc.get("asset_id"):
+        a = core.one("SELECT path FROM assets WHERE id=?", (sc["asset_id"],))
+        if a and core.resolve(a["path"]).exists():
+            args += ["-i", str(core.resolve(a["path"]))]
+            parts.append(
+                f"[{n + 1}:a]atrim=0:{total:.2f},asetpts=PTS-STARTPTS,afade=t=in:d=1,"
+                f"afade=t=out:st={total - 2:.2f}:d=2,aformat=sample_rates=48000:channel_layouts=stereo[aout]"
+            )
+            maps += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
+    f_out = out / "trailer.mp4"
+    providers.ffmpeg().ffmpeg(
+        ["-y", *args, "-filter_complex", ";".join(parts), *maps, "-c:v", "libx264", "-preset", "veryfast",
+         "-crf", "20", "-t", f"{total:.2f}", "-movflags", "+faststart", str(f_out)],
+        timeout=1800,
+    )
+    card.unlink(missing_ok=True)
+    return exporters.register(pid, "film_trailer", f"Trailer (MP4 720p, {round(total)} s)", f_out,
+                              {"duration_s": round(total, 2), "shots": n})
+
+
 def render_final(pid) -> dict:
     """Montaggio e master MP4 con sottotitoli; registra anche il file SRT tra le consegne."""
     from . import exporters
@@ -224,5 +363,10 @@ def render_final(pid) -> dict:
     if srt:
         exporters.register(pid, "subtitles_srt", "Sottotitoli in italiano (SRT)", srt, {"lines": srt.read_text(
             encoding="utf-8").count(" --> ")})
+    for extra in (poster, trailer):  # locandina e trailer: se non riescono il film esce lo stesso
+        try:
+            extra(pid)
+        except Exception:  # noqa: BLE001
+            pass
     core.audit(pid, "film.rendered", json.loads(json.dumps(d["soundtrack"])))
     return d

@@ -25,8 +25,8 @@ BRIEF = {
 EXPECT = {
     "book": {"book_pdf", "book_epub", "book_docx"},
     "comic": {"comic_pdf", "comic_cbz"},
-    "film": {"video_master", "subtitles_srt"},
-    "animation": {"video_master", "subtitles_srt"},
+    "film": {"video_master", "subtitles_srt", "film_poster", "film_trailer"},
+    "animation": {"video_master", "subtitles_srt", "film_poster", "film_trailer"},
     "music": set(),
     "audio": set(),
     "videogame": set(),
@@ -85,6 +85,11 @@ def test_every_studio_from_the_app_on_amd(kind, client, fake_llm, fake_comfy, fa
         a = video_qc.analyze(master)
         assert sum(b["duration"] for b in a["black"]) < 0.2 * a["duration_s"], a["black"]  # immagini vere, non nero
         assert video_qc.check(a, "hd720")["status"] != "failed", video_qc.check(a, "hd720")
+        tr = core.resolve(core.one("SELECT path FROM deliverables WHERE project_id=? AND type='film_trailer'", (pid,))["path"])
+        ti = providers.ffmpeg().probe(tr)
+        tv = next(x for x in ti["streams"] if x["codec_type"] == "video")
+        assert tv["pix_fmt"] == "yuv420p" and 20 <= float(ti["format"]["duration"]) <= 40, ti["format"]
+        assert any(x["codec_type"] == "audio" for x in ti["streams"])  # sulla colonna sonora
         # tutte le clip delle inquadrature sono riproducibili anche da sole
         for s in core.rows("SELECT a.path FROM video_shots s JOIN assets a ON a.id=s.asset_id WHERE s.project_id=?", (pid,)):
             cv = next(x for x in providers.ffmpeg().probe(core.resolve(s["path"]))["streams"] if x["codec_type"] == "video")

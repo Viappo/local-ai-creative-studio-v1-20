@@ -63,6 +63,7 @@ def create(pid, x):
     title = x.get("title") or (prompt[:40] or "Brano")
     out = []
     for v in range(variants):
+        core.step(v, variants, f"brano {v + 1} di {variants}")
         values = {
             "tags": style,
             "lyrics": lyrics,

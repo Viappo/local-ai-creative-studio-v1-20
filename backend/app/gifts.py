@@ -226,7 +226,8 @@ def illustrate_chapters(pid) -> dict:
         prompts = {}
     look = _look(pid)
     done = 0
-    for c in chs:
+    for i, c in enumerate(chs):
+        core.step(i, len(chs), f"illustrazione {i + 1} di {len(chs)}")
         scene = prompts.get(c["number"]) or f"scene from the chapter '{c['title']}'"
         prompt = ", ".join(x for x in [scene, look, p["style"], "high detail, beautiful composition"] if x)
         a = draw(pid, prompt, f"illustrazione_cap{c['number']:02d}", {"chapter_id": c["id"], "kind": "illustration"})

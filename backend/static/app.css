@@ -169,3 +169,15 @@ details.concept { margin: 8px 0; } details.concept p { white-space: pre-wrap; co
 /* logo SV di Stefano Viappiani accanto al nome */
 h2.brand { display: flex; align-items: center; gap: 10px; }
 h2.brand img { width: 40px; height: 40px; border-radius: 9px; }
+/* caselle di spunta accanto al testo (non a tutta larghezza) */
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  margin: 0 8px 0 0;
+  vertical-align: middle;
+}
+label.inline {
+  display: flex;
+  align-items: center;
+  margin: 8px 0;
+}

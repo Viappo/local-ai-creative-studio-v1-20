@@ -370,10 +370,12 @@ def narrate_project(pid, voice_id=None):
         voices = [save_voice(pid, {"name": "Narratore"})]
     vid = voice_id or voices[0]["id"]
     done = 0
-    for n in core.nodes(pid):
+    nodes = core.nodes(pid)
+    for i, n in enumerate(nodes):
         c = json.loads(n["content_json"] or "{}")
         if not c.get("text") or n["status"] == "stale":
             continue
+        core.step(i, len(nodes), f"lettura {i + 1} di {len(nodes)}")
         if core.one("SELECT id FROM voice_takes WHERE node_id=? AND status IN ('approved','draft')", (n["id"],)):
             continue
         synthesize(pid, vid, c["text"], n["id"])

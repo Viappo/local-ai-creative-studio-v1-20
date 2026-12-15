@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.38.0 - 16 dicembre 2026 - Avanzamento, FERMA, avvisi, locandina e trailer
+
+### Nuovo
+- **Avanzamento dentro le fasi lunghe.** La coda lavori mostra a che punto e la fase in corso ("inquadratura 5 di
+  24", "capitolo 3 di 12", "voce narrante 8 di 24", "illustrazione 2 di 6"...), una barra e il tempo stimato alla fine.
+  Anche la barra laterale (worker) dice cosa sta facendo lo Studio.
+- **FERMA PIPELINE.** Ferma la produzione di un progetto: le fasi in coda si annullano, quella in corso si ferma alla
+  fine del passo attuale, il batch delle vignette va in pausa. Il lavoro gia fatto resta: AVVIA PIPELINE riprende da li.
+- **Avviso a fine produzione.** Quando un film, libro, fumetto o brano e pronto (o si ferma) compare un riquadro con
+  APRI e una notifica di Windows, anche se si sta guardando un altro progetto.
+- **Locandina e trailer** per film e animazioni: locandina JPG 1080x1600 con il titolo sul fotogramma piu
+  rappresentativo e trailer MP4 di circa 30 s (8 momenti del film sulla colonna sonora e cartello del titolo).
+  Si vedono e si scaricano nella pagina del progetto insieme al film.
+
+### Migliorato
+- Le clip delle inquadrature fatte con la 1.37.0/1.37.1 (formato che Windows e l'app non riproducono) vengono
+  convertite quando il film si rimonta: le anteprime del Film Studio tornano a funzionare.
+- Coda lavori piu pulita: di ogni fase si vede solo il lavoro piu recente (niente fasi annullate di pipeline vecchie).
+- Caselle di spunta allineate al loro testo in tutte le pagine.
+
+### Corretto
+- Una pipeline fermata o sostituita non torna "in esecuzione" quando finisce una sua fase gia avviata.
+
 ## 1.37.2 - 15 dicembre 2026 - Video che si aprono in Windows
 
 ### Corretto

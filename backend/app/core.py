@@ -374,6 +374,34 @@ def health():
 
 
 # --------------------------------------------------------------------------- job
+_current_job: dict = {"id": None, "on_note": None}
+
+
+def set_current_job(jid, on_note=None):
+    _current_job.update(id=jid, on_note=on_note)
+
+
+def step(done: int, total: int, note: str = "") -> None:
+    """Avanzamento dentro una fase lunga (es. inquadratura 5 di 24): la coda mostra la percentuale e il tempo stimato.
+    E anche il punto in cui una fase si ferma se l'utente ha premuto FERMA: quello gia fatto resta."""
+    jid = _current_job.get("id")
+    if not jid:
+        return
+    j = one("SELECT status FROM jobs WHERE id=?", (jid,))
+    if j and j["status"] == "canceled":
+        from .errors import JobCanceled
+
+        raise JobCanceled("Fermato dall'utente: il lavoro gia fatto resta, AVVIA PIPELINE riprende da qui")
+    frac = max(0.0, min(0.99, done / total)) if total else 0.0
+    exec("UPDATE jobs SET progress=?,progress_note=?,progress_at=? WHERE id=?", (round(frac, 4), note[:200], now(), jid))
+    cb = _current_job.get("on_note")
+    if cb and note:
+        try:
+            cb(note)
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def enqueue(pid, q, typ, payload, status="pending", priority=100):
     i = uid()
     exec(

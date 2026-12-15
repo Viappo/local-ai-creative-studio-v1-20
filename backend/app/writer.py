@@ -179,6 +179,7 @@ def write_units(pid, only_missing=True, limit=None, model=None) -> dict:
             continue
         if limit is not None and written >= limit:
             break
+        core.step(i, len(units), f"testo {i + 1} di {len(units)}")
         schema = {
             "type": "object",
             "properties": {"title": {"type": "string"}, "text": {"type": "string"}, "summary": {"type": "string"}},

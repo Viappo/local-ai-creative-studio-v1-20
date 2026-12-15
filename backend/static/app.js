@@ -119,15 +119,33 @@ async function jobs() {
         `</div>`
       : `<div class="node job-failed"><b>Il motore dei lavori non risponde.</b> ${esc(w.error || "")}${w.hint ? `<br><small>${esc(w.hint)}</small>` : ""}</div>`;
   }
+  // di ogni fase si mostra solo il lavoro piu recente (le fasi annullate di pipeline sostituite non ingombrano)
+  let seenQ = new Set();
+  j = j.filter((x) => {
+    if (x.type !== "pipeline_stage") return true;
+    if (seenQ.has(x.queue)) return false;
+    seenQ.add(x.queue);
+    return true;
+  });
   q("#jobs").innerHTML = head + j
     .map(
       (x) =>
         `<div class="node job-${esc(x.status)}"><b>${esc(CODE[x.queue] || x.queue)}</b> · ${esc(STATI[x.status] || x.status)}` +
+        (x.status === "running" && x.progress > 0 ? ` · ${Math.round(x.progress * 100)}%${x.progress_note ? ` (${esc(x.progress_note)})` : ""}${eta(x)}` +
+          `<div style="height:4px;background:#ffffff22;border-radius:2px;margin-top:4px"><div style="height:4px;width:${Math.round(x.progress * 100)}%;background:#38bdf8;border-radius:2px"></div></div>` : "") +
         (x.error ? `<br><small>${esc(x.error)}</small>` : "") +
         (["failed", "blocked", "canceled"].includes(x.status) ? ` <button onclick="retryJob('${esc(x.id)}')">RIPROVA</button>` : "") +
         `</div>`,
     )
     .join("") || head || "<i>Nessun lavoro</i>";
+}
+function eta(x) {
+  if (!x.started_at || !(x.progress > 0.04)) return "";
+  let el = (Date.now() - Date.parse(x.started_at)) / 1000;
+  let left = Math.max(0, el * (1 - x.progress) / x.progress);
+  if (left < 60) return " · meno di un minuto";
+  let m = Math.round(left / 60);
+  return m < 90 ? ` · circa ${m} min` : ` · circa ${Math.floor(m / 60)} h ${m % 60} min`;
 }
 async function retryJob(id) {
   await api(`/api/jobs/${id}/retry`, { method: "POST" });
@@ -282,10 +300,47 @@ setInterval(jobs, 5000);
 
 async function startPipeline() {
   let x = await api(`/api/projects/${pid}/pipeline/start`, { method: "POST" });
-  alert("Pipeline avviata: " + x.run_id);
+  askNotify();
+  alert("Produzione avviata: segui l'avanzamento in Coda lavori. Ti avviso quando il prodotto e pronto.");
+  jobs();
   loadProduction();
   nextStep().catch(() => {});
 }
+async function stopPipeline() {
+  if (!confirm("Fermare la produzione di questo progetto? Quello gia fatto resta e AVVIA PIPELINE riprende da li.")) return;
+  let x = await api(`/api/projects/${pid}/pipeline/stop`, { method: "POST" });
+  alert(x.message);
+  jobs();
+  loadProduction();
+}
+function askNotify() {
+  try { if (window.Notification && Notification.permission === "default") Notification.requestPermission(); } catch (e) {}
+}
+// avviso quando una produzione finisce (anche se si sta guardando un altro progetto)
+const runState = {};
+async function watchRuns() {
+  let rs;
+  try { rs = await api("/api/pipelines/latest"); } catch (e) { return; }
+  for (const r of rs) {
+    let prev = runState[r.project_id];
+    runState[r.project_id] = r.status;
+    if (prev === "running" && r.status !== "running" && r.status !== "canceled") {
+      let ok = r.status === "completed";
+      let msg = ok ? `"${r.title}" e pronto: apri il progetto per vederlo e scaricarlo.` : `"${r.title}" si e fermato: ${r.error || "vedi Coda lavori"}`;
+      toast(msg, r.project_id);
+      try { if (window.Notification && Notification.permission === "granted") new Notification(ok ? "Prodotto pronto" : "Produzione ferma", { body: msg, icon: "/static/logo.png" }); } catch (e) {}
+    }
+  }
+}
+function toast(msg, id) {
+  let t = document.createElement("div");
+  t.className = "toast";
+  t.innerHTML = `${esc(msg)} <button onclick="openP('${esc(id)}');this.parentNode.remove()">APRI</button> <button onclick="this.parentNode.remove()">✕</button>`;
+  t.style.cssText = "position:fixed;right:20px;bottom:20px;z-index:99;max-width:420px;padding:14px 16px;border-radius:12px;background:#12324a;color:#fff;box-shadow:0 8px 30px #0008";
+  document.body.appendChild(t);
+}
+setInterval(watchRuns, 15000);
+watchRuns();
 async function runQuality() {
   let x = await api(`/api/projects/${pid}/quality`, { method: "POST" });
   alert(x.passed ? "Quality gate superato" : "Quality gate con errori");
@@ -303,9 +358,15 @@ async function loadProduction() {
     q("#production").innerHTML = "<p class=\"muted\">Produzione non ancora avviata: premi <b>AVVIA PIPELINE</b>.</p>";
     return;
   }
+  // prima il film, poi trailer, locandina e il resto; la locandina fa da copertina dei video
+  const ORDER = ["video_master", "film_trailer", "film_poster"];
+  x.deliverables.sort((a, b) => ((ORDER.indexOf(a.type) + 99) % 99) - ((ORDER.indexOf(b.type) + 99) % 99));
+  const pd = x.deliverables.find((d) => d.type === "film_poster");
+  const posterUrl = pd ? `/api/deliverables/${esc(pd.id)}/download` : "";
   const play = (d) => {
     let u = `/api/deliverables/${esc(d.id)}/download`;
-    if (d.type === "video_master") return `<video controls preload="metadata" src="${u}" style="width:100%;max-height:360px;border-radius:8px;margin-top:6px"></video>`;
+    if (d.type === "video_master" || d.type === "film_trailer") return `<video controls preload="metadata"${posterUrl ? ` poster="${posterUrl}"` : ""} src="${u}" style="width:100%;max-height:360px;border-radius:8px;margin-top:6px"></video>`;
+    if (/^(film_poster|book_cover_ebook)$/.test(d.type)) return `<br><img src="${u}" alt="" style="max-width:180px;border-radius:8px;margin-top:6px">`;
     if (/^(audio_master_mp3|music_mp3|audiobook)/.test(d.type)) return `<audio controls preload="none" src="${u}" style="width:100%;margin-top:6px"></audio>`;
     return "";
   };

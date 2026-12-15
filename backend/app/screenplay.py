@@ -160,7 +160,8 @@ def from_narrative(pid, node_ids=None, replace=False) -> list[dict]:
         raise InvalidInput("Nessuna scena scritta da adattare", hint="Scrivi prima le scene dalla pipeline testo")
     chars = ", ".join(c["name"] for c in core.rows("SELECT name FROM story_characters WHERE project_id=?", (pid,)))
     out = []
-    for n, text in nodes:
+    for k, (n, text) in enumerate(nodes):
+        core.step(k, len(nodes), f"sceneggiatura scena {k + 1} di {len(nodes)}")
         ex = core.one("SELECT id FROM screenplay_scenes WHERE project_id=? AND node_id=?", (pid, n["id"]))
         if ex and not replace:
             continue

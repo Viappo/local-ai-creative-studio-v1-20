@@ -78,3 +78,10 @@ class StorageOffline(StudioError):
 
     status = 503
     code = "disco_scollegato"
+
+
+class JobCanceled(StudioError):
+    """Il lavoro in corso e stato fermato dall'utente (FERMA PIPELINE / ANNULLA): quello gia fatto resta."""
+
+    status = 409
+    code = "annullato"
