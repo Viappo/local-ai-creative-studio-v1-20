@@ -32,7 +32,9 @@
         "wan21-vace-1.3b": "non supportato",
         "wan21-vae": "non supportato",
         "voice-it-paola": "ok",
-        "voice-it-riccardo": "ok"
+        "voice-it-riccardo": "ok",
+        "ltxv-2b-distilled": "limite",
+        "t5xxl-fp8": "ok"
       },
       "workflows": {
         "anim_character_sdxl_ipadapter_openpose": "limite",
@@ -43,6 +45,7 @@
         "music_ace_step_repaint": "insufficiente",
         "music_ace_step_v1": "insufficiente",
         "sfx_stable_audio_3_small": "non supportato",
+        "video_ltxv_2b_i2v": "limite",
         "video_wan21_t2v_1_3b": "non supportato",
         "video_wan21_vace_reference_1_3b": "non supportato",
         "video_wan22_ti2v_5b_i2v": "non supportato"
@@ -76,7 +79,9 @@
         "wan21-vace-1.3b": "non supportato",
         "wan21-vae": "non supportato",
         "voice-it-paola": "ok",
-        "voice-it-riccardo": "ok"
+        "voice-it-riccardo": "ok",
+        "ltxv-2b-distilled": "limite",
+        "t5xxl-fp8": "ok"
       },
       "workflows": {
         "anim_character_sdxl_ipadapter_openpose": "limite",
@@ -87,6 +92,7 @@
         "music_ace_step_repaint": "insufficiente",
         "music_ace_step_v1": "insufficiente",
         "sfx_stable_audio_3_small": "non supportato",
+        "video_ltxv_2b_i2v": "limite",
         "video_wan21_t2v_1_3b": "non supportato",
         "video_wan21_vace_reference_1_3b": "non supportato",
         "video_wan22_ti2v_5b_i2v": "non supportato"
@@ -120,7 +126,9 @@
         "wan21-vace-1.3b": "insufficiente",
         "wan21-vae": "ok",
         "voice-it-paola": "ok",
-        "voice-it-riccardo": "ok"
+        "voice-it-riccardo": "ok",
+        "ltxv-2b-distilled": "limite",
+        "t5xxl-fp8": "ok"
       },
       "workflows": {
         "anim_character_sdxl_ipadapter_openpose": "limite",
@@ -131,6 +139,7 @@
         "music_ace_step_repaint": "insufficiente",
         "music_ace_step_v1": "insufficiente",
         "sfx_stable_audio_3_small": "limite",
+        "video_ltxv_2b_i2v": "limite",
         "video_wan21_t2v_1_3b": "insufficiente",
         "video_wan21_vace_reference_1_3b": "insufficiente",
         "video_wan22_ti2v_5b_i2v": "insufficiente"
@@ -164,7 +173,9 @@
         "wan21-vace-1.3b": "limite",
         "wan21-vae": "ok",
         "voice-it-paola": "ok",
-        "voice-it-riccardo": "ok"
+        "voice-it-riccardo": "ok",
+        "ltxv-2b-distilled": "ok",
+        "t5xxl-fp8": "ok"
       },
       "workflows": {
         "anim_character_sdxl_ipadapter_openpose": "limite",
@@ -175,6 +186,7 @@
         "music_ace_step_repaint": "limite",
         "music_ace_step_v1": "limite",
         "sfx_stable_audio_3_small": "ok",
+        "video_ltxv_2b_i2v": "ok",
         "video_wan21_t2v_1_3b": "limite",
         "video_wan21_vace_reference_1_3b": "limite",
         "video_wan22_ti2v_5b_i2v": "limite"
@@ -208,7 +220,9 @@
         "wan21-vace-1.3b": "ok",
         "wan21-vae": "ok",
         "voice-it-paola": "ok",
-        "voice-it-riccardo": "ok"
+        "voice-it-riccardo": "ok",
+        "ltxv-2b-distilled": "ok",
+        "t5xxl-fp8": "ok"
       },
       "workflows": {
         "anim_character_sdxl_ipadapter_openpose": "limite",
@@ -219,6 +233,7 @@
         "music_ace_step_repaint": "ok",
         "music_ace_step_v1": "ok",
         "sfx_stable_audio_3_small": "ok",
+        "video_ltxv_2b_i2v": "ok",
         "video_wan21_t2v_1_3b": "ok",
         "video_wan21_vace_reference_1_3b": "ok",
         "video_wan22_ti2v_5b_i2v": "limite"
@@ -252,7 +267,9 @@
         "wan21-vace-1.3b": "ok",
         "wan21-vae": "ok",
         "voice-it-paola": "ok",
-        "voice-it-riccardo": "ok"
+        "voice-it-riccardo": "ok",
+        "ltxv-2b-distilled": "ok",
+        "t5xxl-fp8": "ok"
       },
       "workflows": {
         "anim_character_sdxl_ipadapter_openpose": "ok",
@@ -263,6 +280,7 @@
         "music_ace_step_repaint": "ok",
         "music_ace_step_v1": "ok",
         "sfx_stable_audio_3_small": "ok",
+        "video_ltxv_2b_i2v": "ok",
         "video_wan21_t2v_1_3b": "ok",
         "video_wan21_vace_reference_1_3b": "ok",
         "video_wan22_ti2v_5b_i2v": "ok"
@@ -296,7 +314,9 @@
         "wan21-vace-1.3b": "non supportato",
         "wan21-vae": "non supportato",
         "voice-it-paola": "ok",
-        "voice-it-riccardo": "ok"
+        "voice-it-riccardo": "ok",
+        "ltxv-2b-distilled": "ok",
+        "t5xxl-fp8": "ok"
       },
       "workflows": {
         "anim_character_sdxl_ipadapter_openpose": "limite",
@@ -307,6 +327,7 @@
         "music_ace_step_repaint": "limite",
         "music_ace_step_v1": "limite",
         "sfx_stable_audio_3_small": "non supportato",
+        "video_ltxv_2b_i2v": "ok",
         "video_wan21_t2v_1_3b": "non supportato",
         "video_wan21_vace_reference_1_3b": "non supportato",
         "video_wan22_ti2v_5b_i2v": "non supportato"
@@ -340,7 +361,9 @@
         "wan21-vace-1.3b": "non supportato",
         "wan21-vae": "non supportato",
         "voice-it-paola": "ok",
-        "voice-it-riccardo": "ok"
+        "voice-it-riccardo": "ok",
+        "ltxv-2b-distilled": "ok",
+        "t5xxl-fp8": "ok"
       },
       "workflows": {
         "anim_character_sdxl_ipadapter_openpose": "ok",
@@ -351,6 +374,7 @@
         "music_ace_step_repaint": "ok",
         "music_ace_step_v1": "ok",
         "sfx_stable_audio_3_small": "ok",
+        "video_ltxv_2b_i2v": "ok",
         "video_wan21_t2v_1_3b": "non supportato",
         "video_wan21_vace_reference_1_3b": "non supportato",
         "video_wan22_ti2v_5b_i2v": "non supportato"
