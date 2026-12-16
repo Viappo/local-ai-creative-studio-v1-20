@@ -219,7 +219,10 @@ def test_ltx_video_on_amd(client, fake_llm, fake_comfy, fake_piper, monkeypatch)
         f = core.resolve(a["path"])
         v = next(x for x in providers.ffmpeg().probe(f)["streams"] if x["codec_type"] == "video")
         assert (v["width"], v["height"], v["pix_fmt"]) == (1280, 720, "yuv420p")
-        assert abs(float(v["duration"]) - soundtrack.shot_duration(s)) < 0.2
+        # mai piu corta della narrazione (la voce resterebbe senza immagini); un poco piu lunga e innocuo: il
+        # montaggio la taglia alla durata dell'inquadratura
+        want = soundtrack.shot_duration(s)
+        assert want - 0.1 <= float(v["duration"]) <= want + 0.6, (v["duration"], want, v.get("nb_frames"))
         assert providers.ffmpeg().integrity(f) == []
     d = core.one("SELECT path FROM deliverables WHERE project_id=? AND type='video_master'", (pid,))
     assert providers.ffmpeg().integrity(core.resolve(d["path"])) == []
