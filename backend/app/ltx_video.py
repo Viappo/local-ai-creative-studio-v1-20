@@ -100,7 +100,8 @@ def make_shot(pid, shot: dict, duration: float, style_hint: str = "") -> dict:
                   f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,"
                   if factor > 1.15 else f"fps={FPS},")
         chain += (f"scale={motion.OUT_W}:{motion.OUT_H}:force_original_aspect_ratio=increase:flags=lanczos,"
-                  f"crop={motion.OUT_W}:{motion.OUT_H},tpad=stop_mode=clone:stop_duration=2,format=yuv420p[v]")
+                  f"crop={motion.OUT_W}:{motion.OUT_H},tpad=stop_mode=clone:stop_duration={float(duration) + 2:.2f},"
+                  "format=yuv420p[v]")  # l'ultimo fotogramma si ripete: la clip arriva sempre alla durata esatta
         providers.ffmpeg().run(
             {"capability": "video.render",
              "args": ["-y", *args, "-filter_complex", chain, "-map", "[v]", "-frames:v", str(frames),

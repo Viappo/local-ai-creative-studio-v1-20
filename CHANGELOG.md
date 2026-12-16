@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.39.1 - 16 dicembre 2026 - Durata esatta delle inquadrature
+
+### Corretto
+- Le inquadrature fatte con LTX-Video o con i fotogrammi chiave potevano uscire qualche fotogramma piu corte della
+  narrazione con l'FFmpeg di Windows (la voce restava indietro rispetto alle immagini): ora l'ultimo fotogramma si
+  ripete fino alla durata esatta.
+
 ## 1.39.0 - 16 dicembre 2026 - Film che si vedono, con audio e animazione vera anche su AMD
 
 ### Corretto

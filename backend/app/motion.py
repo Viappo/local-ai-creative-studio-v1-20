@@ -137,7 +137,7 @@ def animated_filter(movement: str, frames: int) -> str:
         f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,"
         "scale=1920:1080:flags=lanczos,"
         f"zoompan=z='{z}':x='{_expr(x, 'x')}':y='{_expr(y, 'y')}':d=1:s={OUT_W}x{OUT_H}:fps={FPS},"
-        "format=yuv420p"
+        f"tpad=stop_mode=clone:stop_duration={frames / FPS + 2:.2f},format=yuv420p"
     )
 
 
