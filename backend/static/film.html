@@ -64,6 +64,11 @@
             <button onclick="generateAll()">GENERA TUTTE</button>
             <button onclick="toTimeline()">METTI IN TIMELINE</button>
           </div>
+          <div class="row" id="vengine">
+            <span id="vengtxt" class="muted">Motore video di questo PC: …</span>
+            <button id="vretry" class="hidden" onclick="retryLtx()">RIPROVA LTX-VIDEO</button>
+            <label class="chk"><input type="checkbox" id="vtitles" onchange="saveVideo()" /> Titoli di testa e di coda</label>
+          </div>
           <div id="shout" class="report"></div>
         </div>
         <div id="shotlist"></div>

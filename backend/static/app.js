@@ -371,8 +371,22 @@ async function loadProduction() {
     return "";
   };
   let run = x.runs[0];
+  let shotsLine = "";
+  if (cur && (cur.kind === "film" || cur.kind === "animation")) {
+    // con quale motore sono fatte le riprese e quale usera questo PC (LTX-Video, fotogrammi chiave, Wan)
+    const EN = { wan: "video AI Wan", "ltx-video": "video AI LTX", keyframes: "fotogrammi chiave animati", motion: "immagine animata" };
+    let [sh, ve] = await Promise.all([api(`/api/projects/${pid}/video/shots`).catch(() => []), api("/api/system/video-engine").catch(() => null)]);
+    let cnt = {};
+    sh.filter((s) => s.engine).forEach((s) => (cnt[s.engine] = (cnt[s.engine] || 0) + 1));
+    let parts = Object.entries(cnt).map(([k, n]) => `${n} con ${esc(EN[k] || k)}`);
+    let avg = ve && ve.ltx && ve.ltx.avg_s ? ` · LTX-Video in media ${Math.max(1, Math.round(ve.ltx.avg_s / 60))} min per inquadratura` : "";
+    if (sh.length || ve)
+      shotsLine = `<div class="node"><b>Riprese:</b> ${sh.length} inquadrature${parts.length ? " (" + parts.join(", ") + ")" : ""}${avg}` +
+        (ve ? `<br><small>Motore video di questo PC: ${esc(ve.label)}${ve.reason ? " · " + esc(ve.reason) : ""}</small>` : "") + "</div>";
+  }
   q("#production").innerHTML =
     (run ? `<div class="node"><b>Pipeline:</b> ${esc(STATI[run.status] || run.status)} · ${Math.round((run.progress || 0) * 100)}%${run.error ? `<br><small>${esc(run.error)}</small>` : ""}</div>` : "") +
+    shotsLine +
     "<h4>Prodotto finito</h4>" +
     (x.deliverables
       .map(

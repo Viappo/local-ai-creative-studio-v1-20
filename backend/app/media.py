@@ -451,9 +451,19 @@ def render(
         )
         maps += ["-map", "[aout]", "-c:a", "aac", "-b:a", "256k"]
     elif alabels:
+        voice_l = [lab for lab, c in zip(alabels, audio) if c["track"] == "voice"]
+        music_l = [lab for lab, c in zip(alabels, audio) if c["track"] == "music"]
+        other_l = [lab for lab in alabels if lab not in voice_l and lab not in music_l]
+        mix_in = alabels
+        if voice_l and music_l:
+            # la musica si abbassa da sola quando parla la voce narrante (ducking) e risale nelle pause
+            filters.append("".join(voice_l) + f"amix=inputs={len(voice_l)}:normalize=0,asplit=2[vox][voxsc]")
+            filters.append("".join(music_l) + f"amix=inputs={len(music_l)}:normalize=0[mus]")
+            filters.append("[mus][voxsc]sidechaincompress=threshold=0.03:ratio=6:attack=40:release=600:makeup=1[musd]")
+            mix_in = ["[vox]", "[musd]", *other_l]
         filters.append(
-            "".join(alabels)
-            + f"amix=inputs={len(alabels)}:normalize=0,alimiter=limit=0.95{master_af},apad,atrim=0:{length}{AOUT}[aout]"
+            "".join(mix_in)
+            + f"amix=inputs={len(mix_in)}:normalize=0,alimiter=limit=0.95{master_af},apad,atrim=0:{length}{AOUT}[aout]"
         )
         maps += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
     n_inputs = len(video) + len(audio) + (1 if mix_master is not None else 0)

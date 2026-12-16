@@ -166,10 +166,30 @@ async function loadImages() {
 const loadShots = guard(async () => {
   [S.shots] = await Promise.all([api(P("/video/shots")), loadImages()]);
   drawShots();
+  loadEngine();
+}, "#shout");
+function drawEngine(ve, st) {
+  q("#vengtxt").textContent = `Motore video di questo PC: ${ve.label}` + (ve.reason ? ` · ${ve.reason}` : "");
+  // si puo riprovare LTX quando e stato escluso per lentezza o errori (non se manca o e spento)
+  q("#vretry").classList.toggle("hidden", !(ve.reason && /lento|due volte/.test(ve.reason)));
+  if (st) q("#vtitles").checked = ((st.video || {}).titles || "on") !== "off";
+}
+const loadEngine = guard(async () => {
+  let [ve, st] = await Promise.all([api("/api/system/video-engine"), api("/api/system/settings")]);
+  drawEngine(ve, st);
+}, "#shout");
+const retryLtx = guard(async () => {
+  drawEngine(await api("/api/system/video-engine/retry-ltx", { method: "POST" }));
+  say("#shout", "LTX-Video verra riprovato alla prossima inquadratura.");
+}, "#shout");
+const saveVideo = guard(async () => {
+  await api("/api/system/settings", json("PUT", { video: { titles: q("#vtitles").checked ? "on" : "off" } }));
+  say("#shout", q("#vtitles").checked ? "Il film avra titoli di testa e di coda." : "Il film uscira senza titoli.");
 }, "#shout");
 function imgOpts(cur) {
   return `<option value="">—</option>` + S.images.map((a) => `<option value="${esc(a.id)}" ${a.id === cur ? "selected" : ""}>${esc(a.name)}</option>`).join("");
 }
+const ENGINE = { wan: "Video AI Wan", "ltx-video": "Video AI LTX", keyframes: "Fotogrammi chiave", motion: "Immagine animata", anim: "Animazione 2D", inbetween: "Intercalazione" };
 function drawShots() {
   let lab = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, `${k} · ${v}`]));
   q("#shotlist").innerHTML =
@@ -178,6 +198,7 @@ function drawShots() {
       <div class="ehead"><h2>${i + 1}</h2>
         <span class="pill ${s.status === "generated" ? "ok-pill" : s.status === "failed" ? "bad-pill" : s.status === "stale" ? "warn-pill" : ""}">${esc(STATUS[s.status] || s.status)}</span>
         <span class="muted">${esc(s.width)}x${esc(s.height)} · ${esc(s.fps)} fps · ${esc((s.frames / Math.max(1, s.fps)).toFixed(1))} s</span>
+        ${s.engine ? `<span class="pill" title="Motore usato per questa ripresa">${esc(ENGINE[s.engine] || s.engine)}</span>` : ""}
         <span class="grow"></span>
         <button onclick="moveShot(${i},-1)">▲</button><button onclick="moveShot(${i},1)">▼</button>
       </div>
@@ -204,7 +225,7 @@ function drawShots() {
           </div>
           <div class="row">
             <button onclick="saveShot('${esc(s.id)}')">SALVA</button>
-            <button class="primary" onclick="genShot('${esc(s.id)}')">GENERA</button>
+            <button class="primary" onclick="genShot('${esc(s.id)}')">${s.asset_id ? "RIFAI" : "GENERA"}</button>
             <button class="danger" onclick="delShot('${esc(s.id)}')">ELIMINA</button>
           </div>
           <div class="report" id="so-${esc(s.id)}"></div>
@@ -237,9 +258,10 @@ const saveShot = async (id) =>
 const genShot = async (id) =>
   guard(async () => {
     await api(P(`/video/shots/${id}`), json("PUT", readShot(id)));
-    busy(`#so-${CSS.escape(id)}`, "Generazione video in corso: alcuni minuti...");
-    await post(`/video/shots/${id}/generate`);
+    busy(`#so-${CSS.escape(id)}`, "Ripresa in corso con il motore video di questo PC: alcuni minuti...");
+    let r = await post(`/video/shots/${id}/generate`);
     await loadShots();
+    say(`#so-${CSS.escape(id)}`, `<p class="ok">Fatta con ${esc(ENGINE[r.engine] || r.engine)}. Il film si rimonta con AVVIA PIPELINE o GENERA DELIVERABLE.</p>${r.note ? `<p class="muted">${esc(r.note)}</p>` : ""}`);
   }, `#so-${CSS.escape(id)}`)();
 const delShot = guard(async (id) => {
   if (!confirm("Eliminare l'inquadratura?")) return;

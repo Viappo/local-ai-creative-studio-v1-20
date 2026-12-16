@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.40.0 - 17 dicembre 2026 - Film piu curati e motore video che impara dal PC
+
+### Nuovo
+- **Titoli di testa e di coda.** Ogni film e animazione si apre con il titolo sul primo fotogramma del film
+  (scurito, lento movimento di camera, dissolvenza) e si chiude con i titoli di coda: personaggi, voce narrante,
+  musica. La narrazione e i sottotitoli partono dopo il titolo; la colonna sonora copre anche titoli e coda. Si
+  possono togliere dal Film Studio (Shot list, "Titoli di testa e di coda").
+- **La musica si abbassa da sola quando parla la voce** (ducking): nelle pause torna piena, sotto la narrazione
+  resta in sottofondo. Per questo il volume della musica e un poco piu alto di prima.
+- **Il motore video impara dal PC.** LTX-Video si ricorda quanto impiega per ogni inquadratura e se si e bloccato:
+  se e troppo lento (oltre 30 minuti in media) o si ferma due volte di fila, lo Studio passa da solo ai fotogrammi
+  chiave animati senza perdere tempo a riprovarlo a ogni inquadratura; con una nuova versione si riprova da capo.
+  Su ComfyUI in modalita CPU LTX-Video non si usa (salvo impostazione "always").
+- **Film Studio, Shot list:** ogni ripresa mostra con quale motore e stata fatta (Video AI Wan, Video AI LTX,
+  Fotogrammi chiave), la riga in alto dice quale motore usa questo PC e perche, con RIPROVA LTX-VIDEO.
+- **RIFAI una singola inquadratura** usa lo stesso motore della pipeline su questo PC (prima provava sempre Wan,
+  che sul fisso AMD non puo funzionare).
+- **Pannello Produzione:** per film e animazioni la riga "Riprese" dice quante inquadrature sono state fatte con
+  ciascun motore e il tempo medio di LTX-Video.
+
 ## 1.39.1 - 16 dicembre 2026 - Durata esatta delle inquadrature
 
 ### Corretto

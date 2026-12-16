@@ -1962,7 +1962,12 @@ class ShotIn(BaseModel):
 
 @app.get("/api/projects/{pid}/video/shots")
 def video_shots(pid: str):
-    return video_gen.shots(pid)
+    out = video_gen.shots(pid)
+    for s in out:  # con quale motore e stata fatta la ripresa (Wan, LTX-Video, fotogrammi chiave)
+        a = core.one("SELECT metadata_json FROM assets WHERE id=?", (s["asset_id"],)) if s.get("asset_id") else None
+        meta = json.loads((a or {}).get("metadata_json") or "{}")
+        s["engine"] = meta.get("mode") or ("wan" if meta.get("workflow") else None) if a else None
+    return out
 
 
 @app.post("/api/projects/{pid}/video/shots")
@@ -1977,7 +1982,10 @@ def video_plan(pid: str):
 
 @app.post("/api/projects/{pid}/video/shots/{sid}/generate")
 def video_generate(pid: str, sid: str):
-    return video_gen.generate_shot(pid, sid)
+    from . import stages
+
+    # stesso motore della pipeline su questo PC: Wan (NVIDIA), LTX-Video (AMD), fotogrammi chiave (sempre)
+    return stages.remake_shot(pid, sid)
 
 
 @app.post("/api/projects/{pid}/video/to-timeline")
@@ -2824,6 +2832,7 @@ class SettingsIn(BaseModel):
     profile: Literal["auto", "basic", "balanced", "quality"] | None = None
     author: str | None = None
     backup: dict | None = None
+    video: dict | None = None  # {"ltx": "on"|"always"|"off", "titles": "on"|"off"}
 
 
 class RestoreIn(BaseModel):
@@ -2837,6 +2846,27 @@ def system_info():
 
 
 _versions_cache: dict = {"at": 0.0, "data": None}
+
+
+@app.get("/api/system/video-engine")
+def system_video_engine():
+    """Quale motore fa le inquadrature dei film su questo PC e perche (per Sistema e per la pagina del film)."""
+    from . import ltx_video, stages
+
+    real = stages._real_video_possible(None)
+    reason = None if real else ltx_video.unavailable_reason()
+    engine = "wan" if real else "ltx-video" if reason is None else "keyframes"
+    label = {"wan": "Wan 2.x (video AI, NVIDIA)", "ltx-video": "LTX-Video 2B (video AI)",
+             "keyframes": "Fotogrammi chiave animati"}[engine]
+    return {"engine": engine, "label": label, "reason": reason, "ltx": ltx_video.state()}
+
+
+@app.post("/api/system/video-engine/retry-ltx")
+def system_video_engine_retry():
+    from . import ltx_video
+
+    ltx_video.reset_learning()
+    return system_video_engine()
 
 
 @app.get("/api/system/worker")
@@ -2897,6 +2927,13 @@ def system_settings():
 @app.put("/api/system/settings")
 def system_settings_save(x: SettingsIn):
     patch = {k: v for k, v in x.model_dump().items() if v is not None}
+    if "video" in patch:
+        allowed = {"ltx": ("on", "always", "off"), "titles": ("on", "off")}
+        bad = [f"{k}={v}" for k, v in patch["video"].items() if str(v) not in allowed.get(k, ())]
+        if bad:
+            from .errors import InvalidInput
+
+            raise InvalidInput("Impostazioni video non valide: " + ", ".join(bad))
     if "paths" in patch:
         bad = [k for k in patch["paths"] if k not in settings.PATH_KEYS]
         if bad:

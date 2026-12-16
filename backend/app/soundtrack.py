@@ -181,9 +181,17 @@ def shot_duration(s: dict) -> float:
     return round(max(4.0, 0.42 * words + 1.2), 2) if words else 4.0
 
 
+TITLE_S, CREDITS_S = 4.5, 7.0
+
+
+def titles_on() -> bool:
+    return str(settings.get("video", "titles") or "on").lower() != "off"
+
+
 def estimated_length(pid) -> float:
     sh = video_gen.shots(pid)
-    return sum(shot_duration(s) for s in sh) - TRANSITION_S * max(0, len(sh) - 1)
+    extra = (TITLE_S + CREDITS_S - 2 * TRANSITION_S) if titles_on() and sh else 0.0
+    return sum(shot_duration(s) for s in sh) - TRANSITION_S * max(0, len(sh) - 1) + extra
 
 
 def _score(pid):
@@ -281,13 +289,26 @@ def assemble(pid) -> dict:
         raise InvalidInput("Nessuna inquadratura generata", hint="Esegui prima la fase video della pipeline")
     tl = media.timeline(pid)
     core.exec("DELETE FROM media_clips WHERE timeline_id=? AND track IN ('video','voice','music')", (tl["id"],))
+    title_id = credits_id = None
+    if titles_on():  # titoli di testa e di coda: se non riescono il film esce senza
+        try:
+            title_id, credits_id = title_card(pid, sh), credits_card(pid)
+        except Exception:  # noqa: BLE001
+            title_id = credits_id = None
     starts, t = [], 0.0
+    if title_id:
+        c = media.add_clip(pid, title_id, "video", TITLE_S)
+        media.update_clip(pid, c["id"], {"transition": "dissolve", "transition_s": TRANSITION_S})
+        t = TITLE_S - TRANSITION_S
     for i, s in enumerate(sh):
         d = shot_duration(s)
         c = media.add_clip(pid, s["asset_id"], "video", d)
         media.update_clip(pid, c["id"], {"transition": "dissolve", "transition_s": TRANSITION_S})
         starts.append((t, d))
-        t += d - (TRANSITION_S if i < len(sh) - 1 else 0)
+        t += d - (TRANSITION_S if i < len(sh) - 1 or credits_id else 0)
+    if credits_id:
+        media.add_clip(pid, credits_id, "video", CREDITS_S)
+        t += CREDITS_S
     length = t
     cues = []
     for s, (st, d) in zip(sh, starts):
@@ -306,7 +327,8 @@ def assemble(pid) -> dict:
             music_id = None
     if music_id:
         m = media.add_clip(pid, music_id, "music", length, start=0.0)
-        media.update_clip(pid, m["id"], {"volume": (0.22 if sc else 0.3) if cues else 0.6})
+        # con la voce la musica si abbassa da sola (ducking nel montaggio): puo restare piu presente nelle pause
+        media.update_clip(pid, m["id"], {"volume": (0.4 if sc else 0.45) if cues else 0.6})
     out = settings.path("exports") / pid
     out.mkdir(parents=True, exist_ok=True)
     srt = out / "sottotitoli_it.srt"
@@ -384,6 +406,105 @@ def ambient_score(pid, seconds: float) -> str:
     a = assets.ingest(pid, "colonna_sonora_ambiente.wav", buf.getvalue(), "audio/wav", "generated-local",
                       {"engine": "lacs-ambient", "seconds": round(seconds, 1)})
     return a["id"]
+
+
+def _card_clip(pid, png: Path, seconds: float, name: str, movement: str) -> str:
+    """Immagine -> clip MP4 1280x720 con un lento movimento di camera e dissolvenze."""
+    import tempfile
+
+    from . import assets, motion
+
+    frames = int(round(seconds * motion.FPS))
+    vf = motion.kenburns_filter(movement, frames) + f",fade=t=in:st=0:d=0.8,fade=t=out:st={seconds - 1.0:.2f}:d=1.0"
+    with tempfile.TemporaryDirectory(dir=settings.path("cache")) as tmp:
+        out = Path(tmp) / "card.mp4"
+        providers.ffmpeg().ffmpeg(["-y", "-i", str(png), "-vf", vf, "-frames:v", str(frames), "-c:v", "libx264",
+                                   "-preset", "veryfast", "-crf", "18", "-movflags", "+faststart", str(out)], timeout=600)
+        a = assets.ingest(pid, name, out.read_bytes(), "video/mp4", "generated-local", {"mode": "titles"})
+    return a["id"]
+
+
+def _centered(d, lines, fonts, y, fill=(255, 255, 255), gap=1.25, shadow=True, W=1280):
+    for line, f in zip(lines, fonts):
+        w = d.textlength(line, font=f)
+        if shadow:
+            d.text(((W - w) / 2 + 3, y + 3), line, font=f, fill=(0, 0, 0))
+        d.text(((W - w) / 2, y), line, font=f, fill=fill)
+        y += int(f.size * gap)
+    return y
+
+
+def title_card(pid, shots) -> str:
+    """Titolo di testa sul primo fotogramma del film, scurito."""
+    import tempfile
+
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+
+    from . import cover
+
+    p = core.require_project(pid)
+    W, H = 1280, 720
+    still = next((s.get("storyboard_asset_id") for s in shots if s.get("storyboard_asset_id")), None)
+    a = core.one("SELECT path FROM assets WHERE id=?", (still,)) if still else None
+    if a and core.resolve(a["path"]).exists():
+        img = Image.open(core.resolve(a["path"])).convert("RGB")
+        sc = max(W / img.width, H / img.height)
+        img = img.resize((int(img.width * sc) + 1, int(img.height * sc) + 1), Image.LANCZOS)
+        img = img.crop(((img.width - W) // 2, (img.height - H) // 2, (img.width - W) // 2 + W, (img.height - H) // 2 + H))
+        img = ImageEnhance.Brightness(img.filter(ImageFilter.GaussianBlur(3))).enhance(0.45)
+    else:
+        img = Image.new("RGB", (W, H), (8, 10, 16))
+    d = ImageDraw.Draw(img)
+    title = (p["title"] or "Film").upper()
+    size = 96
+    while size > 40:
+        f = cover._font("Montserrat_700Bold.ttf", size)
+        lines = _poster_lines(d, title, f, W - 160)
+        if len(lines) <= 2 and all(d.textlength(x, font=f) <= W - 160 for x in lines):
+            break
+        size -= 6
+    sub = "un film di animazione" if p["kind"] == "animation" else "un film"
+    fs = cover._font("Montserrat_400Regular.ttf", 30)
+    y = H / 2 - len(lines) * size * 0.62 - 10
+    y = _centered(d, lines, [f] * len(lines), y, gap=1.1)
+    _centered(d, [sub.upper()], [fs], y + 18, fill=(205, 215, 230))
+    with tempfile.TemporaryDirectory(dir=settings.path("cache")) as tmp:
+        png = Path(tmp) / "titolo.png"
+        img.save(png)
+        return _card_clip(pid, png, TITLE_S, "titolo_di_testa.mp4", "dolly_in")
+
+
+def credits_card(pid) -> str:
+    """Titoli di coda: personaggi, voce, musica e chi l'ha fatto."""
+    import tempfile
+
+    from PIL import Image, ImageDraw
+
+    from . import cover
+
+    p = core.require_project(pid)
+    W, H = 1280, 720
+    img = Image.new("RGB", (W, H), (6, 8, 12))
+    d = ImageDraw.Draw(img)
+    fb, fr, fs = (cover._font("Montserrat_700Bold.ttf", 44), cover._font("Montserrat_400Regular.ttf", 28),
+                  cover._font("Montserrat_400Regular.ttf", 22))
+    chars = [c["name"] for c in core.rows("SELECT name FROM story_characters WHERE project_id=? ORDER BY rowid", (pid,))]
+    lines, fonts = [(p["title"] or "Film").upper()], [fb]
+    if chars:
+        lines += ["", "PERSONAGGI", ", ".join(chars[:8])]
+        fonts += [fs, fs, fr]
+    sc = _score(pid)
+    lines += ["", "VOCE NARRANTE E MUSICA", "voce sintetica italiana · " + ("colonna sonora originale" if sc else "musica d'ambiente")]
+    fonts += [fs, fs, fr]
+    lines += ["", "Realizzato in locale con Local AI Creative Studio"]
+    fonts += [fs, fr]
+    lines = [x if d.textlength(x, font=f) <= W - 120 else x[:80] + "..." for x, f in zip(lines, fonts)]
+    total = sum(int(f.size * 1.35) for f in fonts)
+    _centered(d, lines, fonts, (H - total) / 2, gap=1.35, shadow=False)
+    with tempfile.TemporaryDirectory(dir=settings.path("cache")) as tmp:
+        png = Path(tmp) / "coda.png"
+        img.save(png)
+        return _card_clip(pid, png, CREDITS_S, "titoli_di_coda.mp4", "static")
 
 
 def poster(pid):

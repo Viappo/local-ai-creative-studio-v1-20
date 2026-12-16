@@ -73,10 +73,75 @@ def _real_video_possible(pid) -> bool:
     return True
 
 
+class ShotEngine:
+    """Sceglie il motore per ogni inquadratura e ripiega da solo: Wan (NVIDIA con CUDA) -> LTX-Video (AMD/ROCm,
+    NVIDIA senza Wan) -> fotogrammi chiave animati (sempre). Usato dalla pipeline e da RIFAI nel Film Studio."""
+
+    def __init__(self, pid):
+        from . import ltx_video
+
+        self.pid = pid
+        self.real = _real_video_possible(pid)
+        self.ltx = not self.real and ltx_video.available(pid)
+        self.note = None if self.ltx or self.real else ltx_video.unavailable_reason(pid)
+        self.counts = {"wan": 0, "ltx-video": 0, "keyframes": 0}
+
+    def make(self, shot: dict, duration: float, hint: str) -> str:
+        from . import comfy_runtime, ltx_video, motion, video_gen
+
+        pid = self.pid
+        if self.real:
+            try:
+                video_gen.generate(pid, shot["id"])
+                self.counts["wan"] += 1
+                return "wan"
+            except Exception as e:  # noqa: BLE001 - la ripresa video non riesce: si passa al motore successivo
+                if comfy_runtime.is_gpu_crash(getattr(e, "message", str(e))):
+                    self.real = False
+                    self.ltx = ltx_video.available(pid)
+        if self.ltx:
+            try:
+                r = ltx_video.make_shot(pid, video_gen.get_shot(pid, shot["id"]), duration, hint)
+                self.counts["ltx-video"] += 1
+                if r["seconds"] > ltx_video.SLOW_LIMIT_S:
+                    self.ltx = False
+                    self.note = (f"LTX-Video troppo lento su questo PC ({r['seconds'] / 60:.0f} min per inquadratura): "
+                                 "le altre inquadrature con i fotogrammi chiave animati")
+                return "ltx-video"
+            except Exception as e:  # noqa: BLE001 - LTX-Video non regge: il resto del film con i fotogrammi chiave
+                self.ltx = False
+                msg = getattr(e, "message", str(e))
+                self.note = f"LTX-Video non disponibile ({msg[:160]}): fotogrammi chiave animati"
+                ltx_video.record_failure(msg)
+                if comfy_runtime.is_gpu_crash(msg):
+                    comfy_runtime.ensure_running()
+        motion.make_shot(pid, video_gen.get_shot(pid, shot["id"]), duration, hint)
+        self.counts["keyframes"] += 1
+        return "keyframes"
+
+
+def style_hint(p) -> str:
+    return STYLE_HINT.get(p["kind"], "") + (f", {p['style']}" if p.get("style") else "")
+
+
+def remake_shot(pid, shot_id) -> dict:
+    """RIFAI dal Film Studio: rifa l'inquadratura con lo stesso motore che userebbe la pipeline su questo PC.
+    Il film si rimonta alla prossima consegna (AVVIA PIPELINE o GENERA DELIVERABLE)."""
+    from . import comfy_runtime, soundtrack, video_gen
+
+    p = core.require_project(pid)
+    s = video_gen.get_shot(pid, shot_id)
+    if not comfy_runtime.ensure_running():
+        raise EngineNotInstalled("ComfyUI non e attivo", hint="Controlla Sistema > Motori > ComfyUI")
+    eng = ShotEngine(pid)
+    used = eng.make(s, soundtrack.shot_duration(s), style_hint(p))
+    return {"shot": video_gen.get_shot(pid, shot_id), "engine": used, "note": eng.note}
+
+
 def _video(p):
     if p["kind"] not in ("film", "animation"):
         raise NotImplementedYet(f"Video non previsto per '{p['kind']}'")
-    from . import comfy_runtime, motion, providers, soundtrack, video_gen
+    from . import comfy_runtime, providers, soundtrack, video_gen
 
     pid = p["id"]
     if not video_gen.shots(pid):
@@ -92,13 +157,9 @@ def _video(p):
     missing = workflow_library.missing_models(sb)
     if missing:
         raise EngineNotInstalled("Modelli immagine mancanti: " + ", ".join(missing), hint="Profilo COMIC in AGGIORNA.bat")
-    real = _real_video_possible(pid)
-    from . import ltx_video
-
-    ltx = not real and ltx_video.available(pid)  # senza CUDA: video AI con LTX-Video (AMD/ROCm o CPU)
-    ltx_note = None
-    hint = STYLE_HINT.get(p["kind"], "") + (f", {p['style']}" if p.get("style") else "")
-    done, motion_done, ltx_done, errors = 0, 0, 0, []
+    eng = ShotEngine(pid)
+    hint = style_hint(p)
+    done, errors = 0, []
     all_shots = video_gen.shots(pid)
     for i, s in enumerate(all_shots):
         if s["status"] == "generated" and s["asset_id"]:
@@ -107,34 +168,9 @@ def _video(p):
         if not comfy_runtime.ensure_running():
             errors.append({"shot": s["ordinal"], "error": "ComfyUI non risponde"})
             break
-        dur = soundtrack.shot_duration(s)
-        if real:
-            try:
-                video_gen.generate(pid, s["id"])
-                done += 1
-                continue
-            except Exception as e:  # noqa: BLE001 - la ripresa video non riesce: fotogramma animato
-                if comfy_runtime.is_gpu_crash(getattr(e, "message", str(e))):
-                    real = False  # la GPU non regge i modelli video: il resto del film con i fotogrammi animati
-        if ltx:
-            try:
-                r = ltx_video.make_shot(pid, video_gen.get_shot(pid, s["id"]), dur, hint)
-                done += 1
-                ltx_done += 1
-                if r["seconds"] > ltx_video.SLOW_LIMIT_S:
-                    ltx = False
-                    ltx_note = (f"LTX-Video troppo lento su questo PC ({r['seconds'] / 60:.0f} min per inquadratura): "
-                                "le altre inquadrature con i fotogrammi chiave animati")
-                continue
-            except Exception as e:  # noqa: BLE001 - LTX-Video non regge: il resto del film con i fotogrammi chiave
-                ltx = False
-                ltx_note = f"LTX-Video non disponibile ({getattr(e, 'message', str(e))[:160]}): fotogrammi chiave animati"
-                if comfy_runtime.is_gpu_crash(ltx_note):
-                    comfy_runtime.ensure_running()
         try:
-            motion.make_shot(pid, video_gen.get_shot(pid, s["id"]), dur, hint)
+            eng.make(s, soundtrack.shot_duration(s), hint)
             done += 1
-            motion_done += 1
         except Exception as e:  # noqa: BLE001
             msg = getattr(e, "message", str(e))
             core.exec("UPDATE video_shots SET status='failed',error=?,updated_at=? WHERE id=?", (msg, core.now(), s["id"]))
@@ -147,9 +183,10 @@ def _video(p):
             f"{missing_n} inquadrature non sono state generate. Primo errore: {errors[0]['error'][:300]}",
             hint="Premi RIPROVA: vengono rifatte solo le inquadrature mancanti.",
         )
-    out = {"generated": done, "animated_stills": motion_done, "real_video": real, "ltx_video": ltx_done}
-    if ltx_note:
-        out["note"] = ltx_note
+    out = {"generated": done, "animated_stills": eng.counts["keyframes"], "real_video": eng.counts["wan"] > 0,
+           "ltx_video": eng.counts["ltx-video"], "engines": eng.counts}
+    if eng.note:
+        out["note"] = eng.note
     return out
 
 

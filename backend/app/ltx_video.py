@@ -12,6 +12,7 @@ animati (motion.py): non si ferma mai per colpa del motore video.
 
 from __future__ import annotations
 
+import json
 import math
 import tempfile
 import time
@@ -33,14 +34,86 @@ def workflow(pid=None) -> dict | None:
     return None if workflow_library.missing_models(wf) else wf
 
 
+def _mode() -> str:
+    """Impostazione video > ltx: 'on' (predefinita: con la GPU), 'always' (anche sulla CPU e anche se lento), 'off'."""
+    return str(settings.get("video", "ltx") or "on").lower()
+
+
+def _on_cpu() -> bool:
+    return comic_batch.comfy_backend() == "cpu" or comfy_runtime.level() >= 2
+
+
+def _state_file() -> Path:
+    return settings.path("logs") / "ltx_state.json"
+
+
+def state() -> dict:
+    """Quello che lo Studio ha imparato su LTX-Video in questo PC: tempo medio per inquadratura, errori di fila.
+    Con una nuova versione dello Studio si riparte da zero (puo essere stato corretto)."""
+    try:
+        st = json.loads(_state_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return st if st.get("version") == settings.app_version() else {}
+
+
+def _save(st: dict) -> None:
+    st["version"] = settings.app_version()
+    try:
+        _state_file().write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def record_speed(seconds: float) -> None:
+    st = state()
+    n = int(st.get("shots") or 0)
+    st["avg_s"] = round(((st.get("avg_s") or 0) * min(n, 9) + seconds) / (min(n, 9) + 1), 1)  # media mobile
+    st.update(shots=n + 1, failures=0, last_s=round(seconds, 1), backend=comic_batch.comfy_backend(), at=time.time())
+    _save(st)
+
+
+def record_failure(msg: str) -> None:
+    st = state()
+    st.update(failures=int(st.get("failures") or 0) + 1, last_error=msg[:300], at=time.time())
+    _save(st)
+
+
+def unavailable_reason(pid=None) -> str | None:
+    """Perche LTX-Video non si usa su questo PC (None se si usa)."""
+    mode = _mode()
+    if mode == "off":
+        return "LTX-Video spento in Impostazioni: inquadrature con i fotogrammi chiave animati"
+    if workflow(pid) is None:
+        return "LTX-Video non installato (AGGIORNA.bat, profilo VIDEO): inquadrature con i fotogrammi chiave animati"
+    if mode == "always":
+        return None
+    if _on_cpu():
+        return "ComfyUI lavora sulla CPU: LTX-Video sarebbe troppo lento, inquadrature con i fotogrammi chiave animati"
+    st = state()
+    if (st.get("avg_s") or 0) > SLOW_LIMIT_S and st.get("backend") == comic_batch.comfy_backend():
+        return (f"LTX-Video troppo lento su questo PC (in media {st['avg_s'] / 60:.0f} min per inquadratura): "
+                "fotogrammi chiave animati. Per riprovarlo: Impostazioni, video > ltx = always")
+    if int(st.get("failures") or 0) >= 2:
+        return (f"LTX-Video si e fermato due volte di fila ({(st.get('last_error') or '')[:120]}): fotogrammi chiave "
+                "animati. Si riprova da solo dopo un aggiornamento o con video > ltx = always")
+    return None
+
+
 def available(pid=None) -> bool:
-    """LTX-Video si usa se i modelli sono installati e non e stato spento in Impostazioni (video > ltx = off)."""
-    return (settings.get("video", "ltx") or "on") != "off" and workflow(pid) is not None
+    """LTX-Video si usa se i modelli sono installati, ComfyUI ha la GPU, e su questo PC non si e dimostrato troppo
+    lento o instabile (vedi unavailable_reason)."""
+    return unavailable_reason(pid) is None
+
+
+def reset_learning() -> None:
+    """Dopo un aggiornamento dello Studio o di ComfyUI si riprova LTX-Video da capo."""
+    _state_file().unlink(missing_ok=True)
 
 
 def values() -> tuple[dict, int, int]:
     """(valori, timeout, pezzi massimi): sulla CPU risoluzione e durata piu piccole e un solo pezzo."""
-    if comic_batch.comfy_backend() == "cpu" or comfy_runtime.level() >= 2:
+    if _on_cpu():
         return {"width": 640, "height": 384, "length": 65, "steps": 8, "fps": FPS}, 5400, 1
     return {"width": 768, "height": 512, "length": 97, "steps": 8, "fps": FPS}, 1800, 3
 
@@ -126,4 +199,6 @@ def make_shot(pid, shot: dict, duration: float, style_hint: str = "") -> dict:
         proxies.ensure(pid, clip["id"])
     except Exception:  # noqa: BLE001
         pass
-    return {"clip": clip, "seconds": round(time.time() - t0, 1)}
+    secs = round(time.time() - t0, 1)
+    record_speed(secs)
+    return {"clip": clip, "seconds": secs}
