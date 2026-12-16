@@ -47,32 +47,130 @@ def _duration(path: Path) -> float:
         return 0.0
 
 
+def _fill_narration(pid) -> int:
+    """Inquadrature senza testo da leggere (il modello a volte lascia vuota narration_it): si usano le frasi della
+    scena a cui appartengono, divise tra le sue inquadrature. Cosi ogni film ha voce e sottotitoli."""
+    import re
+
+    empty = [s for s in video_gen.shots(pid) if not (s.get("narration") or "").strip()]
+    if not empty:
+        return 0
+    n = 0
+    by_node: dict = {}
+    for s in video_gen.shots(pid):
+        by_node.setdefault(s.get("node_id"), []).append(s)
+    for node_id, group in by_node.items():
+        if not any(not (x.get("narration") or "").strip() for x in group):
+            continue
+        node = core.one("SELECT content_json FROM narrative_nodes WHERE id=?", (node_id,)) if node_id else None
+        text = (json.loads((node or {}).get("content_json") or "{}").get("text") or "").strip()
+        text = re.sub(r"(?m)^\s*(#+|INT\.|EST\.|SCENA\b).*$", "", text)  # titoli e intestazioni di scena
+        sentences = [x.strip() for x in re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", text)) if len(x.strip()) > 3]
+        if not sentences:
+            continue
+        k = len(group)
+        per = max(1, min(3, len(sentences) // k))
+        for i, s in enumerate(group):
+            if (s.get("narration") or "").strip():
+                continue
+            part = " ".join(sentences[i * per : i * per + per]) or sentences[min(i, len(sentences) - 1)]
+            core.exec("UPDATE video_shots SET narration=?,updated_at=? WHERE id=?", (part[:400], core.now(), s["id"]))
+            n += 1
+    return n
+
+
+_PS_VOICE = r"""
+param([string]$TextFile, [string]$Out)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Speech
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like 'it*' } | Select-Object -First 1
+if (-not $v) { Write-Output 'NO_ITALIAN_VOICE'; exit 3 }
+$s.SelectVoice($v.VoiceInfo.Name)
+$s.Rate = -1
+$s.SetOutputToWaveFile($Out)
+$s.Speak([IO.File]::ReadAllText($TextFile, [Text.Encoding]::UTF8))
+$s.Dispose()
+Write-Output ('VOICE=' + $v.VoiceInfo.Name)
+"""
+
+
+def windows_voice(text: str, out: Path) -> bool:
+    """Voce italiana di Windows (es. Microsoft Elsa), offline e sempre presente nei Windows in italiano: si usa
+    quando Piper non e installato o non parte."""
+    import subprocess
+    import sys
+    import tempfile
+
+    if sys.platform != "win32" or not text.strip():
+        return False
+    with tempfile.TemporaryDirectory(dir=settings.path("cache")) as tmp:
+        ps1, txt = Path(tmp) / "voce.ps1", Path(tmp) / "testo.txt"
+        ps1.write_text(_PS_VOICE, encoding="utf-8-sig")
+        txt.write_text(text, encoding="utf-8")
+        try:
+            p = subprocess.run(
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1), str(txt), str(out)],
+                capture_output=True, text=True, timeout=300, creationflags=0x08000000,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+    return p.returncode == 0 and out.exists() and out.stat().st_size > 1000
+
+
+def _windows_take(pid, s: dict) -> str | None:
+    import tempfile
+
+    from . import assets
+
+    with tempfile.TemporaryDirectory(dir=settings.path("cache")) as tmp:
+        wav = Path(tmp) / "voce.wav"
+        if not windows_voice(s["narration"], wav):
+            return None
+        a = assets.ingest(
+            pid, f"voce_narratore_{s['ordinal']:03d}.wav", wav.read_bytes(), "audio/wav", "generated-local",
+            {"engine": "windows-sapi", "shot_id": s["id"]},
+        )
+    return a["id"]
+
+
 def narrate(pid) -> dict:
-    """Voce narrante per le inquadrature che non ce l'hanno ancora."""
+    """Voce narrante per le inquadrature che non ce l'hanno ancora: Piper, oppure la voce italiana di Windows."""
     from . import voice
 
+    _fill_narration(pid)
     todo = [s for s in video_gen.shots(pid) if (s.get("narration") or "").strip() and not s.get("narration_asset_id")]
     if not todo:
         return {"narrated": 0}
+    note = None
     try:
         v = _narrator(pid)
     except Exception as e:  # noqa: BLE001
-        return {"narrated": 0, "skipped": getattr(e, "message", str(e))}
-    done = 0
+        v, note = None, f"Piper: {getattr(e, 'message', str(e))[:160]}"
+    done, engine = 0, "piper" if v else "windows"
     for i, s in enumerate(todo):
         core.step(i, len(todo) + 1, f"voce narrante {i + 1} di {len(todo)}")
-        try:
-            t = voice.synthesize(pid, v["id"], s["narration"])
-        except Exception as e:  # noqa: BLE001 - senza voce il film si fa lo stesso, con i sottotitoli
-            return {"narrated": done, "skipped": f"Voce narrante non disponibile: {getattr(e, 'message', str(e))[:200]}"}
-        a = core.one("SELECT path FROM assets WHERE id=?", (t["asset_id"],))
+        asset_id = None
+        if engine == "piper":
+            try:
+                asset_id = voice.synthesize(pid, v["id"], s["narration"])["asset_id"]
+            except Exception as e:  # noqa: BLE001 - si passa alla voce di Windows
+                note, engine = f"Piper: {getattr(e, 'message', str(e))[:160]}", "windows"
+        if asset_id is None:
+            asset_id = _windows_take(pid, s)
+        if asset_id is None:  # senza voce il film si fa lo stesso, con sottotitoli e musica
+            return {"narrated": done, "skipped": f"Voce narrante non disponibile ({note or 'nessun motore vocale'})"}
+        a = core.one("SELECT path FROM assets WHERE id=?", (asset_id,))
         secs = _duration(core.resolve(a["path"])) if a else 0.0
         core.exec(
             "UPDATE video_shots SET narration_asset_id=?,narration_s=?,updated_at=? WHERE id=?",
-            (t["asset_id"], round(secs, 3), core.now(), s["id"]),
+            (asset_id, round(secs, 3), core.now(), s["id"]),
         )
         done += 1
-    return {"narrated": done}
+    out = {"narrated": done, "voice_engine": engine}
+    if engine == "windows" and note:
+        out["note_voice"] = f"Voce di Windows usata al posto di Piper ({note})"
+    return out
 
 
 def shot_duration(s: dict) -> float:
@@ -200,9 +298,15 @@ def assemble(pid) -> dict:
             end = st + VOICE_LEAD_S + (float(s["narration_s"]) if s.get("narration_s") else d - 1.0)
             cues.append((st + VOICE_LEAD_S, min(end, st + d), text))
     sc = _score(pid)
-    if sc and sc["asset_id"]:
-        m = media.add_clip(pid, sc["asset_id"], "music", length, start=0.0)
-        media.update_clip(pid, m["id"], {"volume": 0.22 if cues else 0.6})
+    music_id = sc["asset_id"] if sc and sc["asset_id"] else None
+    if not music_id:  # ACE-Step assente o fallito: tappeto musicale sintetizzato, il film non resta mai muto
+        try:
+            music_id = ambient_score(pid, length + 1.0)
+        except Exception:  # noqa: BLE001
+            music_id = None
+    if music_id:
+        m = media.add_clip(pid, music_id, "music", length, start=0.0)
+        media.update_clip(pid, m["id"], {"volume": (0.22 if sc else 0.3) if cues else 0.6})
     out = settings.path("exports") / pid
     out.mkdir(parents=True, exist_ok=True)
     srt = out / "sottotitoli_it.srt"
@@ -211,7 +315,75 @@ def assemble(pid) -> dict:
     ]
     srt.write_text("\n".join(blocks), encoding="utf-8")
     return {"clips": len(sh), "length_s": round(length, 2), "subtitles": str(srt) if cues else None,
-            "voice": sum(1 for s in sh if s.get("narration_asset_id")), "music": bool(sc)}
+            "voice": sum(1 for s in sh if s.get("narration_asset_id")),
+            "music": "ace-step" if sc else ("ambient" if music_id else None)}
+
+
+def ambient_score(pid, seconds: float) -> str:
+    """Tappeto musicale strumentale (accordi d'archi morbidi, basso e arpeggio di piano) calcolato in Python: serve
+    quando il motore musicale non c'e. Stesso film, stessa musica (deterministico, quindi l'asset si riusa)."""
+    import io
+    import wave
+
+    import numpy as np
+
+    from . import assets
+
+    p = core.require_project(pid)
+    sr, seconds = 44100, float(max(8.0, min(1800.0, seconds)))
+    n = int(sr * seconds)
+    t = np.arange(n, dtype=np.float32) / sr
+    hz = lambda m: 440.0 * 2 ** ((m - 69) / 12)  # noqa: E731 - nota MIDI -> frequenza
+    if p["kind"] == "animation":  # maggiore e luminoso: C G Am F
+        prog = [(48, [60, 64, 67]), (43, [59, 62, 67]), (45, [57, 60, 64]), (41, [57, 60, 65])]
+    else:  # minore e cinematografico: Am F C G
+        prog = [(45, [57, 60, 64]), (41, [57, 60, 65]), (48, [55, 60, 64]), (43, [55, 59, 62])]
+    seg = 8.0
+    out = np.zeros(n, dtype=np.float32)
+    k = 0
+    while k * seg < seconds:
+        root, chord = prog[k % len(prog)]
+        a, b = int(max(0.0, (k * seg - 1.5)) * sr), int(min(seconds, (k + 1) * seg + 1.5) * sr)
+        tt = t[a:b] - t[a]
+        L = max(1, b - a)
+        env = np.sin(np.pi * np.arange(L, dtype=np.float32) / L) ** 0.8  # entra ed esce morbido, si sovrappone
+        pad = np.zeros(L, dtype=np.float32)
+        for m in chord:
+            for det in (-0.12, 0.0, 0.12):  # tre voci leggermente scordate: effetto sezione d'archi
+                f = hz(m) * 2 ** (det / 12)
+                pad += np.sin(2 * np.pi * f * tt + det).astype(np.float32) * (1.0 + 0.15 * np.sin(2 * np.pi * 0.2 * tt))
+        pad += 1.6 * np.sin(2 * np.pi * hz(root) * tt).astype(np.float32)
+        out[a:b] += 0.05 * env * pad
+        for j in range(8):  # arpeggio di piano: una nota al secondo, decadimento naturale
+            st = int((k * seg + j) * sr)
+            if st >= n:
+                break
+            m = chord[j % 3] + (12 if j >= 4 else 0)
+            L2 = min(n - st, int(2.5 * sr))
+            t2 = np.arange(L2, dtype=np.float32) / sr
+            note = np.sin(2 * np.pi * hz(m) * t2) + 0.3 * np.sin(4 * np.pi * hz(m) * t2)
+            out[st : st + L2] += 0.06 * np.exp(-2.2 * t2) * note.astype(np.float32)
+        k += 1
+    # riverbero semplice (eco multiple attenuate) e dissolvenza in apertura e chiusura
+    wet = out.copy()
+    for d, g in ((0.031, 0.35), (0.047, 0.3), (0.071, 0.25), (0.113, 0.2), (0.173, 0.15)):
+        s = int(d * sr)
+        wet[s:] += g * out[:-s]
+    fade = np.minimum(1.0, np.minimum(t / 2.0, (seconds - t) / 3.0)).clip(0, 1)
+    wet *= fade
+    wet /= max(1e-6, float(np.abs(wet).max())) / 0.6
+    pcm = (wet * 32767).astype("<i2")
+    stereo = np.empty(n * 2, dtype="<i2")
+    stereo[0::2], stereo[1::2] = pcm, np.roll(pcm, int(0.012 * sr))  # leggero allargamento stereo
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(stereo.tobytes())
+    a = assets.ingest(pid, "colonna_sonora_ambiente.wav", buf.getvalue(), "audio/wav", "generated-local",
+                      {"engine": "lacs-ambient", "seconds": round(seconds, 1)})
+    return a["id"]
 
 
 def poster(pid):
@@ -358,7 +530,7 @@ def render_final(pid) -> dict:
 
     a = assemble(pid)
     srt = Path(a["subtitles"]) if a["subtitles"] else None
-    d = media.render(pid, preset="hd720", subtitles=srt)
+    d = media.render(pid, preset="hd720", subtitles=srt, require_audio=True)
     d["soundtrack"] = {k: a[k] for k in ("voice", "music", "length_s")}
     if srt:
         exporters.register(pid, "subtitles_srt", "Sottotitoli in italiano (SRT)", srt, {"lines": srt.read_text(

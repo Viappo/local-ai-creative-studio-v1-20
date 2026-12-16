@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.39.0 - 16 dicembre 2026 - Film che si vedono, con audio e animazione vera anche su AMD
+
+### Corretto
+- **Il master del film si vedeva tutto nero** (file di Stefano del 16 dicembre). Le immagini c'erano, ma il file MP4
+  era stato scritto da due processi nello stesso momento: indice ripetuto e dati spostati, quindi il lettore
+  decodificava dati sbagliati. Ora ogni video e audio prodotto da FFmpeg si scrive in un file temporaneo con nome
+  unico e sostituisce il file finale solo se il controllo di integrita (un solo indice MP4, fotogrammi chiave
+  leggibili dall'inizio alla fine) lo trova sano. Un solo worker alla volta lavora sui dati dello Studio (anche con
+  due versioni aperte insieme). Il controllo qualita blocca i file rovinati.
+- **Il film era muto.** Le inquadrature senza testo da leggere prendono le frasi della loro scena; se Piper non e
+  installato o non parte si usa la voce italiana di Windows; se il motore musicale manca o fallisce si usa un tappeto
+  musicale strumentale calcolato dallo Studio. Il controllo qualita non consegna piu un film senza audio.
+- All'avvio i master rovinati gia consegnati si rifanno da soli; le clip delle inquadrature rovinate si rifanno dal
+  loro fotogramma.
+
+### Nuovo
+- **Video AI vero anche sul fisso AMD: LTX-Video 2B** (Lightricks, versione 0.9.8 distillata, 8 passi) in ComfyUI.
+  Ogni inquadratura parte dal fotogramma dello storyboard e LTX-Video genera il movimento (personaggi, ambiente,
+  camera) per 3-4 secondi; le inquadrature lunghe proseguono dall'ultimo fotogramma e si portano alla durata della
+  narrazione con l'interpolazione del movimento. Con la GPU 768x512, sulla CPU 640x384 (lento). Modelli nel profilo
+  VIDEO (circa 11,5 GB: AGGIORNA.bat li scarica). Si spegne in Impostazioni (video > ltx = off).
+- **Fotogrammi chiave animati** come ripiego quando LTX-Video non c'e, si blocca o e troppo lento (oltre 30 minuti
+  per inquadratura): 2-3 fotogrammi della stessa scena (il primo disegnato, gli altri in img2img dal primo) uniti
+  dall'interpolazione del movimento, piu il movimento di camera. Prima era solo un movimento di camera su
+  un'immagine ferma. Sul portatile NVIDIA restano i video Wan.
+
 ## 1.38.0 - 16 dicembre 2026 - Avanzamento, FERMA, avvisi, locandina e trailer
 
 ### Nuovo

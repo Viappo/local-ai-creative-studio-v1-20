@@ -43,6 +43,44 @@ def write_status() -> None:
         pass
 
 
+_lock_fh = None
+
+
+def acquire_single_instance() -> bool:
+    """Un solo worker per cartella dati. Con due worker attivi (due versioni dello Studio aperte insieme, o un
+    riavvio mentre il vecchio processo era ancora vivo) due lavori potevano rifare lo stesso film nello stesso
+    momento e il master usciva illeggibile. Il blocco e del sistema operativo: si libera da solo se il processo
+    muore."""
+    global _lock_fh
+    if _lock_fh is not None:
+        return True
+    f = open(settings.path("logs") / "worker.lock", "a+b")  # noqa: SIM115 - resta aperto per tutta la vita del worker
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return False
+    _lock_fh = f
+    return True
+
+
+def release_single_instance() -> None:
+    global _lock_fh
+    if _lock_fh is not None:
+        try:
+            _lock_fh.close()
+        finally:
+            _lock_fh = None
+
+
 def _heartbeat():
     while not _stop:
         write_status()
@@ -249,6 +287,17 @@ def main():
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
+    signal.signal(signal.SIGINT, _on_signal)
+    signal.signal(signal.SIGTERM, _on_signal)
+    waited = False
+    while not acquire_single_instance():  # un altro worker lavora gia su questa cartella dati: si aspetta
+        if not waited:
+            log.warning("Un altro worker dello Studio e gia attivo su questi dati: resto in attesa")
+            print("Un altro worker dello Studio e gia attivo: in attesa", flush=True)
+            waited = True
+        if _stop:
+            return
+        time.sleep(5)
     core.migrate()
     from . import offline, workflow_library
 
@@ -261,8 +310,6 @@ def main():
         log.info("Batch del fumetto con workflow non adatto annullati: %s", fixed)
     log.info("Worker avviato (job ripresi: %s)", n)
     print("Worker avviato", flush=True)
-    signal.signal(signal.SIGINT, _on_signal)
-    signal.signal(signal.SIGTERM, _on_signal)
     try:
         from . import pipelines
 

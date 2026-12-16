@@ -396,7 +396,10 @@ def _preview_watermark():
     return f
 
 
-def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final", preset=None, subtitles=None):
+def render(
+    pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final", preset=None, subtitles=None,
+    require_audio=False,
+):
     """Montaggio: clip video con rifilature, dissolvenze e transizioni; audio dalle tracce o dal mixer.
     mode='preview': proxy 360p, veloce, con scritta ANTEPRIMA. mode='final': originali, preset di consegna."""
     p = PRESETS.get(preset) if preset else None
@@ -518,7 +521,9 @@ def render(pid, width=1280, height=720, fps=24, mix_session_id=None, mode="final
     try:
         from . import video_qc
 
-        d["qc"] = video_qc.run(pid, f, preset or "web1080", d["id"], {"duration_s": length, "fps": fps})
+        d["qc"] = video_qc.run(
+            pid, f, preset or "web1080", d["id"], {"duration_s": length, "fps": fps, "audio_required": require_audio}
+        )
     except Exception as e:  # noqa: BLE001 - il master resta valido anche se il QC non gira
         d["qc"] = {"status": "skipped", "error": getattr(e, "message", str(e))}
     return d

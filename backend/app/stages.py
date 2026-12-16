@@ -93,8 +93,12 @@ def _video(p):
     if missing:
         raise EngineNotInstalled("Modelli immagine mancanti: " + ", ".join(missing), hint="Profilo COMIC in AGGIORNA.bat")
     real = _real_video_possible(pid)
+    from . import ltx_video
+
+    ltx = not real and ltx_video.available(pid)  # senza CUDA: video AI con LTX-Video (AMD/ROCm o CPU)
+    ltx_note = None
     hint = STYLE_HINT.get(p["kind"], "") + (f", {p['style']}" if p.get("style") else "")
-    done, motion_done, errors = 0, 0, []
+    done, motion_done, ltx_done, errors = 0, 0, 0, []
     all_shots = video_gen.shots(pid)
     for i, s in enumerate(all_shots):
         if s["status"] == "generated" and s["asset_id"]:
@@ -112,6 +116,21 @@ def _video(p):
             except Exception as e:  # noqa: BLE001 - la ripresa video non riesce: fotogramma animato
                 if comfy_runtime.is_gpu_crash(getattr(e, "message", str(e))):
                     real = False  # la GPU non regge i modelli video: il resto del film con i fotogrammi animati
+        if ltx:
+            try:
+                r = ltx_video.make_shot(pid, video_gen.get_shot(pid, s["id"]), dur, hint)
+                done += 1
+                ltx_done += 1
+                if r["seconds"] > ltx_video.SLOW_LIMIT_S:
+                    ltx = False
+                    ltx_note = (f"LTX-Video troppo lento su questo PC ({r['seconds'] / 60:.0f} min per inquadratura): "
+                                "le altre inquadrature con i fotogrammi chiave animati")
+                continue
+            except Exception as e:  # noqa: BLE001 - LTX-Video non regge: il resto del film con i fotogrammi chiave
+                ltx = False
+                ltx_note = f"LTX-Video non disponibile ({getattr(e, 'message', str(e))[:160]}): fotogrammi chiave animati"
+                if comfy_runtime.is_gpu_crash(ltx_note):
+                    comfy_runtime.ensure_running()
         try:
             motion.make_shot(pid, video_gen.get_shot(pid, s["id"]), dur, hint)
             done += 1
@@ -128,7 +147,10 @@ def _video(p):
             f"{missing_n} inquadrature non sono state generate. Primo errore: {errors[0]['error'][:300]}",
             hint="Premi RIPROVA: vengono rifatte solo le inquadrature mancanti.",
         )
-    return {"generated": done, "animated_stills": motion_done, "real_video": real}
+    out = {"generated": done, "animated_stills": motion_done, "real_video": real, "ltx_video": ltx_done}
+    if ltx_note:
+        out["note"] = ltx_note
+    return out
 
 
 def _music_seconds(p) -> int:

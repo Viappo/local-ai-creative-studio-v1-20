@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "release": "1.38.0",
+  "release": "1.39.0",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali. Modelli Ollama ammessi: qwen3:8b, gpt-oss:20b, qwen3-coder:30b, nomic-embed-text (la suite non ne scarica altri).",
   "profiles": {
     "APP": {
@@ -61,7 +61,7 @@
       ]
     },
     "VIDEO": {
-      "label": "Film/Video: Wan 2.1 T2V 1.3B, Wan 2.2 TI2V 5B (image-to-video), Wan 2.1 VACE 1.3B (riferimento), SDXL per lo storyboard",
+      "label": "Film/Video: Wan 2.1 T2V 1.3B, Wan 2.2 TI2V 5B (image-to-video), Wan 2.1 VACE 1.3B (riferimento), LTX-Video 2B (video AI anche su AMD e CPU), SDXL per lo storyboard",
       "components": [
         "@CORE",
         "comfyui",
@@ -74,7 +74,9 @@
         "wan21-vae",
         "wan22-ti2v-5b",
         "wan22-vae",
-        "wan21-vace-1.3b"
+        "wan21-vace-1.3b",
+        "ltxv-2b-distilled",
+        "t5xxl-fp8"
       ]
     },
     "ANIMATION": {
@@ -663,6 +665,54 @@
         "vram_rec_gb": 0,
         "ram_gb": 1,
         "backends": [
+          "cpu"
+        ],
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "ltxv-2b-distilled": {
+      "label": "LTX-Video 2B 0.9.8 distillato (image-to-video leggero: GPU AMD/ROCm, NVIDIA o CPU)",
+      "type": "hf",
+      "repo": "Lightricks/LTX-Video",
+      "rev": "main",
+      "file": "ltxv-2b-0.9.8-distilled.safetensors",
+      "dest": "checkpoints/ltxv-2b-0.9.8-distilled.safetensors",
+      "license": "LTX-Video Open Weights License 0.X",
+      "size_mb": 6340,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 6,
+        "vram_rec_gb": 8,
+        "ram_gb": 16,
+        "precision": "bf16",
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "cpu_fallback": "lento (minuti per inquadratura)",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "t5xxl-fp8": {
+      "label": "Encoder testo T5-XXL fp8 (per LTX-Video)",
+      "type": "hf",
+      "repo": "comfyanonymous/flux_text_encoders",
+      "rev": "main",
+      "file": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+      "dest": "text_encoders/t5xxl_fp8_e4m3fn_scaled.safetensors",
+      "license": "Apache-2.0",
+      "size_mb": 5160,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 0,
+        "ram_gb": 8,
+        "precision": "fp8",
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
           "cpu"
         ],
         "source": "stima (da misurare con il collaudo del profilo)"

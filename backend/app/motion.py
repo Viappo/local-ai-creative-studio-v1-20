@@ -1,4 +1,8 @@
-"""Storia animata su qualsiasi PC: fotogrammi SDXL animati con un movimento di camera (effetto Ken Burns).
+"""Storia animata su qualsiasi PC: fotogrammi chiave SDXL animati, con movimento di camera.
+
+Dalla 1.38.1 ogni inquadratura ha piu fotogrammi chiave della stessa scena (il primo disegnato, gli altri in img2img
+dal primo: stessi personaggi e luogo, posa e azione che vanno avanti) uniti con l'interpolazione del movimento di
+FFmpeg (minterpolate): i personaggi e le cose si muovono davvero, non solo la camera.
 
 I modelli video (Wan) richiedono una GPU NVIDIA con CUDA. Sulle schede AMD (ROCm/DirectML) e sulla CPU lo Studio
 disegna un fotogramma per inquadratura con lo stesso workflow immagini del fumetto e lo trasforma in una clip con
@@ -62,6 +66,48 @@ def ensure_still(pid, shot: dict, style_hint: str = "") -> str:
     raise last  # type: ignore[misc]
 
 
+# fotogrammi chiave in piu per inquadratura (img2img dal primo) e cosa succede in ciascuno
+_ACTIONS = (
+    ("a moment later, the action unfolds, characters move and change pose, hair and clothes moving", 0.42),
+    ("later in the same moment, action progressing, different gesture and expression, dynamic motion", 0.5),
+)
+
+
+def keyframe_count() -> int:
+    """Fotogrammi chiave per inquadratura: 3 con la GPU, 2 sulla CPU (ognuno costa quasi un'immagine)."""
+    if comic_batch.comfy_backend() == "cpu" or comfy_runtime.level() >= 2:
+        return 2
+    return 3
+
+
+def keyframes(pid, shot: dict, still_asset_id: str, generate: bool = True) -> list[str]:
+    """Il fotogramma dell'inquadratura e quelli chiave successivi (si riusano se gia fatti). Se un fotogramma chiave
+    non riesce l'inquadratura si anima con quelli che ci sono: il film non si ferma."""
+    from . import assets, storyboard
+
+    keys = [still_asset_id] + [
+        r["child_asset_id"]
+        for r in core.rows(
+            "SELECT child_asset_id FROM asset_lineage WHERE project_id=? AND parent_asset_id=? AND relation='keyframe' "
+            "ORDER BY created_at",
+            (pid, still_asset_id),
+        )
+    ]
+    want = keyframe_count()
+    for action, denoise in _ACTIONS[len(keys) - 1 : want - 1] if generate else ():
+        values, timeout = still_values()
+        try:
+            r = storyboard.generate_frame(
+                pid, shot["id"], timeout=timeout, values=values, init_asset_id=still_asset_id, denoise=denoise,
+                action=action, save=False,
+            )
+        except Exception:  # noqa: BLE001 - meglio meno fotogrammi chiave che un film fermo
+            break
+        assets.lineage(pid, still_asset_id, r["asset"]["id"], "keyframe")
+        keys.append(r["asset"]["id"])
+    return keys[:want]
+
+
 def _expr(v: str, axis: str) -> str:
     size = "iw" if axis == "x" else "ih"
     if v == "c":
@@ -81,22 +127,48 @@ def kenburns_filter(movement: str, frames: int) -> str:
     )
 
 
-def clip_from_still(pid, shot: dict, still_asset_id: str, duration: float) -> dict:
+def animated_filter(movement: str, frames: int) -> str:
+    """Fotogrammi chiave -> movimento interpolato (a 640x360: 4 volte piu veloce sulla CPU) -> movimento di camera."""
+    z, x, y = _MOVES.get(movement or "static", _MOVES["static"])
+    u = f"(on/{max(1, frames - 1)})"
+    z, x, y = (s.replace("u", u) if s not in ("c",) else s for s in (z, x, y))
+    return (
+        "scale=640:360:force_original_aspect_ratio=increase,crop=640:360,"
+        f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,"
+        "scale=1920:1080:flags=lanczos,"
+        f"zoompan=z='{z}':x='{_expr(x, 'x')}':y='{_expr(y, 'y')}':d=1:s={OUT_W}x{OUT_H}:fps={FPS},"
+        "format=yuv420p"
+    )
+
+
+def clip_from_still(pid, shot: dict, still_asset_id: str, duration: float, keys: list[str] | None = None) -> dict:
     a = core.one("SELECT path FROM assets WHERE id=?", (still_asset_id,))
     if not a:
         raise EngineNotInstalled("Fotogramma dell'inquadratura non trovato")
     frames = max(FPS, int(round(float(duration) * FPS)))
+    paths = [core.resolve(x["path"]) for k in (keys or [still_asset_id])
+             if (x := core.one("SELECT path FROM assets WHERE id=?", (k,))) and core.resolve(x["path"]).exists()]
     with tempfile.TemporaryDirectory(dir=settings.path("cache")) as tmp:
         out = Path(tmp) / "clip.mp4"
+        if len(paths) >= 2:  # i fotogrammi chiave come sequenza a passo costante, l'ultimo ripetuto per arrivare in fondo
+            from PIL import Image
+
+            for i, pth in enumerate([*paths, paths[-1]]):
+                Image.open(pth).convert("RGB").save(Path(tmp) / f"k{i}.png")
+            step = float(duration) / (len(paths) - 1)
+            source = ["-framerate", f"{1 / step:.6f}", "-i", str(Path(tmp) / "k%d.png")]
+            vf = animated_filter(shot.get("movement") or "static", frames)
+        else:
+            source = ["-i", str(core.resolve(a["path"]))]
+            vf = kenburns_filter(shot.get("movement") or "static", frames)
         providers.ffmpeg().run(
             {
                 "capability": "video.render",
                 "args": [
                     "-y",
-                    "-i",
-                    str(core.resolve(a["path"])),
+                    *source,
                     "-vf",
-                    kenburns_filter(shot.get("movement") or "static", frames),
+                    vf,
                     "-frames:v",
                     str(frames),
                     "-c:v",
@@ -119,7 +191,8 @@ def clip_from_still(pid, shot: dict, still_asset_id: str, duration: float) -> di
             out.read_bytes(),
             "video/mp4",
             "generated-local",
-            {"shot_id": shot["id"], "mode": "motion", "movement": shot.get("movement"), "source": still_asset_id},
+            {"shot_id": shot["id"], "mode": "keyframes" if len(paths) >= 2 else "motion",
+             "movement": shot.get("movement"), "source": still_asset_id, "keyframes": len(paths)},
         )
     assets.lineage(pid, still_asset_id, clip["id"], "animated")
     return clip
@@ -127,7 +200,8 @@ def clip_from_still(pid, shot: dict, still_asset_id: str, duration: float) -> di
 
 def make_shot(pid, shot: dict, duration: float, style_hint: str = "") -> dict:
     still = ensure_still(pid, shot, style_hint)
-    clip = clip_from_still(pid, shot, still, duration)
+    keys = keyframes(pid, shot, still)
+    clip = clip_from_still(pid, shot, still, duration, keys)
     core.exec(
         "UPDATE video_shots SET asset_id=?,status='generated',error=NULL,fps=?,frames=?,duration_s=?,updated_at=? "
         "WHERE id=?",

@@ -7,6 +7,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+import uuid
 from pathlib import Path
 
 from .. import settings
@@ -45,6 +47,35 @@ def playable_h264(args: list[str]) -> list[str]:
     return [*args[:-1], "-pix_fmt", "yuv420p", "-profile:v", "high", args[-1]]
 
 
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm"}
+MEDIA_EXT = VIDEO_EXT | {".m4a", ".mp3", ".wav", ".flac", ".ogg", ".opus", ".aac"}
+
+
+def _output_path(args: list[str]) -> Path | None:
+    """Il file prodotto da FFmpeg (ultimo argomento) se e un file audio/video vero (non '-', null o sequenze %d)."""
+    if len(args) < 2 or "%" in args[-1] or args[-1] in ("-", "NUL", "/dev/null"):
+        return None
+    out = Path(args[-1])
+    return out if out.suffix.lower() in MEDIA_EXT else None
+
+
+def _replace(src: Path, dst: Path):
+    """os.replace con qualche tentativo: su Windows il file puo essere aperto per un attimo da un lettore o
+    dall'antivirus."""
+    for i in range(8):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == 7:
+                src.unlink(missing_ok=True)
+                raise ProviderError(
+                    f"Non riesco a sostituire {dst.name}: e aperto in un altro programma",
+                    hint="Chiudi il video nel lettore e riprova",
+                ) from None
+            time.sleep(1.0)
+
+
 class FFmpegProvider(Provider):
     name = "ffmpeg"
     engine = "FFmpeg"
@@ -71,7 +102,52 @@ class FFmpegProvider(Provider):
         return {"ok": p.returncode == 0, "path": exe, "version": (p.stdout.splitlines() or [""])[0][:80]}
 
     def ffmpeg(self, args: list[str], timeout=7200) -> str:
+        """Esegue FFmpeg. Il file prodotto si scrive prima in un file temporaneo con nome unico accanto alla
+        destinazione e la sostituisce solo se e integro: due lavori sullo stesso file (o un worker riavviato mentre
+        FFmpeg scriveva) non possono piu mescolare i dati in un video illeggibile (schermo nero)."""
         args = playable_h264(args)
+        out = _output_path(args)
+        part = None
+        if out is not None:
+            part = out.with_name(f".{out.stem}.{uuid.uuid4().hex[:8]}.part{out.suffix}")
+            args = [*args[:-1], str(part)]
+        try:
+            log = self._ffmpeg(args, timeout)
+            if part is not None and part.exists():
+                if out.suffix.lower() in VIDEO_EXT:
+                    bad = self.integrity(part)
+                    if bad:
+                        raise ProviderError(
+                            f"Il video prodotto ({out.name}) e rovinato: {bad[0]}",
+                            hint="Il lavoro viene ripetuto automaticamente",
+                            details={"problems": bad[:5]},
+                        )
+                _replace(part, out)
+            return log
+        finally:
+            if part is not None:
+                part.unlink(missing_ok=True)
+
+    def integrity(self, path: Path) -> list[str]:
+        """Controllo veloce che il video si legga davvero: struttura MP4 (un solo indice 'moov') e decodifica dei
+        fotogrammi chiave dall'inizio alla fine. Restituisce i problemi trovati (vuoto = integro)."""
+        path = Path(path)
+        problems = []
+        if path.suffix.lower() in (".mp4", ".mov", ".m4v"):
+            problems += _mp4_structure(path)
+        exe = find_executable("ffmpeg", ["ffmpeg.exe", "ffmpeg"])
+        if exe and not problems:
+            p = _run(
+                [exe, "-hide_banner", "-nostdin", "-v", "error", "-skip_frame", "nokey", "-i", str(path),
+                 "-map", "0:v:0?", "-f", "null", "-"],
+                timeout=900,
+            )
+            errs = [x.strip() for x in (p.stderr or "").splitlines() if x.strip()]
+            if p.returncode or errs:
+                problems.append(f"fotogrammi illeggibili ({len(errs)} errori di decodifica): {(errs or ['?'])[0][:160]}")
+        return problems
+
+    def _ffmpeg(self, args: list[str], timeout=7200) -> str:
         p = _run([self.exe(), "-hide_banner", "-nostdin", *args], timeout=timeout)
         if p.returncode:
             # nel messaggio le ultime righe significative, cosi l'errore si capisce anche senza aprire i dettagli
@@ -118,6 +194,42 @@ class FFmpegProvider(Provider):
         }
         res["clipping_risk"] = res["true_peak_dbtp"] is not None and res["true_peak_dbtp"] > -1.0
         return res
+
+
+def _mp4_structure(path: Path) -> list[str]:
+    """Box di primo livello di un MP4: un solo 'moov', 'mdat' presente e dentro il file."""
+    import struct
+
+    try:
+        size_total = path.stat().st_size
+        boxes = []
+        with open(path, "rb") as f:
+            pos = 0
+            while pos < size_total and len(boxes) < 64:
+                f.seek(pos)
+                h = f.read(16)
+                if len(h) < 8:
+                    break
+                size, kind = struct.unpack(">I4s", h[:8])
+                if size == 1 and len(h) == 16:
+                    size = struct.unpack(">Q", h[8:16])[0]
+                elif size == 0:
+                    size = size_total - pos
+                if size < 8:
+                    return [f"struttura MP4 non valida a {pos} byte"]
+                boxes.append((kind.decode("latin-1"), pos, size))
+                pos += size
+    except OSError as e:
+        return [f"file non leggibile: {e}"]
+    kinds = [b[0] for b in boxes]
+    out = []
+    if kinds.count("moov") != 1:
+        out.append(f"indice MP4 ripetuto o mancante ({kinds.count('moov')} 'moov'): file scritto da due processi insieme")
+    if "mdat" not in kinds:
+        out.append("dati video mancanti ('mdat')")
+    elif pos > size_total:
+        out.append("file troncato: mancano dati alla fine")
+    return out
 
 
 def _f(v):

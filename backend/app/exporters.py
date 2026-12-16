@@ -624,12 +624,16 @@ def production_manifest(pid):
     )
 
 
-def playable(path) -> bool:
-    """Il video si apre con il Lettore multimediale di Windows (H.264 yuv420p, non High 4:4:4)."""
+def playable(path, deep: bool = False) -> bool:
+    """Il video si apre con il Lettore multimediale di Windows (H.264 yuv420p, non High 4:4:4).
+    deep=True controlla anche che il file sia integro (un solo indice MP4, fotogrammi chiave leggibili): un master
+    scritto da due processi insieme ha formato giusto ma si vede nero."""
     from . import providers
 
-    v = next((x for x in providers.ffmpeg().probe(Path(path)).get("streams", []) if x.get("codec_type") == "video"), None)
-    return bool(v) and v.get("pix_fmt") in ("yuv420p", "yuvj420p") and "4:4:4" not in (v.get("profile") or "")
+    ff = providers.ffmpeg()
+    v = next((x for x in ff.probe(Path(path)).get("streams", []) if x.get("codec_type") == "video"), None)
+    ok = bool(v) and v.get("pix_fmt") in ("yuv420p", "yuvj420p") and "4:4:4" not in (v.get("profile") or "")
+    return ok and (not deep or not ff.integrity(Path(path)))
 
 
 def fix_unplayable_clips(pid) -> int:
@@ -659,8 +663,38 @@ def fix_unplayable_clips(pid) -> int:
     return n
 
 
+def redo_broken_clips(pid) -> int:
+    """Clip delle inquadrature rovinate (non decodificabili): quelle animate da un fotogramma si rifanno subito con
+    FFmpeg, le altre tornano da generare."""
+    from . import motion, providers, video_gen
+
+    ff = providers.ffmpeg()
+    n = 0
+    for s in video_gen.shots(pid):
+        if s.get("status") != "generated" or not s.get("asset_id"):
+            continue
+        a = core.one("SELECT path FROM assets WHERE id=?", (s["asset_id"],))
+        f = core.resolve(a["path"]) if a else None
+        if f is not None and f.exists() and not ff.integrity(f):
+            continue
+        if s.get("storyboard_asset_id"):
+            dur = float(s.get("duration_s") or 4.0)
+            keys = motion.keyframes(pid, s, s["storyboard_asset_id"], generate=False)
+            clip = motion.clip_from_still(pid, s, s["storyboard_asset_id"], dur, keys)
+            core.exec("UPDATE video_shots SET asset_id=?,updated_at=? WHERE id=?", (clip["id"], core.now(), s["id"]))
+        else:
+            core.exec(
+                "UPDATE video_shots SET status='draft',asset_id=NULL,error='Clip rovinata: da rifare',updated_at=? "
+                "WHERE id=?",
+                (core.now(), s["id"]),
+            )
+        n += 1
+    return n
+
+
 def redo_unplayable_masters() -> list[str]:
-    """All'avvio del worker: i master video fatti dalla 1.37.0-1.37.1 (yuv444p, Windows non li apre) si rifanno."""
+    """All'avvio del worker: i master video che Windows non apre (yuv444p della 1.37.0-1.37.1) o rovinati (scritti
+    da due processi insieme: si vedono neri) si rifanno."""
     out = []
     for d in core.rows(
         "SELECT d.project_id,d.path FROM deliverables d JOIN projects p ON p.id=d.project_id "
@@ -669,7 +703,7 @@ def redo_unplayable_masters() -> list[str]:
     ):
         f = core.resolve(d["path"])
         try:
-            if not f.exists() or playable(f):
+            if not f.exists() or playable(f, deep=True):
                 continue
         except Exception:  # noqa: BLE001 - FFmpeg assente: niente da rifare adesso
             continue
@@ -678,7 +712,7 @@ def redo_unplayable_masters() -> list[str]:
             (d["project_id"],),
         ):
             continue
-        core.enqueue(d["project_id"], "export", "pipeline_stage", {"reason": "master video non riproducibile in Windows"})
+        core.enqueue(d["project_id"], "export", "pipeline_stage", {"reason": "master video non riproducibile o rovinato"})
         out.append(d["project_id"])
     return out
 
@@ -692,6 +726,7 @@ def media_master(pid):
 
         if core.one("SELECT id FROM video_shots WHERE project_id=? AND status='generated' LIMIT 1", (pid,)):
             fix_unplayable_clips(pid)
+            redo_broken_clips(pid)
             last = core.one(
                 "SELECT * FROM deliverables WHERE project_id=? AND type='video_master' ORDER BY created_at DESC LIMIT 1",
                 (pid,),
@@ -702,7 +737,7 @@ def media_master(pid):
                 and newest
                 and last["created_at"] >= newest
                 and core.resolve(last["path"]).exists()
-                and playable(core.resolve(last["path"]))
+                and playable(core.resolve(last["path"]), deep=True)
             ):
                 return [last]  # master appena fatto dalla fase di montaggio: non si rifa
             return [soundtrack.render_final(pid)]

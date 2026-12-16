@@ -50,7 +50,11 @@ def analyze(path: Path) -> dict:
     ]
     if au:
         args += ["-map", "0:a:0", "-af", "silencedetect=n=-50dB:d=3"]
-    log = ff.ffmpeg([*args, "-f", "null", "-"], timeout=3600)
+    integrity = ff.integrity(Path(path)) if vs else []
+    try:
+        log = "" if integrity else ff.ffmpeg([*args, "-f", "null", "-"], timeout=3600)
+    except Exception as e:  # noqa: BLE001 - un file che FFmpeg non legge e esso stesso il problema
+        integrity, log = [f"FFmpeg non riesce a leggerlo: {getattr(e, 'message', str(e))[:200]}"], ""
     fr = vs.get("avg_frame_rate", "0/1") if vs else "0/1"
     num, _, den = fr.partition("/")
     out = {
@@ -80,6 +84,7 @@ def analyze(path: Path) -> dict:
             if au
             else None
         ),
+        "integrity": integrity,
         "black": _segments(log, "black"),
         "freeze": _segments(log, "freeze"),
         "silence": _segments(log, "silence") if au else [],
@@ -121,6 +126,10 @@ def check(a: dict, preset: str = "web1080", expected: dict | None = None) -> dic
             )
         if v.get("codec") == "h264" and "4:4:4" in (v.get("profile") or ""):
             problems.append(f"Profilo H.264 {v['profile']} non riproducibile in Windows (serve High)")
+    for x in a.get("integrity") or []:
+        problems.append(f"File video rovinato, nel lettore si vede nero: {x}")
+    if expected.get("audio_required") and v and not au:
+        problems.append("Il film non ha audio: mancano voce narrante e musica")
     dur = a.get("duration_s", 0)
     for b in a.get("black", []):
         at_edges = b["start"] < 1.0 or b["end"] > dur - 1.0

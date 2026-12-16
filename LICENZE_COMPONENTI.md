@@ -47,6 +47,8 @@ e quello di Windows, o viene installato dall'installer ufficiale Microsoft (firm
 | Wan 2.1 T2V 1.3B | hf |  | Apache-2.0 |
 | Encoder testo UMT5-XXL fp8 (Wan) | hf |  | Apache-2.0 |
 | Wan 2.2 TI2V 5B (image-to-video, 8 GB VRAM con offload) | hf |  | Apache-2.0 |
+| LTX-Video 2B 0.9.8 distillato (image-to-video leggero: GPU AMD/ROCm, NVIDIA o CPU) | hf |  | LTX-Video Open Weights License 0.X |
+| Encoder testo T5-XXL fp8 (per LTX-Video) | hf |  | Apache-2.0 |
 | VAE Wan 2.2 | hf |  | Apache-2.0 |
 | Wan 2.1 VACE 1.3B (video da immagine di riferimento) | hf |  | Apache-2.0 |
 | VAE Wan 2.1 | hf |  | Apache-2.0 |

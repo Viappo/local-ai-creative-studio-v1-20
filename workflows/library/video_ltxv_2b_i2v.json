@@ -1,0 +1,247 @@
+{
+ "name": "video_ltxv_2b_i2v",
+ "kind": "video_i2v",
+ "version": "1.0.0",
+ "description": "Image-to-video con LTX-Video 2B 0.9.8 distillato (Lightricks): il fotogramma dello storyboard e il primo frame. Modello leggero (8 passi) per GPU AMD con ROCm e anche CPU; 768x512 o 640x384, 24 fps, 65-97 fotogrammi.",
+ "license": "LTX-Video Open Weights License 0.X",
+ "models": [
+  "checkpoints/ltxv-2b-0.9.8-distilled.safetensors",
+  "text_encoders/t5xxl_fp8_e4m3fn_scaled.safetensors"
+ ],
+ "outputs": [
+  "video"
+ ],
+ "workflow": {
+  "1": {
+   "class_type": "CheckpointLoaderSimple",
+   "inputs": {
+    "ckpt_name": "ltxv-2b-0.9.8-distilled.safetensors"
+   }
+  },
+  "2": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "t5xxl_fp8_e4m3fn_scaled.safetensors",
+    "type": "ltxv",
+    "device": "default"
+   }
+  },
+  "3": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "text": "",
+    "clip": [
+     "2",
+     0
+    ]
+   }
+  },
+  "4": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "text": "",
+    "clip": [
+     "2",
+     0
+    ]
+   }
+  },
+  "5": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": ""
+   }
+  },
+  "6": {
+   "class_type": "LTXVImgToVideo",
+   "inputs": {
+    "positive": [
+     "3",
+     0
+    ],
+    "negative": [
+     "4",
+     0
+    ],
+    "vae": [
+     "1",
+     2
+    ],
+    "image": [
+     "5",
+     0
+    ],
+    "width": 768,
+    "height": 512,
+    "length": 97,
+    "batch_size": 1,
+    "strength": 1.0
+   }
+  },
+  "7": {
+   "class_type": "LTXVConditioning",
+   "inputs": {
+    "positive": [
+     "6",
+     0
+    ],
+    "negative": [
+     "6",
+     1
+    ],
+    "frame_rate": 24.0
+   }
+  },
+  "8": {
+   "class_type": "LTXVScheduler",
+   "inputs": {
+    "steps": 8,
+    "max_shift": 2.05,
+    "base_shift": 0.95,
+    "stretch": true,
+    "terminal": 0.1,
+    "latent": [
+     "6",
+     2
+    ]
+   }
+  },
+  "9": {
+   "class_type": "KSamplerSelect",
+   "inputs": {
+    "sampler_name": "euler"
+   }
+  },
+  "10": {
+   "class_type": "RandomNoise",
+   "inputs": {
+    "noise_seed": 1
+   }
+  },
+  "11": {
+   "class_type": "CFGGuider",
+   "inputs": {
+    "model": [
+     "1",
+     0
+    ],
+    "positive": [
+     "7",
+     0
+    ],
+    "negative": [
+     "7",
+     1
+    ],
+    "cfg": 1.0
+   }
+  },
+  "12": {
+   "class_type": "SamplerCustomAdvanced",
+   "inputs": {
+    "noise": [
+     "10",
+     0
+    ],
+    "guider": [
+     "11",
+     0
+    ],
+    "sampler": [
+     "9",
+     0
+    ],
+    "sigmas": [
+     "8",
+     0
+    ],
+    "latent_image": [
+     "6",
+     2
+    ]
+   }
+  },
+  "13": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "12",
+     0
+    ],
+    "vae": [
+     "1",
+     2
+    ]
+   }
+  },
+  "14": {
+   "class_type": "CreateVideo",
+   "inputs": {
+    "images": [
+     "13",
+     0
+    ],
+    "fps": 24.0
+   }
+  },
+  "15": {
+   "class_type": "SaveVideo",
+   "inputs": {
+    "video": [
+     "14",
+     0
+    ],
+    "filename_prefix": "lacs/shot_ltxv",
+    "format": "mp4",
+    "codec": "h264"
+   }
+  }
+ },
+ "bindings": {
+  "prompt": [
+   "3",
+   "inputs",
+   "text"
+  ],
+  "negative_prompt": [
+   "4",
+   "inputs",
+   "text"
+  ],
+  "seed": [
+   "10",
+   "inputs",
+   "noise_seed"
+  ],
+  "steps": [
+   "8",
+   "inputs",
+   "steps"
+  ],
+  "width": [
+   "6",
+   "inputs",
+   "width"
+  ],
+  "height": [
+   "6",
+   "inputs",
+   "height"
+  ],
+  "length": [
+   "6",
+   "inputs",
+   "length"
+  ],
+  "fps": [
+   "14",
+   "inputs",
+   "fps"
+  ],
+  "start_image": [
+   "5",
+   "inputs",
+   "image"
+  ]
+ }
+}

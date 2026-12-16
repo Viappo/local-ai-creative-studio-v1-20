@@ -22,7 +22,33 @@ from .providers import set_path
 ASPECTS = {"16:9": (1344, 768), "9:16": (768, 1344), "2.39:1": (1536, 640), "1:1": (1024, 1024), "4:3": (1152, 896)}
 
 
-def generate_frame(pid, shot_id, aspect="16:9", timeout=900, values=None, style_hint="") -> dict:
+def img2img_graph(graph: dict, image_name: str, denoise: float) -> dict | None:
+    """Trasforma un workflow txt2img (EmptyLatentImage -> KSampler) in img2img: parte dall'immagine data
+    (LoadImage -> VAEEncode) con la forza di modifica 'denoise'. None se il grafo non ha questa forma."""
+    import copy
+
+    g = copy.deepcopy(graph)
+    vae = next((v["inputs"].get("vae") for v in g.values() if v.get("class_type") == "VAEDecode"), None)
+    for v in g.values():
+        if v.get("class_type") not in ("KSampler", "KSamplerAdvanced"):
+            continue
+        li = v["inputs"].get("latent_image")
+        if not (isinstance(li, list) and g.get(str(li[0]), {}).get("class_type") == "EmptyLatentImage") or not vae:
+            continue
+        g["9101"] = {"class_type": "LoadImage", "inputs": {"image": image_name}}
+        g["9102"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["9101", 0], "vae": vae}}
+        v["inputs"]["latent_image"] = ["9102", 0]
+        v["inputs"]["denoise"] = float(denoise)
+        return g
+    return None
+
+
+def generate_frame(
+    pid, shot_id, aspect="16:9", timeout=900, values=None, style_hint="", init_asset_id=None, denoise=0.45,
+    action="", save=True,
+) -> dict:
+    """Fotogramma dell'inquadratura. Con init_asset_id e un fotogramma chiave successivo: stessa scena e stessi
+    personaggi (img2img dal primo fotogramma) in un momento piu avanti dell'azione."""
     s = video_gen.get_shot(pid, shot_id)
     if aspect not in ASPECTS:
         raise InvalidInput("Formato: " + ", ".join(ASPECTS))
@@ -41,6 +67,7 @@ def generate_frame(pid, shot_id, aspect="16:9", timeout=900, values=None, style_
         for x in [
             f"storyboard frame, cinematic film still, {video_gen.grammar(s)}",
             s["prompt"],
+            action,
             *looks,
             style_hint or f"{p['style']} film look",
             "professional cinematography, high detail",
@@ -56,15 +83,26 @@ def generate_frame(pid, shot_id, aspect="16:9", timeout=900, values=None, style_
         if ref:
             set_path(graph, bindings["reference_image"], video_gen._upload_asset(ref))
     w, h = ASPECTS[aspect]
+    vals = {"prompt": prompt, "negative_prompt": negative, "width": w, "height": h, **(values or {})}
+    if init_asset_id:
+        g2 = img2img_graph(graph, video_gen._upload_asset(init_asset_id), denoise)
+        if g2 is None:
+            raise InvalidInput("Il workflow delle immagini non permette fotogrammi chiave (img2img)")
+        graph = g2
+        if vals.get("steps"):  # con denoise < 1 ComfyUI esegue solo la parte finale dei passi
+            vals["steps"] = max(vals["steps"], 12)
     r = workflow_library.run(
         pid,
         {**wf, "workflow_json": json.dumps(graph)},
-        {"prompt": prompt, "negative_prompt": negative, "width": w, "height": h, **(values or {})},
+        vals,
         timeout=timeout,
-        asset_name=f"storyboard_{s['ordinal']:03d}",
-        extra_meta={"shot_id": shot_id, "storyboard": True, "identity_controls": applied},
+        asset_name=f"storyboard_{s['ordinal']:03d}" + ("_chiave" if init_asset_id else ""),
+        extra_meta={"shot_id": shot_id, "storyboard": True, "identity_controls": applied,
+                    **({"keyframe_of": init_asset_id, "denoise": denoise} if init_asset_id else {})},
     )
     a = r["assets"][0]
+    if not save:
+        return {"shot": s, "asset": a}
     core.exec("UPDATE video_shots SET storyboard_asset_id=?,updated_at=? WHERE id=?", (a["id"], core.now(), shot_id))
     for c in chars:
         dependencies.link(pid, "character", c["id"], "storyboard_frame", shot_id, aspect="visual")
