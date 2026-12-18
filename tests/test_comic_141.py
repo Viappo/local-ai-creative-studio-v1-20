@@ -83,3 +83,24 @@ def test_panel_is_drawn_in_the_shape_of_its_frame():
     assert comic_pro.plan_presets(8)[0] == "hero_top" and len(set(comic_pro.plan_presets(8))) >= 6
     assert all(x in comic_layout.PRESETS for x in comic_pro.PAGE_PRESETS)
     assert workflow_library.IDENTITY_WORKFLOW == "comic_sdxl_ipadapter"
+
+
+def _ckpt(g):
+    return next(n["inputs"]["ckpt_name"] for n in g.values() if n.get("class_type") == "CheckpointLoaderSimple")
+
+
+def test_panels_use_dreamshaper_turbo_with_eight_steps(project, fake_llm, fake_comfy, monkeypatch):
+    _comic(project, fake_llm, fake_comfy, monkeypatch)
+    graphs = _panel_graphs(fake_comfy)
+    assert graphs and {_ckpt(g) for g in graphs} == {"DreamShaperXL_Turbo_v2_1.safetensors"}
+    for g in graphs:
+        ks = next(n for n in g.values() if n.get("class_type") == "KSampler")
+        assert ks["inputs"]["steps"] == 8 and ks["inputs"]["cfg"] == 2.0
+
+
+def test_without_dreamshaper_the_comic_still_works_with_sdxl_base(project, fake_llm, fake_comfy, monkeypatch):
+    from backend.app import settings
+
+    (settings.path("models") / "comfyui" / "checkpoints" / "DreamShaperXL_Turbo_v2_1.safetensors").unlink()
+    _comic(project, fake_llm, fake_comfy, monkeypatch)
+    assert {_ckpt(g) for g in _panel_graphs(fake_comfy)} == {"sd_xl_base_1.0.safetensors"}

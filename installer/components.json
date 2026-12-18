@@ -34,6 +34,7 @@
         "comfyui",
         "comfyui-ipadapter",
         "sdxl-base",
+        "dreamshaper-xl-turbo",
         "ipadapter-sdxl",
         "clip-vision-h"
       ]
@@ -67,6 +68,7 @@
         "comfyui",
         "comfyui-ipadapter",
         "sdxl-base",
+        "dreamshaper-xl-turbo",
         "ipadapter-sdxl",
         "clip-vision-h",
         "wan21-t2v-1.3b",
@@ -370,6 +372,31 @@
           "cpu"
         ],
         "cpu_fallback": "minuti per immagine",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "dreamshaper-xl-turbo": {
+      "label": "DreamShaper XL Turbo v2.1 (illustrazione e fumetto, 8 passi)",
+      "type": "hf",
+      "repo": "Lykon/dreamshaper-xl-v2-turbo",
+      "rev": "main",
+      "file": "DreamShaperXL_Turbo_v2_1.safetensors",
+      "dest": "checkpoints/DreamShaperXL_Turbo_v2_1.safetensors",
+      "license": "CreativeML Open RAIL++-M (uso commerciale consentito con restrizioni d'uso)",
+      "size_mb": 6618,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 6,
+        "vram_rec_gb": 8,
+        "ram_gb": 16,
+        "precision": "fp16",
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "cpu_fallback": "circa un quarto del tempo di SDXL base (8 passi invece di 30)",
         "source": "stima (da misurare con il collaudo del profilo)"
       }
     },

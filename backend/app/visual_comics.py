@@ -85,7 +85,7 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
         values, timeout = comic_batch.panel_values(timeout)
     from . import comic_pro
 
-    values = comic_pro.size_for(comic_pro.panel_aspect(pid, panel_id), values)
+    values = comic_pro.fit_values(wf, comic_pro.size_for(comic_pro.panel_aspect(pid, panel_id), values))
     prompt, negative, chars = build_prompt(pid, panel)
     bindings = json.loads(wf["bindings_json"] or "{}")
     graph = json.loads(wf["workflow_json"])

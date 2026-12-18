@@ -166,8 +166,9 @@ def model_sheet(pid, timeout=1800) -> dict | None:
             return {"skipped": "IP-Adapter non installato (profilo COMIC): personaggi solo dalla descrizione"}
     except Exception:  # noqa: BLE001
         return {"skipped": "workflow IP-Adapter non disponibile"}
-    wf = workflow_library.get(settings.get("workflows", "comic_panel"), pid)  # txt2img: la scheda non ha riferimento
+    wf = workflow_library.plain_for("comic_panel", pid)  # txt2img: la scheda non ha riferimento
     vals, tmo = comic_batch.panel_values(timeout)
+    vals = fit_values(wf, vals)
     vals = {"width": 832, "height": 1216, **vals}
     r = workflow_library.run(
         pid,
@@ -206,6 +207,15 @@ def prepare(pid) -> dict:
     if notes:
         out["note"] = "; ".join(notes)
     return out
+
+
+def fit_values(wf: dict, values: dict) -> dict:
+    """I modelli Turbo lavorano a 8 passi anche sulla CPU: i passi ridotti per SDXL base non servono."""
+    from . import workflow_library
+
+    if workflow_library.is_turbo(wf):
+        return {k: v for k, v in values.items() if k not in ("steps", "cfg")}
+    return values
 
 
 # --------------------------------------------------------------------------- proporzioni della vignetta
@@ -279,6 +289,7 @@ def ensure_cover(pid) -> dict | None:
             who = f"{prot[0]['name']}, {look(prot[0])}, " if prot else ""
             vals, tmo = comic_batch.panel_values(1800)
             wf = workflow_library.default_for("comic_panel", pid)
+            vals = fit_values(wf, vals)
             r = workflow_library.run(
                 pid, wf,
                 {"width": 832, "height": 1216, **vals,

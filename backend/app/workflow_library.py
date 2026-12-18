@@ -72,10 +72,28 @@ def default_for(kind_key: str, project_id: str | None = None) -> dict:
     name = settings.get("workflows", kind_key)
     if not name:
         raise EngineNotInstalled(f"Nessun workflow predefinito configurato per '{kind_key}'")
-    if kind_key == "comic_panel" and project_id and _has_reference(project_id):
-        # progetto con una foto di riferimento (es. regalo personalizzato): disegni somiglianti con IP-Adapter
+    if kind_key == "comic_panel":
+        # 1.41: DreamShaper XL Turbo (illustrazione migliore, 8 passi) quando e installato e l'utente non ha scelto
+        # un altro workflow; con una scheda/foto di riferimento la variante IP-Adapter (personaggio somigliante)
+        ref = bool(project_id and _has_reference(project_id))
+        names = ([PRO_IDENTITY_WORKFLOW] if ref and name == STANDARD_COMIC else []) + ([IDENTITY_WORKFLOW] if ref else [])
+        names += [PRO_COMIC_WORKFLOW] if name == STANDARD_COMIC else []
+        for n in names:
+            try:
+                wf = get(n, project_id)
+                if not missing_models(wf):
+                    return wf
+            except NotFound:
+                pass
+    return get(name, project_id)
+
+
+def plain_for(kind_key: str, project_id: str | None = None) -> dict:
+    """Workflow senza riferimento (per disegnare la scheda del personaggio): il migliore installato."""
+    name = settings.get("workflows", kind_key)
+    if kind_key == "comic_panel" and name == STANDARD_COMIC:
         try:
-            wf = get(IDENTITY_WORKFLOW, project_id)
+            wf = get(PRO_COMIC_WORKFLOW, project_id)
             if not missing_models(wf):
                 return wf
         except NotFound:
@@ -83,7 +101,14 @@ def default_for(kind_key: str, project_id: str | None = None) -> dict:
     return get(name, project_id)
 
 
+STANDARD_COMIC = "comic_sdxl_txt2img"
+PRO_COMIC_WORKFLOW = "comic_dreamshaper_turbo"
 IDENTITY_WORKFLOW = "comic_sdxl_ipadapter"
+PRO_IDENTITY_WORKFLOW = "comic_dreamshaper_turbo_ipadapter"
+
+
+def is_turbo(wf: dict) -> bool:
+    return "turbo" in (wf.get("name") or "").lower()
 
 
 def _has_reference(project_id) -> bool:

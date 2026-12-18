@@ -39,6 +39,7 @@ e quello di Windows, o viene installato dall'installer ufficiale Microsoft (firm
 | Modello vision per il QA visivo del fumetto (Qwen2.5-VL 7B) | ollama | qwen2.5vl:7b | Apache-2.0 |
 | Embedding per la memoria semantica | ollama | nomic-embed-text | Apache-2.0 |
 | Stable Diffusion XL base 1.0 | hf |  | CreativeML Open RAIL++-M (uso commerciale consentito con restrizioni d'uso) |
+| DreamShaper XL Turbo v2.1 (illustrazione e fumetto, 8 passi) | hf |  | CreativeML Open RAIL++-M (uso commerciale consentito con restrizioni d'uso) |
 | IP-Adapter Plus SDXL (ViT-H) | hf |  | Apache-2.0 |
 | CLIP Vision ViT-H/14 | hf |  | MIT |
 | ACE-Step v1 3.5B (musica) | hf |  | Apache-2.0 |
