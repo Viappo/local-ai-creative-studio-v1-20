@@ -146,6 +146,12 @@ def run(
     extra_meta: dict | None = None,
 ) -> dict:
     """Esegue un workflow con i valori dati, salva gli output come asset e li restituisce."""
+    if is_turbo(wf):
+        # modelli Turbo: 8 passi e cfg 2 (i passi pensati per SDXL base li rallenterebbero e li brucerebbero);
+        # img2img con denoise < 1 esegue solo la parte finale dei passi: qualcuno in piu
+        values = {k: v for k, v in values.items() if k not in ("steps", "cfg")}
+        if "steps" in json.loads(wf["bindings_json"] or "{}") and float(values.get("denoise", 1) or 1) < 1:
+            values["steps"] = 12
     graph = json.loads(wf["workflow_json"])
     bindings = json.loads(wf["bindings_json"] or "{}")
     meta = bindings.get("_meta") or {}

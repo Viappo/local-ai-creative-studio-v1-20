@@ -91,6 +91,7 @@ def generate_frame(
         graph = g2
         if vals.get("steps"):  # con denoise < 1 ComfyUI esegue solo la parte finale dei passi
             vals["steps"] = max(vals["steps"], 12)
+        vals["denoise"] = denoise  # per i modelli Turbo (workflow_library.run): passi in piu in img2img
     r = workflow_library.run(
         pid,
         {**wf, "workflow_json": json.dumps(graph)},
