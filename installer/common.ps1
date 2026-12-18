@@ -231,7 +231,20 @@ function Get-GithubAsset([string]$repo, [string]$tag, [string]$pattern) {
     $headers = @{ 'User-Agent' = 'LocalAICreativeStudio-Installer'; 'Accept' = 'application/vnd.github+json' }
     # in CI l'API anonima di GitHub ha un limite basso (403): si usa il token del job se c'e
     if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
-    $rel = Invoke-RestMethod -UseBasicParsing -Uri $api -Headers $headers -TimeoutSec 60
+    try {
+        $rel = Invoke-RestMethod -UseBasicParsing -Uri $api -Headers $headers -TimeoutSec 60
+    } catch {
+        # alcune release (es. le build giornaliere di FFmpeg) vengono cancellate dopo poche settimane: si usa la
+        # release "latest" dello stesso progetto, con lo stesso nome di file atteso e l'impronta pubblicata
+        $code = $null; try { $code = [int]$_.Exception.Response.StatusCode } catch { }
+        if ($code -ne 404) { throw }
+        Write-Warn2 "Release $repo $tag non piu disponibile: uso l'ultima pubblicata"
+        try {
+            $rel = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$repo/releases/tags/latest" -Headers $headers -TimeoutSec 60
+        } catch {
+            $rel = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers -TimeoutSec 60
+        }
+    }
     $asset = $rel.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
     if (-not $asset) { Fail "Nessun file '$pattern' nella release $repo $tag" }
     $sha = $null

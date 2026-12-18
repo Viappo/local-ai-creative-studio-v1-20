@@ -152,7 +152,7 @@
       "label": "FFmpeg (montaggio, audio, QC)",
       "type": "github",
       "repo": "BtbN/FFmpeg-Builds",
-      "tag": "autobuild-2026-12-04-12-45",
+      "tag": "autobuild-2026-12-17-12-44",
       "asset": "^ffmpeg-n\\d+\\.\\d+.*-win64-gpl-\\d+\\.\\d+\\.zip$",
       "dest": "ffmpeg",
       "exe": "ffmpeg.exe",

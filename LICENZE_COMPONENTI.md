@@ -25,7 +25,7 @@ e quello di Windows, o viene installato dall'installer ufficiale Microsoft (firm
 | Python 3.12 (gestito da uv) | uv-python | 3.12 | PSF-2.0 |
 | Ambiente Python dell'app | venv |  | vari (vedi LICENZE_COMPONENTI.md) |
 | Ollama (LLM locali) | github | v0.40.21 | MIT |
-| FFmpeg (montaggio, audio, QC) | github | autobuild-2026-12-04-12-45 | GPL-3.0 |
+| FFmpeg (montaggio, audio, QC) | github | autobuild-2026-12-17-12-44 | GPL-3.0 |
 | Godot Engine 4.7.2 | github | 4.7.2-stable | MIT |
 | ComfyUI 0.47.2 (immagini, video, musica) | git-archive | v0.47.2 | GPL-3.0 |
 | Nodi IP-Adapter per ComfyUI | git-archive | a0f451a5113cf9becb0847b92884cb10cbdec0ef | GPL-3.0 |
