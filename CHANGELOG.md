@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.41.0 - 18 dicembre 2026 - Fumetti di qualita professionale
+
+Il fumetto di Stefano (12 dicembre) aveva belle immagini ma non era un fumetto: nessun balloon, il protagonista
+cambiava faccia in ogni vignetta, colore e bianco e nero mescolati, sempre la stessa griglia 2x2, niente copertina.
+
+### Nuovo
+- **Nuovo modello di disegno: DreamShaper XL Turbo v2.1.** Disegno da fumetto e illustrazione molto migliore di
+  SDXL base, in 8 passi invece di 30 (circa 4 volte piu veloce, anche sul fisso AMD). Si installa con AGGIORNA.bat
+  (profilo COMIC o VIDEO, 6,6 GB); finche manca lo Studio usa SDXL base come prima. Lo usano vignette, storyboard
+  dei film, copertine e illustrazioni dei libri.
+- **Personaggi sempre uguali.** Prima delle vignette lo Studio crea i personaggi principali (se il progetto non li ha)
+  con un aspetto fisso, ripetuto identico in ogni vignetta, e disegna la scheda del protagonista: tutte le vignette
+  partono da quel volto (IP-Adapter).
+- **Stile unico per tutto il volume.** Colore pieno, oppure bianco e nero se lo stile lo chiede (noir, manga,
+  inchiostro): niente piu vignette a colori accanto a vignette in grigio.
+- **Lettering automatico.** Didascalie e balloon dalla sceneggiatura su ogni tavola, con la coda verso chi parla;
+  le vignette con dialoghi lasciano spazio in alto per i balloon. Quelli sistemati a mano restano.
+- **Regia di tavola.** Layout diversi tavola per tavola (vignetta grande in apertura, strisce panoramiche, dialogo,
+  manga, tagli obliqui) e inquadrature varie (campo lungo, campo medio, primo piano); ogni vignetta e disegnata
+  nella forma della sua cornice, larga o alta.
+- **Copertina** illustrata davanti al PDF e al CBZ.
+- Sceneggiatura delle tavole piu professionale: azione e reazione da una vignetta all'altra, gancio a fine tavola,
+  battute brevi con chi parla.
+
+### Corretto
+- **INSTALLA e AGGIORNA non scaricavano piu FFmpeg**: la build fissata era stata cancellata dal sito. Ora si usa
+  una build recente e, se una release fissata sparisce, l'ultima pubblicata.
+- Se la GPU si blocca mentre disegna la scheda del personaggio o la copertina, ComfyUI riparte in modalita sicura
+  come per le vignette.
+- L'autotest dell'installazione esclude le prove lunghe di intere pipeline (restano nei controlli di GitHub): non
+  supera piu i 40 minuti.
+
 ## 1.40.0 - 17 dicembre 2026 - Film piu curati e motore video che impara dal PC
 
 ### Nuovo
