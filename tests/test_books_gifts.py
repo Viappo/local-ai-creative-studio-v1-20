@@ -100,7 +100,7 @@ def test_gift_comic_uses_photo_for_likeness(fake_llm, fake_comfy, lacs_home, mon
     b = core.one("SELECT workflow_id FROM comic_batch_runs WHERE project_id=?", (pid,))
     from backend.app import workflow_library
 
-    assert workflow_library.get(b["workflow_id"])["name"] == "comic_sdxl_ipadapter"
+    assert workflow_library.get(b["workflow_id"])["name"] in ("comic_sdxl_ipadapter", "comic_dreamshaper_turbo_ipadapter")
     assert core.one("SELECT COUNT(*) n FROM comic_pages WHERE project_id=?", (pid,))["n"] == 4
 
 

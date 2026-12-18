@@ -150,7 +150,7 @@ def has_sheet(pid) -> bool:
 
 def model_sheet(pid, timeout=1800) -> dict | None:
     """Scheda del protagonista: un ritratto pulito che diventa il riferimento IP-Adapter di tutte le vignette."""
-    from . import comic_batch, settings, workflow_library
+    from . import workflow_library
 
     if has_sheet(pid):
         return None
@@ -167,18 +167,15 @@ def model_sheet(pid, timeout=1800) -> dict | None:
     except Exception:  # noqa: BLE001
         return {"skipped": "workflow IP-Adapter non disponibile"}
     wf = workflow_library.plain_for("comic_panel", pid)  # txt2img: la scheda non ha riferimento
-    vals, tmo = comic_batch.panel_values(timeout)
-    vals = fit_values(wf, vals)
-    vals = {"width": 832, "height": 1216, **vals}
-    r = workflow_library.run(
+    r = run_safe(
         pid,
         wf,
-        {**vals,
-         "prompt": f"{pos}, character reference sheet, single character, {c['name']}, {look(c) or c['description']}, "
-                   "full figure front view standing, neutral pose, calm expression, face clearly visible, "
-                   "plain light grey background, even studio lighting",
-         "negative_prompt": f"{neg}, text, watermark, multiple people, crowd, cropped head, busy background"},
-        timeout=tmo,
+        lambda vals: {"width": 832, "height": 1216, **vals,
+                      "prompt": f"{pos}, character reference sheet, single character, {c['name']}, "
+                                f"{look(c) or c['description']}, full figure front view standing, neutral pose, calm "
+                                "expression, face clearly visible, plain light grey background, even studio lighting",
+                      "negative_prompt": f"{neg}, text, watermark, multiple people, crowd, cropped head, busy background"},
+        timeout=timeout,
         asset_name=f"scheda_{c['name']}",
         extra_meta={"kind": "character_sheet", "character_id": c["id"]},
     )
@@ -207,6 +204,25 @@ def prepare(pid) -> dict:
     if notes:
         out["note"] = "; ".join(notes)
     return out
+
+
+def run_safe(pid, wf, build, **kw) -> dict:
+    """workflow_library.run con lo stesso ripiego delle vignette: se la GPU si blocca (RX 6600, hipErrorLaunchFailure)
+    ComfyUI riparte in modalita piu sicura e si riprova; build(values, timeout) da i valori per la modalita attuale."""
+    from . import comfy_runtime, comic_batch, workflow_library
+
+    timeout = kw.pop("timeout", 1800)
+    for _ in range(3):
+        vals, tmo = comic_batch.panel_values(timeout)
+        try:
+            return workflow_library.run(pid, wf, build(fit_values(wf, vals)), timeout=tmo, **kw)
+        except Exception as e:  # noqa: BLE001
+            err = getattr(e, "message", None) or str(e)
+            if not (comfy_runtime.is_gpu_crash(err) and comfy_runtime.level() < 2 and comfy_runtime.can_restart()):
+                raise
+            comfy_runtime.degrade(err)
+            comfy_runtime.ensure_running()
+    raise RuntimeError("ComfyUI si e bloccato anche in modalita sicura")
 
 
 def fit_values(wf: dict, values: dict) -> dict:
@@ -272,7 +288,7 @@ def letter_all(pid) -> int:
 
 def ensure_cover(pid) -> dict | None:
     """Copertina davanti al PDF e al CBZ: illustrazione dedicata se ComfyUI c'e, altrimenti la vignetta migliore."""
-    from . import comic_batch, comic_export, comfy_runtime, workflow_library
+    from . import comic_export, comfy_runtime, workflow_library
 
     if core.one("SELECT id FROM covers WHERE project_id=? LIMIT 1", (pid,)):
         return None
@@ -287,16 +303,14 @@ def ensure_cover(pid) -> dict | None:
             pos, neg = style_lock(p)
             prot = _main_characters(pid, 1)
             who = f"{prot[0]['name']}, {look(prot[0])}, " if prot else ""
-            vals, tmo = comic_batch.panel_values(1800)
             wf = workflow_library.default_for("comic_panel", pid)
-            vals = fit_values(wf, vals)
-            r = workflow_library.run(
+            r = run_safe(
                 pid, wf,
-                {"width": 832, "height": 1216, **vals,
-                 "prompt": f"{pos}, comic book cover art, heroic dynamic pose, {who}{p['concept']}, dramatic lighting, "
-                           "strong composition with empty space at the top for the title",
-                 "negative_prompt": f"{neg}, text, letters, title, logo, watermark, signature, frame, border"},
-                timeout=tmo, asset_name="copertina_fumetto", extra_meta={"kind": "comic_cover_art"},
+                lambda vals: {"width": 832, "height": 1216, **vals,
+                              "prompt": f"{pos}, comic book cover art, heroic dynamic pose, {who}{p['concept']}, "
+                                        "dramatic lighting, strong composition with empty space at the top for the title",
+                              "negative_prompt": f"{neg}, text, letters, title, logo, watermark, signature, frame, border"},
+                asset_name="copertina_fumetto", extra_meta={"kind": "comic_cover_art"},
             )
             art = r["assets"][0]["id"]
     except Exception:  # noqa: BLE001 - senza illustrazione dedicata si usa la prima vignetta
