@@ -1,11 +1,16 @@
 """1.41.0: il fumetto di Stefano (12 dic) non era un fumetto: niente balloon, protagonista diverso in ogni vignetta,
 colore e bianco e nero mescolati, sempre la griglia 2x2, niente copertina. Pipeline completa sul profilo AMD."""
 
+import pytest
 import json
 
 from backend.app import comic_layout, comic_pro, compat, core, pipelines, workflow_library
 
 from test_comic_amd_e2e import AMD, _drain, _lock, _realistic
+
+
+# prove end-to-end lunghe (pipeline intere con FFmpeg): nella CI, non nell'autotest dell'installazione
+pytestmark = pytest.mark.engine
 
 
 def _comic(project, fake_llm, fake_comfy, monkeypatch, style="fantasy"):

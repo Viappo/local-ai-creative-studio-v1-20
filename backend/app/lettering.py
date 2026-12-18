@@ -343,7 +343,7 @@ def auto_letter(pid, page_id, replace=True):
         bw, bh = bx1 - bx0, by1 - by0
         y = by0 + bh * 0.04
         if (p["caption"] or "").strip():
-            cw = min(bw * 0.6, 0.42)
+            cw = min(bw * 0.6, 0.42, max(0.2, 0.0042 * len(p["caption"]) + 0.08))  # box della misura del testo
             ch = min(bh * 0.16, 0.06) + 0.012 * (len(p["caption"]) // 60)
             cx = bx1 - bw * 0.03 - cw if rtl else bx0 + bw * 0.03
             _insert(page_id, p["id"], "caption", p["caption"], cx, y, cw, ch, {})
@@ -359,7 +359,8 @@ def auto_letter(pid, page_id, replace=True):
             eh = min(bh * 0.3, max(0.055, 0.0011 * n + 0.045))
             left_side = (i % 2 == 0) != rtl
             ex = bx0 + bw * 0.04 if left_side else bx1 - bw * 0.04 - ew
-            tail = [ex + ew * (0.65 if left_side else 0.35), min(by1 - bh * 0.18, y + eh + bh * 0.16)]
+            # coda corta verso il centro della vignetta (chi parla), non una lancia lunga nel cielo
+            tail = [ex + ew * (0.7 if left_side else 0.3), min(by1 - bh * 0.18, y + eh + min(bh * 0.08, 0.045))]
             _insert(
                 page_id,
                 p["id"],

@@ -1,6 +1,7 @@
 """1.40.0: titoli di testa e coda, musica che si abbassa sotto la voce, motore video che impara dal PC,
 RIFAI inquadratura con lo stesso motore della pipeline (profilo del fisso AMD, motori simulati, FFmpeg vero)."""
 
+import pytest
 import json
 
 from conftest import needs_ffmpeg
@@ -9,6 +10,10 @@ from backend.app import compat, core, ltx_video, providers, settings, soundtrack
 
 from test_comic_amd_e2e import AMD, _lock, _realistic
 from test_master_integrity import _film, _modes
+
+
+# prove end-to-end lunghe (pipeline intere con FFmpeg): nella CI, non nell'autotest dell'installazione
+pytestmark = pytest.mark.engine
 
 
 def _amd(fake_comfy, monkeypatch):

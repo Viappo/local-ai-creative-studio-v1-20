@@ -8,6 +8,10 @@ from conftest import needs_ffmpeg
 
 from backend.app import comic_batch, compat, core, pipelines, settings, worker, workflow_library
 
+# prove end-to-end lunghe (pipeline intere con FFmpeg): nella CI, non nell'autotest dell'installazione
+pytestmark = pytest.mark.engine
+
+
 AMD = {
     "os": "Windows 10.0.26300",
     "cpu": {"name": "AMD Ryzen", "cores": 8, "threads": 16},

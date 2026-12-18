@@ -4,6 +4,7 @@ Causa: due processi avevano scritto lo stesso file MP4 insieme (indice 'moov' ri
 lettore decodificava dati sbagliati; in piu il film non aveva voce ne musica. Questi test riproducono il caso sul
 profilo del fisso AMD (motori simulati, FFmpeg vero)."""
 
+import pytest
 import struct
 import subprocess
 import sys
@@ -17,6 +18,10 @@ from backend.app import compat, core, exporters, ltx_video, providers, settings,
 
 from test_collaudo_amd import _run
 from test_comic_amd_e2e import AMD, _lock, _realistic
+
+
+# prove end-to-end lunghe (pipeline intere con FFmpeg): nella CI, non nell'autotest dell'installazione
+pytestmark = pytest.mark.engine
 
 
 def _clip(path: Path, seconds=4):

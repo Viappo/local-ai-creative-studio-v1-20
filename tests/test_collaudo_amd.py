@@ -11,6 +11,10 @@ from backend.app import compat, core, worker
 
 from test_comic_amd_e2e import AMD, _lock, _realistic
 
+# prove end-to-end lunghe (pipeline intere con FFmpeg): nella CI, non nell'autotest dell'installazione
+pytestmark = pytest.mark.engine
+
+
 BRIEF = {
     "book": ("Il faro di Enialys", "Romanzo fantasy per ragazzi: una giovane guardiana scopre che il faro parla", "30 pagine"),
     "comic": ("La Nascita di un Eroe", "Enialys scopre i suoi poteri e affronta l'ombra del villaggio", "4 pagine"),
