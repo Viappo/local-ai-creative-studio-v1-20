@@ -230,7 +230,10 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
     p = core.require_project(pid)
     pages = comics.pages(pid)
     if not pages:
-        comics.plan(pid, comics.pages_for(core.require_project(pid)), 4)
+        from . import comic_pro
+
+        n = comics.pages_for(core.require_project(pid))
+        comics.plan(pid, n, 4, comic_pro.plan_presets(n))
         pages = comics.pages(pid)
     schema = {
         "type": "object",
@@ -267,9 +270,16 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
             f"FUMETTO: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\n{canon_context(pid, p['concept'])}\n"
             f"TAVOLE PRECEDENTI:\n{chr(10).join(previous[-5:]) or '(prima tavola)'}\n\n"
             f"Scrivi la tavola {pg['page_no']} di {len(pages)} con esattamente {len(pg['panels'])} vignette. "
-            "Per ogni vignetta: visual_prompt_en = descrizione visiva dettagliata IN INGLESE per un generatore di immagini "
-            "(soggetti con aspetto coerente, azione, inquadratura, ambientazione, luce; niente testo nell'immagine); "
-            "caption = didascalia breve in italiano (anche vuota); dialogue = battute in italiano (max 2 per vignetta, brevi)."
+            "La tavola deve far avanzare la storia: azione e reazione da una vignetta all'altra, e l'ultima vignetta "
+            "chiude con un piccolo gancio. Varia le inquadrature come un disegnatore professionista: la prima vignetta "
+            "della tavola di solito e un campo lungo che mostra dove siamo, poi campi medi, primi piani sulle emozioni, "
+            "dettagli e angoli dal basso o dall'alto nei momenti forti. "
+            "Per ogni vignetta: visual_prompt_en = descrizione visiva IN INGLESE per un generatore di immagini: inizia "
+            "con il tipo di inquadratura (wide establishing shot, medium shot, close-up, extreme close-up, low angle...), "
+            "poi chi c'e (solo il NOME dei personaggi, l'aspetto lo aggiunge il sistema), cosa fa, espressione, "
+            "ambientazione, luce; niente testo nell'immagine. "
+            "caption = didascalia narrativa breve in italiano (vuota se non serve); dialogue = battute in italiano, "
+            "massimo 2 per vignetta e 15 parole per battuta, con il nome di chi parla."
         )
         data = ai.structured(
             "Sei uno sceneggiatore di fumetti professionista.", prompt, schema, project_id=pid, model=model

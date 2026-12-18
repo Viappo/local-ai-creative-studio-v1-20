@@ -26,7 +26,14 @@ def _image(p):
     if not core.one("SELECT id FROM comic_pages WHERE project_id=? LIMIT 1", (p["id"],)):
         from . import comics
 
-        comics.plan(p["id"], comics.pages_for(p), 4)
+        from . import comic_pro
+
+        n = comics.pages_for(p)
+        comics.plan(p["id"], n, 4, comic_pro.plan_presets(n))
+        try:
+            comic_pro.ensure_cast(p["id"])  # personaggi prima della sceneggiatura, che li chiama per nome
+        except Exception:  # noqa: BLE001
+            pass
         writer.write_comic_script(p["id"])
     from . import comfy_runtime, providers
 
@@ -45,8 +52,17 @@ def _image(p):
         raise EngineNotInstalled(
             "Modelli immagine mancanti: " + ", ".join(missing), hint="Profilo COMIC in AGGIORNA.bat"
         )
+    from . import comic_pro
+
+    prep = comic_pro.prepare(p["id"])  # aspetto fisso dei personaggi e scheda del protagonista (riferimento)
+    wf = workflow_library.default_for("comic_panel", p["id"])  # con la scheda: workflow IP-Adapter
     b = comic_batch.reuse_or_create(p["id"], wf["id"], {"skip_generated": True})
-    return {"batch_id": b["id"], "panels": b["total_panels"], "note": "Batch in coda: avanzamento nella pagina Batch"}
+    out = {"batch_id": b["id"], "panels": b["total_panels"], "note": "Batch in coda: avanzamento nella pagina Batch"}
+    if prep.get("sheet") and not prep["sheet"].get("skipped"):
+        out["character_sheet"] = prep["sheet"]["character"]
+    if prep.get("note"):
+        out["note"] += " · " + prep["note"]
+    return out
 
 
 STYLE_HINT = {

@@ -406,7 +406,13 @@ def comic(pid):
     pages = core.rows("SELECT id FROM comic_pages WHERE project_id=?", (pid,))
     if not pages:
         raise InvalidInput("Il fumetto non ha ancora tavole: usa 'Pianifica tavole' e genera le vignette")
+    from . import comic_pro
+
     comic_batch.compose_all(pid)
+    try:
+        comic_pro.ensure_cover(pid)  # copertina davanti al PDF e al CBZ
+    except Exception:  # noqa: BLE001
+        pass
     r = comic_export.export_all(pid)
     return [r["pdf"], r["cbz"], r["print_pdf"]]
 

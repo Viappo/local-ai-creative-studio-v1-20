@@ -291,6 +291,12 @@ def drawing_problem(pid):
 
 
 def compose_all(pid):
+    from . import comic_pro
+
+    try:
+        comic_pro.letter_all(pid)  # didascalie e balloon dalla sceneggiatura (solo sulle tavole senza lettering)
+    except Exception:  # noqa: BLE001 - il lettering non deve impedire l'impaginazione
+        pass
     for p in core.rows("SELECT id FROM comic_pages WHERE project_id=? ORDER BY page_no", (pid,)):
         try:
             f = comics.compose(pid, p["id"])

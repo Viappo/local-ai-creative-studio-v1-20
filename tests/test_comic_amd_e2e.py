@@ -90,8 +90,13 @@ def test_full_comic_on_amd(project, fake_llm, fake_comfy, monkeypatch, backend):
     assert workflow_library.get(b["workflow_id"])["kind"] == "comic_panel"
     types = {d["type"] for d in core.rows("SELECT type FROM deliverables WHERE project_id=?", (p["id"],))}
     assert types and any("pdf" in t for t in types) and any("cbz" in t for t in types), types
-    widths = {n["inputs"].get("width") for g in fake_comfy.graphs for n in g.values() if "width" in n.get("inputs", {})}
-    assert widths == ({640} if backend == "cpu" else {896})
+    # ogni vignetta nella forma della sua cornice; sulla CPU con l'area ridotta (circa 640x832), sulla GPU ~1 MP
+    sizes = {(n["inputs"]["width"], n["inputs"]["height"]) for g in fake_comfy.graphs for n in g.values()
+             if n.get("class_type") == "EmptyLatentImage"}
+    assert len(sizes) > 1, sizes  # layout diversi: vignette larghe e alte
+    for w, h in sizes:
+        assert w % 64 == 0 and h % 64 == 0
+        assert (w * h <= 640 * 832 * 1.1) if backend == "cpu" else (0.85e6 <= w * h <= 1.1e6), (w, h)
     assert core.one("SELECT status FROM pipeline_runs WHERE project_id=?", (p["id"],))["status"] == "completed"
 
 

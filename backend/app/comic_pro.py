@@ -1,0 +1,293 @@
+"""Fumetto di qualita professionale (1.41.0).
+
+Il fumetto di Stefano (12 dic) aveva belle immagini ma non era un fumetto: nessun balloon, protagonista diverso in
+ogni vignetta, colore e bianco e nero mescolati, la stessa griglia 2x2 su ogni tavola, nessuna copertina. Qui:
+
+- stile bloccato per tutto il volume (colore pieno o bianco e nero, deciso una volta dallo stile del progetto);
+- aspetto fisso dei personaggi principali (descrizione visiva in inglese scritta una volta e riusata in ogni vignetta);
+- scheda del protagonista disegnata prima delle vignette e usata come riferimento IP-Adapter in tutte;
+- regia di tavola: layout diversi tavola per tavola, vignette disegnate nella proporzione della loro cornice;
+- lettering automatico (didascalie e balloon dalla sceneggiatura) prima di impaginare;
+- copertina illustrata davanti al PDF e al CBZ.
+"""
+
+from __future__ import annotations
+
+import json
+
+from . import ai, core, identity_control
+
+MONO_WORDS = ("bianco e nero", "b/n", "bn ", "noir", "manga", "inchiostro", "black and white", "monocrom", "seinen")
+
+# regia di tavola: la prima tavola si apre con una vignetta grande, poi layout che cambiano col ritmo
+PAGE_PRESETS = ("hero_top", "conversation", "widescreen", "manga_5", "grid_2x2", "hero_bottom", "action_slant")
+
+
+def is_mono(p) -> bool:
+    s = f" {p.get('style') or ''} {p.get('concept') or ''} ".lower()
+    return any(w in s for w in MONO_WORDS)
+
+
+def style_lock(p) -> tuple[str, str]:
+    """(positivo, negativo) uguali per tutte le vignette e la copertina del volume."""
+    genre = (p.get("style") or "").strip()
+    if is_mono(p):
+        pos = (f"black and white {genre} comic book art, high contrast india ink, screentone shading, "
+               "clean confident line art, professional graphic novel page art")
+        neg = "color, colored, colour, sepia, photo, 3d render"
+    else:
+        pos = (f"full color {genre} comic book illustration, vibrant flat colors with cel shading, bold clean ink "
+               "outlines, consistent art style, professional graphic novel page art, detailed background")
+        neg = "monochrome, grayscale, black and white, sketch, unfinished, uncolored, line art only, photo, 3d render"
+    return pos, neg
+
+
+def plan_presets(page_count: int) -> list[str]:
+    return [PAGE_PRESETS[i % len(PAGE_PRESETS)] for i in range(page_count)]
+
+
+def _main_characters(pid, limit=4) -> list[dict]:
+    rows = core.rows("SELECT * FROM story_characters WHERE project_id=? AND status='active' ORDER BY rowid", (pid,))
+    prot = [c for c in rows if "protag" in (c["role"] or "").lower()]
+    return (prot + [c for c in rows if c not in prot])[:limit]
+
+
+def look(c) -> str:
+    vi = json.loads(c.get("visual_identity_json") or "{}")
+    return (vi.get("prompt") or vi.get("appearance") or "").strip()
+
+
+def ensure_cast(pid) -> int:
+    """Personaggi principali con aspetto fisso, se il progetto non ne ha ancora (il fumetto parte spesso dalla sola
+    idea): servono prima della sceneggiatura, che li chiama per nome, e prima delle vignette, che li disegnano."""
+    from . import story
+
+    if core.one("SELECT id FROM story_characters WHERE project_id=? AND status='active' LIMIT 1", (pid,)):
+        return 0
+    p = core.require_project(pid)
+    schema = {
+        "type": "object",
+        "properties": {
+            "cast": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"name": {"type": "string"}, "role": {"type": "string"},
+                                   "description": {"type": "string"}, "look_en": {"type": "string"}},
+                    "required": ["name", "role", "description", "look_en"],
+                },
+            }
+        },
+        "required": ["cast"],
+    }
+    data = ai.structured(
+        "Sei un autore e character designer di fumetti professionista.",
+        f"FUMETTO: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\n\n"
+        "Crea da 2 a 4 personaggi principali (il primo e il protagonista). Per ognuno: name, role (protagonista, "
+        "antagonista, alleato...), description in italiano (chi e, cosa vuole), look_en = descrizione visiva FISSA "
+        "in inglese, una riga: sesso, eta apparente, carnagione, capelli, occhi, corporatura, abito con i colori, "
+        "un dettaglio riconoscibile.",
+        schema,
+        project_id=pid,
+    )
+    n = 0
+    for x in (data.get("cast") or [])[:4]:
+        if (x.get("name") or "").strip():
+            story.upsert_character(pid, {"name": x["name"].strip(), "role": x.get("role", ""),
+                                         "description": x.get("description", ""),
+                                         "visual_identity": {"prompt": (x.get("look_en") or "").strip()[:400]}})
+            n += 1
+    return n
+
+
+def ensure_looks(pid) -> int:
+    """Descrizione visiva fissa (in inglese) dei personaggi principali che non ce l'hanno ancora."""
+    p = core.require_project(pid)
+    todo = [c for c in _main_characters(pid) if not look(c)]
+    if not todo:
+        return 0
+    schema = {
+        "type": "object",
+        "properties": {
+            "looks": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"name": {"type": "string"}, "look_en": {"type": "string"}},
+                    "required": ["name", "look_en"],
+                },
+            }
+        },
+        "required": ["looks"],
+    }
+    who = "\n".join(f"- {c['name']} ({c['role']}): {c['description']}" for c in todo)
+    data = ai.structured(
+        "Sei un character designer di fumetti professionista.",
+        f"FUMETTO: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\nPERSONAGGI:\n{who}\n\n"
+        "Per ogni personaggio scrivi look_en: descrizione visiva FISSA in inglese, una riga, che un disegnatore "
+        "ripetera identica in ogni vignetta: sesso, eta apparente, carnagione, capelli (colore, taglio), occhi, "
+        "corporatura, abito con i colori principali, un dettaglio riconoscibile. Niente azioni, niente sfondo.",
+        schema,
+        project_id=pid,
+    )
+    n = 0
+    by_name = {c["name"].lower(): c for c in todo}
+    for x in data.get("looks") or []:
+        c = by_name.get((x.get("name") or "").strip().lower())
+        if c and (x.get("look_en") or "").strip():
+            vi = json.loads(c.get("visual_identity_json") or "{}")
+            vi["prompt"] = x["look_en"].strip()[:400]
+            core.exec("UPDATE story_characters SET visual_identity_json=?,updated_at=? WHERE id=?",
+                      (json.dumps(vi, ensure_ascii=False), core.now(), c["id"]))
+            n += 1
+    return n
+
+
+def has_sheet(pid) -> bool:
+    return bool(core.one("SELECT id FROM identity_presets WHERE project_id=? AND mode='ipadapter' AND enabled=1 "
+                         "AND reference_asset_id IS NOT NULL LIMIT 1", (pid,)))
+
+
+def model_sheet(pid, timeout=1800) -> dict | None:
+    """Scheda del protagonista: un ritratto pulito che diventa il riferimento IP-Adapter di tutte le vignette."""
+    from . import comic_batch, settings, workflow_library
+
+    if has_sheet(pid):
+        return None
+    chars = _main_characters(pid, 1)
+    if not chars:
+        return None
+    c = chars[0]
+    p = core.require_project(pid)
+    pos, neg = style_lock(p)
+    try:
+        ref_wf = workflow_library.get(workflow_library.IDENTITY_WORKFLOW, pid)
+        if workflow_library.missing_models(ref_wf):
+            return {"skipped": "IP-Adapter non installato (profilo COMIC): personaggi solo dalla descrizione"}
+    except Exception:  # noqa: BLE001
+        return {"skipped": "workflow IP-Adapter non disponibile"}
+    wf = workflow_library.get(settings.get("workflows", "comic_panel"), pid)  # txt2img: la scheda non ha riferimento
+    vals, tmo = comic_batch.panel_values(timeout)
+    vals = {"width": 832, "height": 1216, **vals}
+    r = workflow_library.run(
+        pid,
+        wf,
+        {**vals,
+         "prompt": f"{pos}, character reference sheet, single character, {c['name']}, {look(c) or c['description']}, "
+                   "full figure front view standing, neutral pose, calm expression, face clearly visible, "
+                   "plain light grey background, even studio lighting",
+         "negative_prompt": f"{neg}, text, watermark, multiple people, crowd, cropped head, busy background"},
+        timeout=tmo,
+        asset_name=f"scheda_{c['name']}",
+        extra_meta={"kind": "character_sheet", "character_id": c["id"]},
+    )
+    a = r["assets"][0]
+    identity_control.save(pid, {"name": f"Scheda di {c['name']}", "mode": "ipadapter", "reference_asset_id": a["id"],
+                                "strength": 0.6, "settings": {"character_id": c["id"]}})
+    return {"character": c["name"], "asset_id": a["id"]}
+
+
+def prepare(pid) -> dict:
+    """Prima delle vignette: aspetto dei personaggi e scheda del protagonista. Se qualcosa manca si prosegue."""
+    out, notes = {}, []
+    try:
+        out["cast"] = ensure_cast(pid)
+        out["looks"] = ensure_looks(pid)
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"aspetto personaggi: {getattr(e, 'message', str(e))[:120]}")
+    try:
+        s = model_sheet(pid)
+        if s:
+            out["sheet"] = s
+            if s.get("skipped"):
+                notes.append(s["skipped"])
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"scheda personaggio non disegnata: {getattr(e, 'message', str(e))[:160]}")
+    if notes:
+        out["note"] = "; ".join(notes)
+    return out
+
+
+# --------------------------------------------------------------------------- proporzioni della vignetta
+def panel_aspect(pid, panel_id) -> float | None:
+    """Larghezza/altezza della cornice della vignetta sulla tavola (in millimetri)."""
+    from . import comic_layout
+
+    row = core.one("SELECT p.panel_no,g.* FROM comic_panels p JOIN comic_pages g ON g.id=p.page_id WHERE p.id=?",
+                   (panel_id,))
+    if not row:
+        return None
+    lay = comic_layout.page_layout(pid, row)
+    i = row["panel_no"] - 1
+    if i >= len(lay.get("panels") or []):
+        return None
+    W, H = comic_layout.page_size(pid)
+    xs = [x for x, _ in lay["panels"][i]["poly"]]
+    ys = [y for _, y in lay["panels"][i]["poly"]]
+    w, h = (max(xs) - min(xs)) * W, (max(ys) - min(ys)) * H
+    return w / h if h > 0 else None
+
+
+# misure SDXL (multipli di 64, circa un megapixel): la vignetta si disegna gia nella forma della sua cornice
+_BUCKETS = [(640, 1536), (768, 1344), (832, 1216), (896, 1152), (1024, 1024), (1152, 896), (1216, 832),
+            (1344, 768), (1536, 640)]
+
+
+def size_for(aspect: float | None, base: dict) -> dict:
+    if not aspect:
+        return base
+    w, h = min(_BUCKETS, key=lambda b: abs(b[0] / b[1] - aspect))
+    if base.get("width") and base.get("height"):  # CPU: stessa area ridotta delle impostazioni hardware
+        k = ((base["width"] * base["height"]) / (w * h)) ** 0.5
+        w, h = max(384, int(w * k) // 64 * 64), max(384, int(h * k) // 64 * 64)
+    return {**base, "width": w, "height": h}
+
+
+# --------------------------------------------------------------------------- lettering e copertina
+LETTER_TYPES = ("speech", "thought", "caption", "narration")
+
+
+def letter_all(pid) -> int:
+    """Didascalie e balloon dalla sceneggiatura sulle tavole che non ne hanno ancora (quelli fatti a mano restano)."""
+    from . import lettering
+
+    n = 0
+    for pg in core.rows("SELECT id FROM comic_pages WHERE project_id=? ORDER BY page_no", (pid,)):
+        has = core.one("SELECT id FROM board_elements WHERE page_id=? AND element_type IN (?,?,?,?) LIMIT 1",
+                       (pg["id"], *LETTER_TYPES))
+        if not has:
+            n += lettering.auto_letter(pid, pg["id"], replace=False)["created"]
+    return n
+
+
+def ensure_cover(pid) -> dict | None:
+    """Copertina davanti al PDF e al CBZ: illustrazione dedicata se ComfyUI c'e, altrimenti la vignetta migliore."""
+    from . import comic_batch, comic_export, comfy_runtime, workflow_library
+
+    if core.one("SELECT id FROM covers WHERE project_id=? LIMIT 1", (pid,)):
+        return None
+    art = None
+    try:
+        a = core.one("SELECT id FROM assets WHERE project_id=? AND metadata_json LIKE '%comic_cover_art%' LIMIT 1",
+                     (pid,))
+        if a:
+            art = a["id"]
+        elif comfy_runtime.ensure_running():
+            p = core.require_project(pid)
+            pos, neg = style_lock(p)
+            prot = _main_characters(pid, 1)
+            who = f"{prot[0]['name']}, {look(prot[0])}, " if prot else ""
+            vals, tmo = comic_batch.panel_values(1800)
+            wf = workflow_library.default_for("comic_panel", pid)
+            r = workflow_library.run(
+                pid, wf,
+                {"width": 832, "height": 1216, **vals,
+                 "prompt": f"{pos}, comic book cover art, heroic dynamic pose, {who}{p['concept']}, dramatic lighting, "
+                           "strong composition with empty space at the top for the title",
+                 "negative_prompt": f"{neg}, text, letters, title, logo, watermark, signature, frame, border"},
+                timeout=tmo, asset_name="copertina_fumetto", extra_meta={"kind": "comic_cover_art"},
+            )
+            art = r["assets"][0]["id"]
+    except Exception:  # noqa: BLE001 - senza illustrazione dedicata si usa la prima vignetta
+        art = None
+    return comic_export.make_cover(pid, "ebook", art)

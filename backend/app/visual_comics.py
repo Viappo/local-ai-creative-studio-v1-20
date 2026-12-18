@@ -43,11 +43,12 @@ def build_prompt(pid, panel):
     pers = personalization.get(pid)
     context = " ".join([panel.get("prompt") or "", panel.get("caption") or "", panel.get("dialogue_json") or ""])
     chars = _mentioned(context, s["characters"])
-    bits = [
-        panel["prompt"],
-        f"{p['style']} comic book art",
-        "professional comic panel, clean line art, cinematic composition",
-    ]
+    from . import comic_pro
+
+    style_pos, style_neg = comic_pro.style_lock(p)
+    bits = [style_pos, panel["prompt"], "cinematic composition"]
+    if json.loads(panel.get("dialogue_json") or "[]"):  # spazio libero per i balloon
+        bits.append("clear uncluttered space in the upper part of the frame")
     if pers:
         bits.append(f"protagonist {pers['display_name']}")
     for c in chars:
@@ -57,7 +58,7 @@ def build_prompt(pid, panel):
     for vi in core.rows("SELECT identity_prompt FROM visual_identities WHERE project_id=? AND approved=1", (pid,)):
         if vi["identity_prompt"]:
             bits.append(vi["identity_prompt"])
-    negs = [NEGATIVE] + [
+    negs = [NEGATIVE, style_neg] + [
         v["negative_prompt"]
         for v in core.rows("SELECT negative_prompt FROM visual_identities WHERE project_id=? AND approved=1", (pid,))
         if v["negative_prompt"]
@@ -82,6 +83,9 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
     wf = comic_batch.panel_workflow(pid, workflow_id)  # mai un workflow video/musica per una vignetta
     if values is None:
         values, timeout = comic_batch.panel_values(timeout)
+    from . import comic_pro
+
+    values = comic_pro.size_for(comic_pro.panel_aspect(pid, panel_id), values)
     prompt, negative, chars = build_prompt(pid, panel)
     bindings = json.loads(wf["bindings_json"] or "{}")
     graph = json.loads(wf["workflow_json"])

@@ -24,7 +24,8 @@ def pages_for(project) -> int:
     return max(4, min(48, int(m.group(1)))) if m else 8
 
 
-def plan(pid, page_count=8, panels_per_page=4):
+def plan(pid, page_count=8, panels_per_page=4, presets: list[str] | None = None):
+    """Tavole e vignette vuote. presets: un layout per tavola (regia di tavola, comic_pro.plan_presets)."""
     preset = {
         1: "splash",
         2: "inset",
@@ -37,8 +38,10 @@ def plan(pid, page_count=8, panels_per_page=4):
     }.get(panels_per_page, "grid_2x2")
     m = comic_layout.meta(pid)
     W, H = comic_layout.page_size(pid)
-    geo = comic_layout.compute(preset, W, H, gutter=m["gutter_mm"], rtl=m["reading_direction"] == "rtl")
     for p in range(1, page_count + 1):
+        if presets:
+            preset = presets[(p - 1) % len(presets)]
+        geo = comic_layout.compute(preset, W, H, gutter=m["gutter_mm"], rtl=m["reading_direction"] == "rtl")
         t = core.now()
         layout = {
             "preset": preset,

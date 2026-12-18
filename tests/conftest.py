@@ -308,6 +308,18 @@ class FakeLLM:
                     {"id": "n4", "speaker": "Ada", "text": "Grazie.", "next": "n77"},
                 ],
             }
+        elif "cast" in props:  # personaggi del fumetto creati dalla sola idea
+            data = {"cast": [
+                {"name": "Enialys", "role": "protagonista", "description": "giovane guardiana",
+                 "look_en": "Enialys, teenage girl, olive skin, long silver braid, amber eyes, slim, green hooded cloak"},
+                {"name": "Morvak", "role": "antagonista", "description": "l'ombra del villaggio",
+                 "look_en": "Morvak, tall gaunt man, pale grey skin, bald, red eyes, black tattered robe"},
+            ]}
+        elif "looks" in props:  # aspetto fisso dei personaggi del fumetto
+            names = re.findall(r"^- ([^(]+) \(", user, re.M)
+            data = {"looks": [{"name": n.strip(), "look_en": f"{n.strip()}, young woman, fair skin, short red hair, "
+                               "green eyes, slim, blue wool coat with brass buttons, silver lighthouse pendant"}
+                              for n in names]}
         elif "lyrics" in props:
             data = {"lyrics": "[verse]\nMare di notte\n[chorus]\nLuce lontana"}
         elif "picks" in props:  # casting: i primi due candidati
