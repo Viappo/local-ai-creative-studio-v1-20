@@ -47,7 +47,7 @@ def test_script_generate_compose_export(project, fake_llm, fake_comfy):
     assert writer.write_comic_script(p["id"])["written"] == 8
     panel = comics.pages(p["id"])[0]["panels"][0]
     assert (
-        panel["prompt"].startswith("woman at lighthouse") and json.loads(panel["dialogue_json"])[0]["speaker"] == "Ada"
+        panel["prompt"].startswith("medium shot, woman at lighthouse") and json.loads(panel["dialogue_json"])[0]["speaker"] == "Ada"
     )
     r = visual_comics.generate_panel(p["id"], panel["id"])
     graph = fake_comfy.graphs[-1]

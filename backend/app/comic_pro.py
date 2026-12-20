@@ -23,6 +23,11 @@ MONO_WORDS = ("bianco e nero", "b/n", "bn ", "noir", "manga", "inchiostro", "bla
 PAGE_PRESETS = ("hero_top", "conversation", "widescreen", "manga_5", "grid_2x2", "hero_bottom", "action_slant")
 
 
+# 1.42: con "page art" il modello disegnava una pagina intera (due vignette nella stessa immagine, personaggio doppio)
+PANEL_NEG = ("multiple panels, comic page layout, panel borders, gutter, split image, collage, grid, two images, "
+             "duplicate character, same person twice")
+
+
 def is_mono(p) -> bool:
     s = f" {p.get('style') or ''} {p.get('concept') or ''} ".lower()
     return any(w in s for w in MONO_WORDS)
@@ -41,12 +46,13 @@ def style_lock(p) -> tuple[str, str]:
                 "photo, live action, comic panel, speech bubble, text, sketch, storyboard, line art, watermark")
     if is_mono(p):
         pos = (f"black and white {genre} comic book art, high contrast india ink, screentone shading, "
-               "clean confident line art, professional graphic novel page art")
-        neg = "color, colored, colour, sepia, photo, 3d render"
+               "clean confident line art, single comic panel illustration, one continuous scene")
+        neg = "color, colored, colour, sepia, photo, 3d render, " + PANEL_NEG
     else:
         pos = (f"full color {genre} comic book illustration, vibrant flat colors with cel shading, bold clean ink "
-               "outlines, consistent art style, professional graphic novel page art, detailed background")
-        neg = "monochrome, grayscale, black and white, sketch, unfinished, uncolored, line art only, photo, 3d render"
+               "outlines, consistent art style, single comic panel illustration, one continuous scene, detailed background")
+        neg = ("monochrome, grayscale, black and white, sketch, unfinished, uncolored, line art only, photo, 3d render, "
+               + PANEL_NEG)
     return pos, neg
 
 

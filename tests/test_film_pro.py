@@ -112,7 +112,7 @@ def test_storyboard_i2v_and_reference(project, fake_llm, fake_comfy):
     s1, s2 = video_gen.shots(p["id"])[:2]
     fr = storyboard.generate_frame(p["id"], s1["id"])
     g = fake_comfy.graphs[-1]
-    assert (g["5"]["inputs"]["width"], g["5"]["inputs"]["height"]) == (1344, 768) and "storyboard frame" in g["6"][
+    assert (g["5"]["inputs"]["width"], g["5"]["inputs"]["height"]) == (1344, 768) and "storyboard frame" not in g["6"][
         "inputs"
     ]["text"]
     assert fr["shot"]["storyboard_asset_id"]

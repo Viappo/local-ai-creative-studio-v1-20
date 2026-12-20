@@ -4,6 +4,8 @@ grafica migliori, video musicali nella parte audio."""
 import json
 import subprocess
 
+import pytest
+
 from backend.app import comic_staging, comics, core, lettering, music, music_video, providers, settings, writer
 
 
@@ -140,6 +142,7 @@ def _probe(path):
     return float(i["format"]["duration"]), {s["codec_type"] for s in i["streams"]}
 
 
+@pytest.mark.engine  # FFmpeg vero: nella CI, non nell'autotest dell'installazione
 def test_music_video_with_images(project, fake_llm, fake_comfy, client):
     p = project(kind="music", title="Corri")
     t = _track(p["id"], fake_comfy)
@@ -161,6 +164,7 @@ def test_music_video_with_images(project, fake_llm, fake_comfy, client):
     assert len(f) == 320 * 180
 
 
+@pytest.mark.engine  # FFmpeg vero: nella CI, non nell'autotest dell'installazione
 def test_music_pipeline_delivers_a_video(project, fake_llm, fake_comfy):
     from backend.app import exporters
 
@@ -174,6 +178,7 @@ def test_music_pipeline_delivers_a_video(project, fake_llm, fake_comfy):
     assert any("Video musicale" in (x.get("name") or "") for x in out if isinstance(x, dict))
 
 
+@pytest.mark.engine  # FFmpeg vero: nella CI, non nell'autotest dell'installazione
 def test_music_video_without_comfyui(project, fake_llm, fake_comfy):
     p = project(kind="music")
     t = _track(p["id"], fake_comfy, 10)

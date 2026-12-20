@@ -145,8 +145,9 @@ def slot(staging: list[dict], name: str) -> tuple[float, float] | None:
 
 def _head(shot: str, headroom: bool) -> tuple[float, float]:
     hy, hr = _HEAD[shot]
-    if headroom:
-        hy, hr = HEADROOM + (1 - HEADROOM) * hy, hr * (1 - HEADROOM)
+    if headroom:  # il modello rispetta lo spazio in alto solo in parte (CI 20 dic): meta dello spostamento
+        k = HEADROOM / 2
+        hy, hr = k + (1 - k) * hy, hr * (1 - k)
     return hy, hr
 
 
