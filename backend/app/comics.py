@@ -11,7 +11,7 @@ import json
 
 from PIL import Image, ImageDraw, ImageOps
 
-from . import comic_layout, core, lettering
+from . import comic_staging, comic_layout, core, lettering
 
 SCREEN_DPI = 200
 
@@ -67,6 +67,8 @@ def pages(pid):
     out = []
     for p in core.rows("SELECT * FROM comic_pages WHERE project_id=? ORDER BY page_no", (pid,)):
         p["panels"] = core.rows("SELECT * FROM comic_panels WHERE page_id=? ORDER BY panel_no", (p["id"],))
+        for x in p["panels"]:
+            x["staging"] = comic_staging.get(x["id"])
         out.append(p)
     return out
 

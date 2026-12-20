@@ -751,7 +751,12 @@ def media_master(pid):
     if p["kind"] == "music":
         from . import music
 
-        return [music.export_album(pid)]
+        out = [music.export_album(pid)]
+        mv = core.one("SELECT * FROM assets WHERE project_id=? AND metadata_json LIKE '%\"kind\": \"music_video\"%' "
+                      "ORDER BY created_at DESC LIMIT 1", (pid,))
+        if mv:
+            out.append(mv)  # il video musicale fatto dalla pipeline va consegnato insieme al brano
+        return out
     if p["kind"] == "audio":
         from . import voice
 

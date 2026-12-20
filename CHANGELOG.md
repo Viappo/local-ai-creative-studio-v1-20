@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.42.0 - 20 dicembre 2026 - Balloon verso chi parla, testi e grafica migliori, video musicali
+
+Stefano (20 dicembre): "se a parlare sono i personaggi le vignette devono puntare a loro e non a caso"; testi e
+grafica da migliorare; animazioni e film professionali; nella parte audio i video musicali.
+
+### Nuovo
+- **Regia dei personaggi nella vignetta.** La sceneggiatura dice chi e in scena e dove (sinistra, centro, destra, o
+  fuori campo). Chi parla per primo sta dal lato da cui si comincia a leggere (a destra nei manga). Il disegno mette
+  davvero ogni personaggio nel suo posto (condizionamento per area di ComfyUI) e lascia spazio in alto per i balloon;
+  il riferimento del protagonista vale solo nella sua area, cosi gli altri non prendono la sua faccia.
+- **Balloon sopra chi parla, coda verso la sua testa.** Ogni balloon sta nella colonna di chi parla, nell'ordine di
+  lettura, senza sovrapporsi a didascalie o altri balloon; la coda (affusolata e curva) punta alla testa e si ferma
+  prima del viso. Chi parla fuori campo ha la coda verso il bordo. La regia si corregge anche a mano.
+- **Lettering piu curato.** Testo in grassetto e piu grande, contorno piu deciso, didascalie in grassetto.
+- **Testi da fumetto professionale.** Dialoghi asciutti con la voce di ogni personaggio, didascalie che aggiungono
+  invece di descrivere, e una passata del redattore su ogni tavola (stessi parlanti, stesse vignette).
+- **Immagini nitide in stampa.** Real-ESRGAN anime (18 MB, BSD-3) ingrandisce vignette e immagini dei video musicali;
+  si installa con AGGIORNA.bat (profili COMIC, VIDEO, MUSIC). Senza, tutto funziona come prima.
+- **Film e animazioni.** Stile bloccato per tutto il film (fotografia cinematografica per i film, look da
+  lungometraggio animato per l'animazione); prima il prompt chiedeva un "storyboard frame" e uscivano bozzetti.
+  Prima delle inquadrature lo Studio fissa l'aspetto dei personaggi e disegna la scheda del protagonista: stessi
+  volti in tutte le inquadrature (IP-Adapter).
+- **Video musicale del brano.** Nel Music Studio (CREA IL VIDEO MUSICALE) e nella pipeline dei progetti musica: un
+  mondo visivo unico, una scena per parte del brano (il ritornello torna con le sue immagini), tagli a tempo di musica
+  ogni due battute con movimenti di camera, titolo in apertura e testo in karaoke parola per parola. Senza motore
+  immagini esce lo stesso con un visualizzatore audio. Il profilo MUSIC ora include DreamShaper XL Turbo.
+
 ## 1.41.0 - 18 dicembre 2026 - Fumetti di qualita professionale
 
 Il fumetto di Stefano (12 dicembre) aveva belle immagini ma non era un fumetto: nessun balloon, il protagonista

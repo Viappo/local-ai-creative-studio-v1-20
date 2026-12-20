@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "release": "1.41.0",
+  "release": "1.42.0",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali. Modelli Ollama ammessi: qwen3:8b, gpt-oss:20b, qwen3-coder:30b, nomic-embed-text (la suite non ne scarica altri).",
   "profiles": {
     "APP": {
@@ -35,6 +35,7 @@
         "comfyui-ipadapter",
         "sdxl-base",
         "dreamshaper-xl-turbo",
+        "realesrgan-anime",
         "ipadapter-sdxl",
         "clip-vision-h"
       ]
@@ -53,12 +54,14 @@
       ]
     },
     "MUSIC": {
-      "label": "Musica: ACE-Step + Demucs (stems)",
+      "label": "Musica: ACE-Step + Demucs (stems) + video musicale (DreamShaper XL Turbo, Real-ESRGAN)",
       "components": [
         "@CORE",
         "comfyui",
         "ace-step",
-        "demucs"
+        "demucs",
+        "dreamshaper-xl-turbo",
+        "realesrgan-anime"
       ]
     },
     "VIDEO": {
@@ -69,6 +72,7 @@
         "comfyui-ipadapter",
         "sdxl-base",
         "dreamshaper-xl-turbo",
+        "realesrgan-anime",
         "ipadapter-sdxl",
         "clip-vision-h",
         "wan21-t2v-1.3b",
@@ -397,6 +401,31 @@
           "cpu"
         ],
         "cpu_fallback": "circa un quarto del tempo di SDXL base (8 passi invece di 30)",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "realesrgan-anime": {
+      "label": "Real-ESRGAN x4plus anime 6B (ingrandimento nitido di vignette e immagini)",
+      "type": "hf",
+      "repo": "amd/realesrgan-x4plus-anime-6b",
+      "rev": "main",
+      "file": "RealESRGAN_x4plus_anime_6B.pth",
+      "dest": "upscale_models/RealESRGAN_x4plus_anime_6B.pth",
+      "license": "BSD-3-Clause",
+      "size_mb": 18,
+      "requirements": {
+        "engine": "ComfyUI",
+        "vram_gb": 1,
+        "vram_rec_gb": 2,
+        "ram_gb": 8,
+        "precision": "fp32",
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "cpu_fallback": "circa 1 minuto per vignetta sulla CPU",
         "source": "stima (da misurare con il collaudo del profilo)"
       }
     },

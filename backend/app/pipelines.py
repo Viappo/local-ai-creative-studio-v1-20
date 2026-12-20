@@ -26,7 +26,7 @@ QUEUES = {
     "comic": ["text-high", "image-gpu", "render-cpu", "quality-control", "export"],
     "film": ["text-high", "audio-gpu", "video-gpu", "render-cpu", "quality-control", "export"],
     "animation": ["text-high", "audio-gpu", "video-gpu", "render-cpu", "quality-control", "export"],
-    "music": ["audio-gpu", "quality-control", "export"],
+    "music": ["audio-gpu", "video-gpu", "quality-control", "export"],
     "audio": ["text-high", "audio-gpu", "quality-control", "export"],
     "videogame": ["text-high", "quality-control", "export"],
 }

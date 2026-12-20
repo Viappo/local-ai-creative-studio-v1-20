@@ -263,6 +263,10 @@ jobs:
           New-Item -ItemType Directory -Force $ck | Out-Null
           curl.exe -L --fail --retry 3 -o "$ck\DreamShaperXL_Turbo_v2_1.safetensors" https://huggingface.co/Lykon/dreamshaper-xl-v2-turbo/resolve/main/DreamShaperXL_Turbo_v2_1.safetensors
           if ($LASTEXITCODE -ne 0) { throw "download DreamShaper XL Turbo non riuscito" }
+          $up = 'C:\lacs-home\models\comfyui\upscale_models'
+          New-Item -ItemType Directory -Force $up | Out-Null
+          curl.exe -L --fail --retry 3 -o "$up\RealESRGAN_x4plus_anime_6B.pth" https://huggingface.co/amd/realesrgan-x4plus-anime-6b/resolve/main/RealESRGAN_x4plus_anime_6B.pth
+          if ($LASTEXITCODE -ne 0) { throw "download Real-ESRGAN non riuscito" }
           $p = Start-Process -PassThru -FilePath bin\StudioLauncher.exe -ArgumentList '-no-browser'
           $api = 'http://127.0.0.1:8080/api'
           $ok = $false
@@ -272,9 +276,12 @@ jobs:
             $pr = Invoke-RestMethod -Method Post "$api/projects" -ContentType 'application/json' -Body (@{ title = 'Prova'; kind = 'comic'; concept = 'Una ragazza guerriera su una scogliera al tramonto'; style = 'fumetto fantasy' } | ConvertTo-Json)
             Invoke-RestMethod -Method Post "$api/projects/$($pr.id)/comic/plan" -ContentType 'application/json' -Body (@{ pages = 1; panels_per_page = 1 } | ConvertTo-Json) | Out-Null
             $pg = (Invoke-RestMethod "$api/projects/$($pr.id)/comic/pages")[0]
-            $panel = @{ prompt = 'wide shot, Enialys stands on a windswept cliff at sunset, cloak flowing, looking at a burning village in the valley below, dramatic sky'
+            # due personaggi che parlano: ognuno disegnato al suo posto, balloon sopra chi parla con la coda verso di lui
+            $panel = @{ prompt = 'medium shot, Enialys and old Bran talk on a windswept cliff at sunset, burning village in the valley behind them, dramatic sky'
                         caption = "Quella sera Enialys capi che niente sarebbe stato come prima."
-                        dialogue = @(@{ speaker = 'Enialys'; text = 'Il villaggio... devo tornare!' }) }
+                        dialogue = @(@{ speaker = 'Enialys'; text = 'Il villaggio... devo tornare!' }, @{ speaker = 'Bran'; text = 'Se scendi adesso, non tornerai.' })
+                        staging = @(@{ name = 'Bran'; position = 'right'; action_en = 'old bearded man in a grey cloak, worried, raising a hand' },
+                                    @{ name = 'Enialys'; position = 'left'; action_en = 'young woman warrior with red braid and leather armor, determined, facing right' }) }
             Invoke-RestMethod -Method Put "$api/projects/$($pr.id)/comic/panels/$($pg.panels[0].id)" -ContentType 'application/json' -Body ($panel | ConvertTo-Json -Depth 4) | Out-Null
             $t0 = Get-Date
             $g = Invoke-RestMethod -Method Post "$api/projects/$($pr.id)/comic/panels/$($pg.panels[0].id)/generate" -ContentType 'application/json' -Body '{}' -TimeoutSec 4000
@@ -292,6 +299,9 @@ jobs:
             $imgId = [string]$pg2.panels[0].asset_id
             & $py -c "import sys; from backend.app import motion, core, providers; c=motion.clip_from_still(sys.argv[1], {'id':'ci','ordinal':1,'movement':'dolly_in'}, sys.argv[2], 4.0); i=providers.ffmpeg().probe(core.resolve(c['path'])); d=float(i['format']['duration']); print('inquadratura animata', d, 's'); assert 3.5 < d < 4.5" $projId $imgId
             if ($LASTEXITCODE -ne 0) { throw "inquadratura animata dalla vignetta non riuscita" }
+            # video musicale con karaoke su Windows (percorsi C:\ nel filtro dei sottotitoli): fotogramma nel log
+            & $py tools\ci_music_video.py
+            if ($LASTEXITCODE -ne 0) { throw "video musicale non riuscito" }
           } finally {
             & bin\StudioLauncher.exe -stop
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue

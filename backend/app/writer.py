@@ -244,6 +244,18 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
                     "type": "object",
                     "properties": {
                         "visual_prompt_en": {"type": "string"},
+                        "staging": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {"type": "string"},
+                                    "position": {"type": "string", "enum": ["left", "center", "right", "off"]},
+                                    "action_en": {"type": "string"},
+                                },
+                                "required": ["name", "position"],
+                            },
+                        },
                         "caption": {"type": "string"},
                         "dialogue": {
                             "type": "array",
@@ -278,13 +290,31 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
             "con il tipo di inquadratura (wide establishing shot, medium shot, close-up, extreme close-up, low angle...), "
             "poi chi c'e (solo il NOME dei personaggi, l'aspetto lo aggiunge il sistema), cosa fa, espressione, "
             "ambientazione, luce; niente testo nell'immagine. "
-            "caption = didascalia narrativa breve in italiano (vuota se non serve); dialogue = battute in italiano, "
-            "massimo 2 per vignetta e 15 parole per battuta, con il nome di chi parla."
+            "staging = chi si vede nella vignetta (massimo 3 personaggi) e dove sta: position left, center o right "
+            "nell'inquadratura, oppure off se parla fuori campo; action_en = posa ed espressione in inglese. "
+            "Chi parla per primo sta a sinistra (si legge da sinistra), chi risponde a destra; chi parla deve "
+            "essere in scena con il viso visibile, oppure off. "
+            "caption = didascalia narrativa breve in italiano (vuota se non serve), al presente, che aggiunge cio che "
+            "l'immagine non mostra (tempo, luogo, pensiero) e non descrive cio che si vede. "
+            "dialogue = battute in italiano parlato naturale, massimo 2 per vignetta e 15 parole per battuta, con il "
+            "nome di chi parla: ogni personaggio ha la sua voce (carattere, eta, motivazione), sottotesto invece di "
+            "spiegazioni, niente frasi che riassumono la trama o dicono cose che l'altro sa gia, punti esclamativi "
+            "solo quando servono davvero. Se la vignetta e muta lascia dialogue vuoto."
         )
         data = ai.structured(
-            "Sei uno sceneggiatore di fumetti professionista.", prompt, schema, project_id=pid, model=model
+            "Sei uno sceneggiatore di fumetti professionista (scuola Bonelli e graphic novel franco-belga): regia "
+            "chiara, dialoghi asciutti e credibili, ogni vignetta un momento preciso.",
+            prompt,
+            schema,
+            project_id=pid,
+            model=model,
         )
+        data = polish_comic_page(pid, p, pg, data, model=model)
+        from . import comic_layout, comic_staging
+
+        rtl = comic_layout.meta(pid)["reading_direction"] == "rtl"
         for panel, d in zip(pg["panels"], data["panels"]):
+            comic_staging.save(panel["id"], comic_staging.normalize(d.get("staging") or [], d["dialogue"], rtl))
             core.exec(
                 "UPDATE comic_panels SET prompt=?,caption=?,dialogue_json=?,status='scripted',updated_at=? WHERE id=?",
                 (
@@ -301,6 +331,66 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
         )
     core.audit(pid, "writer.comic_script", {"panels": done})
     return {"written": done, "pages": len(pages)}
+
+
+def polish_comic_page(pid, p, pg, data, model=None) -> dict:
+    """Passata del redattore sui testi della tavola: didascalie e battute piu incisive, stessi parlanti e stesso
+    numero di battute (la regia e i balloon non cambiano). Se il modello non risponde bene resta la prima stesura."""
+    panels = data.get("panels") or []
+    if not any(d.get("caption") or d.get("dialogue") for d in panels):
+        return data
+    draft = json.dumps([{"caption": d.get("caption", ""), "dialogue": d.get("dialogue", [])} for d in panels],
+                       ensure_ascii=False)
+    schema = {
+        "type": "object",
+        "properties": {
+            "revised": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "caption": {"type": "string"},
+                        "dialogue": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {"speaker": {"type": "string"}, "text": {"type": "string"}},
+                                "required": ["speaker", "text"],
+                            },
+                        },
+                    },
+                    "required": ["caption", "dialogue"],
+                },
+            }
+        },
+        "required": ["revised"],
+    }
+    try:
+        out = ai.structured(
+            "Sei il redattore dei testi di una casa editrice di fumetti italiana.",
+            f"FUMETTO: {p['title']} ({p['style']})\nTAVOLA {pg['page_no']}.\nTESTI DA RIVEDERE (JSON, una voce per "
+            f"vignetta):\n{draft}\n\nRiscrivi didascalie e battute in un italiano letterario e parlato credibile: "
+            "piu brevi e incisive, ritmo da fumetto, nessuna ripetizione tra didascalia e battuta, niente spiegoni, "
+            "punteggiatura curata (puntini di sospensione e punti esclamativi con misura). Stesso numero di vignette, "
+            "stessi personaggi che parlano nello stesso ordine, massimo 15 parole per battuta. Didascalia vuota resta "
+            "vuota.",
+            schema,
+            project_id=pid,
+            model=model,
+        )
+        rev = out.get("revised") or []
+    except Exception:  # noqa: BLE001 - la prima stesura e gia buona abbastanza
+        return data
+    if len(rev) != len(panels):
+        return data
+    for d, r in zip(panels, rev):
+        old_sp = [x.get("speaker") for x in d.get("dialogue") or []]
+        new_sp = [x.get("speaker") for x in r.get("dialogue") or []]
+        if old_sp == new_sp and all((x.get("text") or "").strip() for x in r.get("dialogue") or []):
+            d["dialogue"] = r["dialogue"]
+        if bool((d.get("caption") or "").strip()) == bool((r.get("caption") or "").strip()):
+            d["caption"] = r.get("caption", "")
+    return data
 
 
 def generate_lyrics(pid, prompt: str, style: str = "", language: str = "italiano", model=None) -> str:

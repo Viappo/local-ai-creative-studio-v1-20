@@ -37,21 +37,28 @@ def _mentioned(text, characters):
     return hit or characters[:1]
 
 
-def build_prompt(pid, panel):
+def build_prompt(pid, panel, staging=None):
     p = core.project(pid)
     s = story.get(pid)
     pers = personalization.get(pid)
     context = " ".join([panel.get("prompt") or "", panel.get("caption") or "", panel.get("dialogue_json") or ""])
     chars = _mentioned(context, s["characters"])
-    from . import comic_pro
+    from . import comic_pro, comic_staging
 
     style_pos, style_neg = comic_pro.style_lock(p)
     bits = [style_pos, panel["prompt"], "cinematic composition"]
-    if json.loads(panel.get("dialogue_json") or "[]"):  # spazio libero per i balloon
-        bits.append("clear uncluttered space in the upper part of the frame")
+    on = [x for x in (staging or []) if x["position"] in comic_staging.POSITIONS]
+    if len(on) > 1:  # chi sta dove: ogni personaggio ha anche la sua area nel disegno (comic_staging.regionalize)
+        bits.append(", ".join(f"{x['name']} on the {x['position']} of the frame" for x in on))
+    if json.loads(panel.get("dialogue_json") or "[]"):  # spazio libero per i balloon, chi parla si vede in volto
+        bits.append("characters in the lower part of the frame with empty headroom above them, speaking characters face "
+                    "visible")
     if pers:
         bits.append(f"protagonist {pers['display_name']}")
+    regional = {x["name"].lower() for x in on} if len(on) > 1 else set()
     for c in chars:
+        if c["name"].lower() in regional:
+            continue  # l'aspetto e gia nella sua area: nel prompt globale mescolerebbe i volti
         vi = json.loads(c.get("visual_identity_json") or "{}")
         look = vi.get("prompt") or vi.get("appearance") or c["description"]
         bits.append(f"{c['name']}: {look}")
@@ -86,10 +93,21 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
     from . import comic_pro
 
     values = comic_pro.fit_values(wf, comic_pro.size_for(comic_pro.panel_aspect(pid, panel_id), values))
-    prompt, negative, chars = build_prompt(pid, panel)
+    from . import comic_staging
+
+    staging = comic_staging.for_panel(pid, panel)
+    prompt, negative, chars = build_prompt(pid, panel, staging)
     bindings = json.loads(wf["bindings_json"] or "{}")
     graph = json.loads(wf["workflow_json"])
     applied = apply_identity_controls(pid, graph, bindings)
+    width = int(values.get("width") or bindings.get("width_value") or 896)
+    height = int(values.get("height") or bindings.get("height_value") or 1152)
+    looks = {c["name"]: comic_pro.look(c) or c["description"] for c in story.get(pid)["characters"]}
+    looks = {x["name"]: next((v for k, v in looks.items() if comic_staging._same(k, x["name"])), "") for x in staging}
+    graph = comic_staging.regionalize(graph, staging, looks, panel["prompt"], comic_pro.style_lock(core.project(pid))[0],
+                                      width, height, _reference_name(pid),
+                                      headroom=bool(json.loads(panel.get("dialogue_json") or "[]")))
+    graph = comic_staging.with_upscale(graph)
     if "reference_image" in bindings:
         vi = core.one(
             "SELECT * FROM visual_identities WHERE project_id=? AND approved=1 ORDER BY created_at DESC LIMIT 1", (pid,)
@@ -148,6 +166,15 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
         dependencies.link(pid, "character", c["id"], "comic_panel", panel_id, aspect="visual")
     dependencies.refreshed(pid, "comic_panel", panel_id)
     return {"generation_id": gid, "asset": a, "prompt_id": r["prompt_id"], "seed": r["seed"]}
+
+
+def _reference_name(pid) -> str | None:
+    """Personaggio della scheda IP-Adapter (comic_pro.model_sheet): il riferimento vale solo dove c'e lui."""
+    r = core.one("SELECT settings_json FROM identity_presets WHERE project_id=? AND mode='ipadapter' AND enabled=1 "
+                 "AND reference_asset_id IS NOT NULL ORDER BY rowid DESC LIMIT 1", (pid,))
+    cid = json.loads(r["settings_json"] or "{}").get("character_id") if r else None
+    c = core.one("SELECT name FROM story_characters WHERE id=?", (cid,)) if cid else None
+    return c["name"] if c else None
 
 
 def generate_page(pid, page_id, workflow_id=None):

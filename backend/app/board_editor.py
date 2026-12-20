@@ -58,7 +58,16 @@ def save_panel(pid, panel_id, x):
             panel_id,
         ),
     )
-    return core.one("SELECT * FROM comic_panels WHERE id=?", (panel_id,))
+    if x.get("staging") is not None:
+        from . import comic_layout, comic_staging
+
+        rtl = comic_layout.meta(pid)["reading_direction"] == "rtl"
+        dialogue = x.get("dialogue", json.loads(p["dialogue_json"]))
+        comic_staging.save(panel_id, comic_staging.normalize(x["staging"], dialogue, rtl))
+    out = core.one("SELECT * FROM comic_panels WHERE id=?", (panel_id,))
+    from . import comic_staging
+
+    return {**out, "staging": comic_staging.get(panel_id)}
 
 
 def element(pid, page_id, x):

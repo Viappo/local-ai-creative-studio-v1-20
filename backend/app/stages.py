@@ -155,6 +155,12 @@ def remake_shot(pid, shot_id) -> dict:
 
 
 def _video(p):
+    if p["kind"] == "music":
+        from . import music_video
+
+        r = music_video.make(p["id"])  # video musicale del brano preferito (o dell'ultimo)
+        return {"music_video": r["asset"]["id"], "shots": r["shots"], "lyric_lines": r["lyric_lines"],
+                **({"note": r["note"]} if r.get("note") else {})}
     if p["kind"] not in ("film", "animation"):
         raise NotImplementedYet(f"Video non previsto per '{p['kind']}'")
     from . import comfy_runtime, providers, soundtrack, video_gen
@@ -173,6 +179,10 @@ def _video(p):
     missing = workflow_library.missing_models(sb)
     if missing:
         raise EngineNotInstalled("Modelli immagine mancanti: " + ", ".join(missing), hint="Profilo COMIC in AGGIORNA.bat")
+    from . import comic_pro
+
+    # stessi personaggi in ogni inquadratura: aspetto fisso e scheda del protagonista (riferimento IP-Adapter)
+    prep = comic_pro.prepare(pid)
     eng = ShotEngine(pid)
     hint = style_hint(p)
     done, errors = 0, []
@@ -201,8 +211,11 @@ def _video(p):
         )
     out = {"generated": done, "animated_stills": eng.counts["keyframes"], "real_video": eng.counts["wan"] > 0,
            "ltx_video": eng.counts["ltx-video"], "engines": eng.counts}
-    if eng.note:
-        out["note"] = eng.note
+    if prep.get("sheet") and not prep["sheet"].get("skipped"):
+        out["character_sheet"] = prep["sheet"]["character"]
+    notes = [x for x in (eng.note, prep.get("note")) if x]
+    if notes:
+        out["note"] = "; ".join(notes)
     return out
 
 

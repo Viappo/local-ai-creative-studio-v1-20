@@ -126,6 +126,8 @@ function renderEditor() {
       <div class="row"><label>LUFS <input id="elufs" type="number" value="-14" step="1"></label><button onclick="op('master')">MASTER</button><button onclick="op('regenerate')">RIGENERA</button></div>
       <div class="row"><button onclick="exp('mp3')">MP3</button><button onclick="exp('wav')">WAV</button></div><div class="row"><button onclick="exp('flac')">FLAC</button><button onclick="qc()">QC</button></div>
       <div id="eout" class="report"></div></div>
+    <div class="card inner"><h3>Video musicale</h3><p class="muted">Scene disegnate dal testo, tagli a tempo di musica, titolo e testo in karaoke. Senza motore immagini: visualizzatore audio con lo stesso karaoke.</p>
+      <div class="row"><button onclick="mvideo()">CREA IL VIDEO MUSICALE</button></div><div id="mvout" class="report"></div></div>
     <div class="card inner"><h3>Stems e mix</h3><div id="mixbox"><button onclick="stems()">SEPARA GLI STEMS (DEMUCS)</button><p class="muted">Voce, batteria, basso e resto, poi volume, pan e muto/solo per ciascuno.</p></div></div>
     <div class="card inner"><h3>Versioni e A/B</h3><div id="lineage"></div><div id="ab"></div></div>
   </div>`);
@@ -345,6 +347,13 @@ const exp = guard(async (f) => {
   let d = await api(P(`/music/tracks/${S.t.id}/export-${f}`), json("POST", {}));
   say("#eout", `<p><a href="/api/deliverables/${esc(d.id)}/download">Scarica ${f.toUpperCase()}</a></p>`);
 }, "#eout");
+const mvideo = guard(async () => {
+  say("#mvout", `<p class="muted">Video in lavorazione: con le immagini puo richiedere da qualche minuto a un'ora (CPU)...</p>`);
+  let r = await api(P(`/music/tracks/${S.t.id}/video`), json("POST", {}));
+  say("#mvout", `<p class="ok">Video pronto: ${r.shots} inquadrature, ${r.lyric_lines} righe di testo${r.note ? ` · ${esc(r.note)}` : ""}</p>
+    <video controls src="/api/assets/${esc(r.asset.id)}/download" style="width:100%;max-height:360px"></video>
+    <p><a href="/api/assets/${esc(r.asset.id)}/download">Scarica il video</a></p>`);
+}, "#mvout");
 const qc = guard(async () => {
   let r = await api(P(`/music/tracks/${S.t.id}/qc`), json("POST", {}));
   say("#eout", `<p>${r.integrated_lufs} LUFS · true peak ${r.true_peak_dbtp} dBTP · LRA ${r.lra} LU ${r.clipping_risk ? "<span class='bad'>rischio clipping</span>" : ""}</p>`);

@@ -62,19 +62,25 @@ def generate_frame(
     for c in chars:
         vi = json.loads(c.get("visual_identity_json") or "{}")
         looks.append(f"{c['name']}: {vi.get('prompt') or vi.get('appearance') or c['description']}")
+    from . import comic_pro
+
+    # 1.42: prima il prompt cominciava con "storyboard frame" e il modello disegnava bozzetti da storyboard; ora lo
+    # stile del film o dell'animazione e bloccato (uguale in tutte le inquadrature) e viene per primo
+    style_pos, style_neg = comic_pro.style_lock(p)
     prompt = ", ".join(
         x
         for x in [
-            f"storyboard frame, cinematic film still, {video_gen.grammar(s)}",
+            style_pos,
+            video_gen.grammar(s),
             s["prompt"],
             action,
             *looks,
-            style_hint or f"{p['style']} film look",
+            style_hint if style_hint and style_hint not in style_pos else "",
             "professional cinematography, high detail",
         ]
         if x
     )
-    negative = visual_comics.NEGATIVE + ", comic panel, speech bubble, text, watermark, split screen"
+    negative = ", ".join([visual_comics.NEGATIVE, style_neg, "comic panel, speech bubble, split screen"])
     graph = json.loads(wf["workflow_json"])
     bindings = json.loads(wf["bindings_json"] or "{}")
     applied = visual_comics.apply_identity_controls(pid, graph, bindings)

@@ -862,6 +862,7 @@ class PanelEdit(BaseModel):
     caption: str | None = None
     dialogue: list | None = None
     asset_id: str | None = None
+    staging: list | None = None  # chi e in scena e dove: [{"name","position": left|center|right|off,"action_en"}]
 
 
 class BoardElement(BaseModel):
@@ -1888,6 +1889,14 @@ def music_track_get(pid: str, tid: str):
         "edit": json.loads(t["edit_json"] or "{}"),
         "sections": music.sections(pid, tid),
     }
+
+
+@app.post("/api/projects/{pid}/music/tracks/{tid}/video")
+def music_video_make(pid: str, tid: str, images: bool | None = None):
+    """Video musicale del brano: scene dal testo, tagli a tempo, titolo e testo karaoke (1.42)."""
+    from . import music_video
+
+    return music_video.make(pid, tid, images)
 
 
 @app.post("/api/projects/{pid}/music/tracks/{tid}/analyze")

@@ -191,13 +191,23 @@ class FakeLLM:
             data = {
                 "panels": [
                     {
-                        "visual_prompt_en": f"woman at lighthouse, panel {i}",
+                        "visual_prompt_en": f"medium shot, woman at lighthouse, panel {i}",
+                        "staging": [{"name": "Bruno", "position": "left", "action_en": "listening"},
+                                    {"name": "Ada", "position": "right", "action_en": "calling out"}] if i % 2 else [],
                         "caption": f"Didascalia {i}",
                         "dialogue": [{"speaker": "Ada", "text": "Chi e la?"}],
                     }
                     for i in range(k)
                 ]
             }
+        elif "look_en" in props:  # concept del video musicale
+            m = re.search(r"esattamente (\d+) scene", user)
+            data = {"look_en": "neon city at night, teal and magenta palette, young woman with short red hair",
+                    "scenes": [{"prompt_en": f"scene {i} in the rain"} for i in range(int(m.group(1)) if m else 3)]}
+        elif "revised" in props:
+            draft = json.loads(user.split("vignetta):\n", 1)[1].split("\n\n", 1)[0])
+            data = {"revised": [{"caption": (d["caption"] + " (rivista)") if d["caption"] else "",
+                                 "dialogue": [{**x, "text": x["text"] + "!"} for x in d["dialogue"]]} for d in draft]}
         elif "illustrations" in props:  # scene da illustrare per capitolo
             nums = [int(n) for n in re.findall(r"^(\d+)\. ", user, re.M)]
             data = {"illustrations": [{"chapter": n, "prompt_en": f"a child explores a lighthouse, scene {n}"} for n in nums]}

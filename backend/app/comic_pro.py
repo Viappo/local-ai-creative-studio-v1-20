@@ -31,6 +31,14 @@ def is_mono(p) -> bool:
 def style_lock(p) -> tuple[str, str]:
     """(positivo, negativo) uguali per tutte le vignette e la copertina del volume."""
     genre = (p.get("style") or "").strip()
+    if p.get("kind") == "film":  # film: fotografia cinematografica, mai fumetto o cartone
+        return (f"cinematic film still, {genre}, photographic, anamorphic lens, natural motivated lighting, "
+                "professional color grading, consistent look across shots",
+                "cartoon, comic, illustration, drawing, anime, 3d render, text, watermark, storyboard, sketch")
+    if p.get("kind") == "animation":  # animazione: look da lungometraggio animato, uguale in ogni inquadratura
+        return (f"3D animated feature film still, {genre}, stylized expressive characters, soft global illumination, "
+                "rich cinematic colors, consistent character design",
+                "photo, live action, comic panel, speech bubble, text, sketch, storyboard, line art, watermark")
     if is_mono(p):
         pos = (f"black and white {genre} comic book art, high contrast india ink, screentone shading, "
                "clean confident line art, professional graphic novel page art")

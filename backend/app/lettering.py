@@ -25,25 +25,31 @@ FONT_FILES = {
 }
 DEFAULTS = {
     "speech": {
-        "font_min": 6.5,
-        "font_max": 9.5,
+        "font_min": 7.0,
+        "font_max": 10.5,
+        "bold": True,
+        "stroke_pt": 0.9,
         "fill": "#FFFFFF",
         "stroke": "#000000",
         "text": "#111111",
         "align": "center",
     },
     "thought": {
-        "font_min": 6.5,
-        "font_max": 9.0,
+        "font_min": 7.0,
+        "font_max": 10.0,
+        "bold": True,
+        "stroke_pt": 0.9,
         "fill": "#FFFFFF",
         "stroke": "#000000",
         "text": "#111111",
         "align": "center",
     },
     "caption": {
-        "font_min": 6.0,
-        "font_max": 8.5,
-        "fill": "#FFF3C4",
+        "font_min": 6.5,
+        "font_max": 9.0,
+        "bold": True,
+        "stroke_pt": 0.9,
+        "fill": "#FCE9A8",
         "stroke": "#000000",
         "text": "#111111",
         "align": "left",
@@ -167,11 +173,23 @@ def _burst_pts(cx, cy, rx, ry, spikes=22):
     return pts
 
 
-def _tail_poly(cx, cy, rx, ry, tx, ty, width=0.32):
+def _tail_poly(cx, cy, rx, ry, tx, ty, width=0.3):
+    """Coda affusolata e leggermente curva (come la disegna un letterista), dalla base dentro l'ellisse alla punta."""
     ang = math.atan2(ty - cy, tx - cx)
-    p1 = (cx + rx * 0.82 * math.cos(ang - width), cy + ry * 0.82 * math.sin(ang - width))
-    p2 = (cx + rx * 0.82 * math.cos(ang + width), cy + ry * 0.82 * math.sin(ang + width))
-    return [p1, (tx, ty), p2]
+    p1 = (cx + rx * 0.8 * math.cos(ang - width), cy + ry * 0.8 * math.sin(ang - width))
+    p2 = (cx + rx * 0.8 * math.cos(ang + width), cy + ry * 0.8 * math.sin(ang + width))
+    L = math.hypot(tx - cx, ty - cy)
+    bend = 0.12 * L
+    nx, ny = -math.sin(ang), math.cos(ang)
+    side = 1 if math.cos(ang) >= 0 else -1  # la curva si apre verso l'esterno del balloon
+
+    def bez(a, b):
+        mx = (a[0] + b[0]) / 2 + nx * bend * side
+        my = (a[1] + b[1]) / 2 + ny * bend * side
+        return [((1 - t) ** 2 * a[0] + 2 * (1 - t) * t * mx + t * t * b[0],
+                 (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * my + t * t * b[1]) for t in (k / 12 for k in range(13))]
+
+    return bez(p1, (tx, ty)) + bez((tx, ty), p2)[1:]
 
 
 def _shape_mask(size, kind, box, tail, variant):
@@ -248,11 +266,8 @@ def draw_balloon(img, el_px, kind, text, style, dpi, family, uppercase):
             dl.arc(local_box, a0, a1, fill=st["stroke"], width=stroke_px)
         if local_tail:
             tp = _tail_poly(lx0 + rx, ly0 + ry, rx, ry, *local_tail)
-            for a, b in ((tp[0], tp[1]), (tp[1], tp[2])):
-                for k in range(0, 10, 2):
-                    p0 = (a[0] + (b[0] - a[0]) * k / 10, a[1] + (b[1] - a[1]) * k / 10)
-                    p1 = (a[0] + (b[0] - a[0]) * (k + 1) / 10, a[1] + (b[1] - a[1]) * (k + 1) / 10)
-                    dl.line([p0, p1], fill=st["stroke"], width=stroke_px)
+            for k in range(0, len(tp) - 1, 2):  # lati della coda tratteggiati
+                dl.line([tp[k], tp[k + 1]], fill=st["stroke"], width=stroke_px)
     else:
         layer.paste(st["stroke"], (0, 0), outline)
         layer.paste(st["fill"], (0, 0), mask)
@@ -316,7 +331,7 @@ def element_norm(e, layout):
 
 def auto_letter(pid, page_id, replace=True):
     """Crea didascalie e balloon dalla sceneggiatura delle vignette (dialogue_json, caption), in ordine di lettura."""
-    from . import board_editor, comic_layout
+    from . import board_editor, comic_layout, comic_staging
 
     page = core.one("SELECT * FROM comic_pages WHERE id=? AND project_id=?", (page_id, pid))
     if not page:
@@ -350,31 +365,66 @@ def auto_letter(pid, page_id, replace=True):
             y += ch + bh * 0.03
             created += 1
         lines = json.loads(p["dialogue_json"] or "[]")
+        staging = comic_staging.for_panel(pid, p)
+        shot = comic_staging.shot_type(p["prompt"])
+        multi = len({(x.get("speaker") if isinstance(x, dict) else "") for x in lines[:3]}) > 1
+        placed = [(cx, by0 + bh * 0.04, cx + cw, y - bh * 0.03)] if (p["caption"] or "").strip() else []
+        prev_top = None
         for i, line in enumerate(lines[:3]):
             text = line.get("text") if isinstance(line, dict) else str(line)
             if not text:
                 continue
+            speaker = line.get("speaker", "") if isinstance(line, dict) else ""
             n = len(text)
-            ew = min(bw * 0.55, max(0.16, 0.0032 * n + 0.12))
+            ew = min(bw * (0.46 if multi else 0.62), max(0.15, 0.0034 * n + 0.11))
             eh = min(bh * 0.3, max(0.055, 0.0011 * n + 0.045))
-            left_side = (i % 2 == 0) != rtl
-            ex = bx0 + bw * 0.04 if left_side else bx1 - bw * 0.04 - ew
-            # coda corta verso il centro della vignetta (chi parla), non una lancia lunga nel cielo
-            tail = [ex + ew * (0.7 if left_side else 0.3), min(by1 - bh * 0.18, y + eh + min(bh * 0.08, 0.045))]
-            _insert(
-                page_id,
-                p["id"],
-                "speech",
-                text,
-                ex,
-                y,
-                ew,
-                eh,
-                {"tail": tail, "speaker": line.get("speaker") if isinstance(line, dict) else ""},
-            )
-            y += eh + bh * 0.035
+            a = comic_staging.anchor(staging, speaker, shot, headroom=True)
+            # ogni balloon nella colonna di chi parla; piu in basso del precedente (ordine di lettura) e senza
+            # sovrapporsi a didascalie o altri balloon
+            by = by0 + bh * 0.04 if prev_top is None else prev_top + bh * 0.06
+            for _ in range(6):
+                ex, tail = place_balloon((bx0, by0, bx1, by1), by, ew, eh, a, i, rtl)
+                hit = next((r for r in placed if ex < r[2] and ex + ew > r[0] and by < r[3] and by + eh > r[1]), None)
+                if not hit:
+                    break
+                by = hit[3] + bh * 0.025
+            placed.append((ex, by, ex + ew, by + eh))
+            prev_top = by
+            _insert(page_id, p["id"], "speech", text, ex, by, ew, eh, {"tail": tail, "speaker": speaker})
             created += 1
     return {"created": created}
+
+
+def place_balloon(box, y, ew, eh, a, i, rtl):
+    """Balloon sopra chi parla e coda verso la sua testa, che si ferma prima del viso (non lo copre mai).
+    a = comic_staging.anchor: testa in frazioni della vignetta, oppure fuori campo (coda verso il bordo)."""
+    bx0, by0, bx1, by1 = box
+    bw, bh = bx1 - bx0, by1 - by0
+    margin = bw * 0.03
+    if a.get("off"):
+        right = not rtl
+        ex = bx1 - margin - ew if right else bx0 + margin
+        return ex, [bx1 if right else bx0, y + eh * 0.75]
+    hx, hy, hr = bx0 + bw * a["x"], by0 + bh * a["y"], bh * a["r"]
+    ex = min(max(hx - ew / 2, bx0 + margin), bx1 - margin - ew)
+    if y + eh > hy - hr * 1.15 and ex < hx + hr and ex + ew > hx - hr:
+        # il balloon coprirebbe il viso (primo piano): di fianco alla testa se c'e spazio, dal lato del bordo
+        # (mai dal lato dell'altro personaggio); altrimenti resta sopra
+        outer_left = a["x"] < 0.5
+        if outer_left and hx - hr * 1.25 - ew >= bx0 + margin:
+            ex = hx - hr * 1.25 - ew
+        elif not outer_left and hx + hr * 1.25 + ew <= bx1 - margin:
+            ex = hx + hr * 1.25
+        elif abs(a["x"] - 0.5) < 0.1:  # personaggio al centro: il lato con piu spazio
+            ex = max(bx0 + margin, hx - hr * 1.25 - ew) if hx - bx0 > bx1 - hx else min(bx1 - margin - ew, hx + hr * 1.25)
+    cx, cy = ex + ew / 2, y + eh / 2
+    # punto del bordo del balloon verso la testa, poi coda fino a poco prima della testa
+    dx, dy = hx - cx, (hy - hr * 0.2) - cy
+    d = max(1e-6, (dx * dx + dy * dy) ** 0.5)
+    ux, uy = dx / d, dy / d
+    t_edge = 1 / max(1e-6, ((ux / (ew / 2)) ** 2 + (uy / (eh / 2)) ** 2) ** 0.5)
+    stop = max(t_edge + bh * 0.03, min(d - hr * 1.35, t_edge + bh * 0.3))
+    return ex, [cx + ux * stop, cy + uy * stop]
 
 
 def inner_box(poly):
