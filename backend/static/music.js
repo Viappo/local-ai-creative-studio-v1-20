@@ -349,7 +349,16 @@ const exp = guard(async (f) => {
 }, "#eout");
 const mvideo = guard(async () => {
   say("#mvout", `<p class="muted">Video in lavorazione: con le immagini puo richiedere da qualche minuto a un'ora (CPU)...</p>`);
-  let r = await api(P(`/music/tracks/${S.t.id}/video`), json("POST", {}));
+  let j = await api(P(`/music/tracks/${S.t.id}/video`), json("POST", {}));
+  let job = j;
+  for (;;) {  // il video si fa nel lavoratore: la pagina segue l'avanzamento
+    await new Promise((ok) => setTimeout(ok, 4000));
+    job = await api(`/api/jobs/${encodeURIComponent(j.job_id)}`);
+    if (["completed", "failed", "blocked", "canceled"].includes(job.status)) break;
+    say("#mvout", `<p class="muted">Video in lavorazione${job.progress_note ? ": " + esc(job.progress_note) : "..."}</p>`);
+  }
+  if (job.status !== "completed") throw new Error(job.error || "Video musicale non riuscito");
+  let r = job.result;
   say("#mvout", `<p class="ok">Video pronto: ${r.shots} inquadrature, ${r.lyric_lines} righe di testo${r.note ? ` · ${esc(r.note)}` : ""}</p>
     <video controls src="/api/assets/${esc(r.asset.id)}/download" style="width:100%;max-height:360px"></video>
     <p><a href="/api/assets/${esc(r.asset.id)}/download">Scarica il video</a></p>`);

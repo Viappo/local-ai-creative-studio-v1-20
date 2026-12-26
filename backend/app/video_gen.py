@@ -453,7 +453,9 @@ def generate(pid, shot_id, timeout=3600):
     mode = s["mode"] or "t2v"
     fps, cap = LIMITS[mode]
     frames = _frames(s["duration_s"] or 3, fps, cap)
-    prompt = f"{s['prompt']}, {grammar(s)}, cinematic, film grain"
+    from . import motion_prompt
+
+    prompt = motion_prompt.cached(pid, s) + " Cinematic, film grain."  # 1.43: movimento raccontato
     values = {
         "prompt": prompt,
         "negative_prompt": s["negative_prompt"],

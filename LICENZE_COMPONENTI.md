@@ -41,6 +41,7 @@ e quello di Windows, o viene installato dall'installer ufficiale Microsoft (firm
 | Stable Diffusion XL base 1.0 | hf |  | CreativeML Open RAIL++-M (uso commerciale consentito con restrizioni d'uso) |
 | DreamShaper XL Turbo v2.1 (illustrazione e fumetto, 8 passi) | hf |  | CreativeML Open RAIL++-M (uso commerciale consentito con restrizioni d'uso) |
 | Real-ESRGAN x4plus anime 6B (ingrandimento nitido di vignette e immagini) | hf |  | BSD-3-Clause |
+| Depth Anything V2 Small (profondita delle immagini: camera 3D nelle animazioni) | hf |  | Apache-2.0 |
 | IP-Adapter Plus SDXL (ViT-H) | hf |  | Apache-2.0 |
 | CLIP Vision ViT-H/14 | hf |  | MIT |
 | ACE-Step v1 3.5B (musica) | hf |  | Apache-2.0 |

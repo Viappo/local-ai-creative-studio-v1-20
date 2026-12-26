@@ -106,7 +106,8 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
     looks = {x["name"]: next((v for k, v in looks.items() if comic_staging._same(k, x["name"])), "") for x in staging}
     graph = comic_staging.regionalize(graph, staging, looks, panel["prompt"], comic_pro.style_lock(core.project(pid))[0],
                                       width, height, _reference_name(pid),
-                                      headroom=bool(json.loads(panel.get("dialogue_json") or "[]")))
+                                      headroom=bool(json.loads(panel.get("dialogue_json") or "[]")),
+                                      extra_refs=_secondary_refs(pid, staging))
     graph = comic_staging.with_upscale(graph)
     if "reference_image" in bindings:
         vi = core.one(
@@ -166,6 +167,27 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
         dependencies.link(pid, "character", c["id"], "comic_panel", panel_id, aspect="visual")
     dependencies.refreshed(pid, "comic_panel", panel_id)
     return {"generation_id": gid, "asset": a, "prompt_id": r["prompt_id"], "seed": r["seed"]}
+
+
+def _secondary_refs(pid, staging) -> dict:
+    """Schede dei comprimari in scena, caricate su ComfyUI: {nome: file}."""
+    from . import comic_pro, comic_staging
+
+    out = {}
+    names = [x["name"] for x in staging if x["position"] in comic_staging.POSITIONS]
+    if len(names) < 2:
+        return out
+    for c in core.rows("SELECT id,name FROM story_characters WHERE project_id=?", (pid,)):
+        if not any(comic_staging._same(c["name"], n) for n in names):
+            continue
+        aid = comic_pro.sheet_asset(pid, c["id"])
+        a = core.one("SELECT path FROM assets WHERE id=?", (aid,)) if aid else None
+        if a:
+            try:
+                out[c["name"]] = upload_reference(core.resolve(a["path"]))
+            except Exception:  # noqa: BLE001 - senza scheda il comprimario resta dalla descrizione
+                pass
+    return out
 
 
 def _reference_name(pid) -> str | None:

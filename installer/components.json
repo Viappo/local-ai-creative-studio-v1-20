@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "release": "1.42.0",
+  "release": "1.43.0",
   "notes": "Versioni fissate al 4 dicembre 2026. Gli hash SHA-256 vengono verificati al download contro i valori pubblicati dal progetto (GitHub release digest, Hugging Face LFS sha256, PyPI hash, registry Ollama). I file scaricati non sono ridistribuiti nello zip: si scaricano dalle fonti ufficiali. Modelli Ollama ammessi: qwen3:8b, gpt-oss:20b, qwen3-coder:30b, nomic-embed-text (la suite non ne scarica altri).",
   "profiles": {
     "APP": {
@@ -61,7 +61,8 @@
         "ace-step",
         "demucs",
         "dreamshaper-xl-turbo",
-        "realesrgan-anime"
+        "realesrgan-anime",
+        "depth-anything-v2-small"
       ]
     },
     "VIDEO": {
@@ -73,6 +74,7 @@
         "sdxl-base",
         "dreamshaper-xl-turbo",
         "realesrgan-anime",
+        "depth-anything-v2-small",
         "ipadapter-sdxl",
         "clip-vision-h",
         "wan21-t2v-1.3b",
@@ -426,6 +428,35 @@
           "cpu"
         ],
         "cpu_fallback": "circa 1 minuto per vignetta sulla CPU",
+        "source": "stima (da misurare con il collaudo del profilo)"
+      }
+    },
+    "depth-anything-v2-small": {
+      "label": "Depth Anything V2 Small (profondita delle immagini: camera 3D nelle animazioni)",
+      "type": "hf",
+      "repo": "depth-anything/Depth-Anything-V2-Small-hf",
+      "rev": "main",
+      "file": "model.safetensors",
+      "extra_files": [
+        "config.json",
+        "preprocessor_config.json"
+      ],
+      "dest_root": "depth/depth-anything-v2-small",
+      "license": "Apache-2.0",
+      "size_mb": 100,
+      "requirements": {
+        "engine": "ComfyUI (Python con transformers)",
+        "vram_gb": 0,
+        "vram_rec_gb": 0,
+        "ram_gb": 4,
+        "precision": "fp32",
+        "backends": [
+          "cuda",
+          "rocm",
+          "directml",
+          "cpu"
+        ],
+        "cpu_fallback": "pochi secondi per immagine sulla CPU",
         "source": "stima (da misurare con il collaudo del profilo)"
       }
     },

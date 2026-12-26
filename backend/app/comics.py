@@ -217,7 +217,11 @@ def compose_report(pid, page_id, mode="print", dpi=None, preview=False):
     f = out / name
     if m["color_mode"] == "grayscale":
         canvas = canvas.convert("L")
-    canvas.save(f, quality=95 if mode == "print" else 90, dpi=(dpi, dpi))
+    # 1.43: scrittura atomica: un export lanciato mentre ne gira un altro (pulsante + pipeline) leggeva la tavola a
+    # meta ("image file is truncated") e falliva
+    part = f.with_name(f".{core.uid()}.{f.name}")
+    canvas.save(part, "JPEG", quality=95 if mode == "print" else 90, dpi=(dpi, dpi))
+    core.replace_file(part, f)
     if preview:  # filigrana solo sulle anteprime, non sulle uscite finali
         from . import watermarks
 

@@ -267,6 +267,12 @@ jobs:
           New-Item -ItemType Directory -Force $up | Out-Null
           curl.exe -L --fail --retry 3 -o "$up\RealESRGAN_x4plus_anime_6B.pth" https://huggingface.co/amd/realesrgan-x4plus-anime-6b/resolve/main/RealESRGAN_x4plus_anime_6B.pth
           if ($LASTEXITCODE -ne 0) { throw "download Real-ESRGAN non riuscito" }
+          $dp = 'C:\lacs-home\models\depth\depth-anything-v2-small'
+          New-Item -ItemType Directory -Force $dp | Out-Null
+          foreach ($f in 'config.json', 'preprocessor_config.json', 'model.safetensors') {
+            curl.exe -L --fail --retry 3 -o "$dp\$f" "https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf/resolve/main/$f"
+            if ($LASTEXITCODE -ne 0) { throw "download Depth Anything non riuscito ($f)" }
+          }
           $p = Start-Process -PassThru -FilePath bin\StudioLauncher.exe -ArgumentList '-no-browser'
           $api = 'http://127.0.0.1:8080/api'
           $ok = $false
@@ -299,6 +305,9 @@ jobs:
             $imgId = [string]$pg2.panels[0].asset_id
             & $py -c "import sys; from backend.app import motion, core, providers; c=motion.clip_from_still(sys.argv[1], {'id':'ci','ordinal':1,'movement':'dolly_in'}, sys.argv[2], 4.0); i=providers.ffmpeg().probe(core.resolve(c['path'])); d=float(i['format']['duration']); print('inquadratura animata', d, 's'); assert 3.5 < d < 4.5" $projId $imgId
             if ($LASTEXITCODE -ne 0) { throw "inquadratura animata dalla vignetta non riuscita" }
+            # animazione realistica senza video AI: camera in profondita dalla vignetta vera (profondita calcolata davvero)
+            & $py tools\ci_parallax.py $projId $imgId
+            if ($LASTEXITCODE -ne 0) { throw "animazione in profondita non riuscita" }
             # video musicale con karaoke su Windows (percorsi C:\ nel filtro dei sottotitoli): fotogramma nel log
             & $py tools\ci_music_video.py
             if ($LASTEXITCODE -ne 0) { throw "video musicale non riuscito" }

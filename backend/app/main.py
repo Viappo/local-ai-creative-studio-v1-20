@@ -1892,11 +1892,27 @@ def music_track_get(pid: str, tid: str):
 
 
 @app.post("/api/projects/{pid}/music/tracks/{tid}/video")
-def music_video_make(pid: str, tid: str, images: bool | None = None):
-    """Video musicale del brano: scene dal testo, tagli a tempo, titolo e testo karaoke (1.42)."""
+def music_video_make(pid: str, tid: str, images: bool | None = None, wait: bool = False):
+    """Video musicale del brano: scene dal testo, tagli a tempo, titolo e testo karaoke (1.42). Dalla 1.43 parte
+    nel lavoratore (la pagina segue l'avanzamento con /api/jobs/{id}); wait=true lo fa subito e restituisce il video."""
     from . import music_video
 
-    return music_video.make(pid, tid, images)
+    music.track(pid, tid)
+    if wait:
+        return music_video.make(pid, tid, images)
+    j = core.enqueue(pid, "studio-task", "studio_task", {"task": "music_video",
+                                                          "args": {"track_id": tid, "images": images}}, priority=50)
+    return {"job_id": j["id"], "status": j["status"]}
+
+
+@app.get("/api/jobs/{jid}")
+def job_get(jid: str):
+    j = core.one("SELECT * FROM jobs WHERE id=?", (jid,))
+    if not j:
+        from .errors import NotFound
+
+        raise NotFound("Lavoro non trovato")
+    return {**j, "result": json.loads(j.get("result_json") or "{}")}
 
 
 @app.post("/api/projects/{pid}/music/tracks/{tid}/analyze")

@@ -36,8 +36,9 @@ async function render() {
   q("#messages").scrollTop = q("#messages").scrollHeight;
 }
 async function send() {
-  if (!sid) await newSession();
   let text = q("#input").value;
+  if (!text.trim()) return q("#input").focus();
+  if (!sid) await newSession();
   q("#input").value = "";
   q("#messages").innerHTML += `<div class="msg user">${esc(text)}</div>`;
   let x = await api(`/api/projects/${pid}/chat/sessions/${sid}/messages`, {

@@ -13,12 +13,22 @@ from .errors import InvalidInput, NotImplementedYet
 
 
 def register(pid, typ, title, path, meta=None, sources=None):
-    i = core.uid()
     t = core.now()
-    core.exec(
-        "INSERT INTO deliverables VALUES(?,?,?,?,?,?,?,?,?,?)",
-        (i, pid, typ, title, "ready", core.relpath(Path(path)), 1, json.dumps(meta or {}, ensure_ascii=False), t, t),
-    )
+    rel = core.relpath(Path(path))
+    old = core.one("SELECT id FROM deliverables WHERE project_id=? AND type=? AND path=? ORDER BY created_at DESC "
+                   "LIMIT 1", (pid, typ, rel))
+    if old:
+        # 1.43: lo stesso file riesportato (rendering, controllo qualita, esportazione) e la stessa consegna aggiornata,
+        # non una riga in piu: prima il fumetto mostrava ogni tavola tre volte tra le consegne
+        i = old["id"]
+        core.exec("UPDATE deliverables SET title=?,status='ready',version=version+1,metadata_json=?,updated_at=? "
+                  "WHERE id=?", (title, json.dumps(meta or {}, ensure_ascii=False), t, i))
+    else:
+        i = core.uid()
+        core.exec(
+            "INSERT INTO deliverables VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (i, pid, typ, title, "ready", rel, 1, json.dumps(meta or {}, ensure_ascii=False), t, t),
+        )
     from . import dependencies
 
     try:

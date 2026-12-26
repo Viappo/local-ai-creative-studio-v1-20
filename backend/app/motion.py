@@ -200,8 +200,18 @@ def clip_from_still(pid, shot: dict, still_asset_id: str, duration: float, keys:
 
 def make_shot(pid, shot: dict, duration: float, style_hint: str = "") -> dict:
     still = ensure_still(pid, shot, style_hint)
-    keys = keyframes(pid, shot, still)
-    clip = clip_from_still(pid, shot, still, duration, keys)
+    clip = None
+    from . import parallax
+
+    if parallax.available():
+        # 1.43: camera che si muove nella profondita del fotogramma (niente fotogrammi che si deformano)
+        try:
+            clip = parallax.clip(pid, shot, still, duration)
+        except Exception:  # noqa: BLE001 - profondita non riuscita: fotogrammi chiave come prima
+            clip = None
+    if clip is None:
+        keys = keyframes(pid, shot, still)
+        clip = clip_from_still(pid, shot, still, duration, keys)
     core.exec(
         "UPDATE video_shots SET asset_id=?,status='generated',error=NULL,fps=?,frames=?,duration_s=?,updated_at=? "
         "WHERE id=?",

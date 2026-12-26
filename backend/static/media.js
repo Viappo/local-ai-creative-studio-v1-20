@@ -115,12 +115,18 @@ async function loadVideo() {
 }
 async function planShots() { await busy("", () => api(P("/video/plan"), { method: "POST" })); loadVideo(); }
 async function addShot() {
+  if ($("#sprompt").value.trim().length < 3) return showError("Scrivi prima cosa si vede nell'inquadratura (almeno 3 lettere).");
   await api(P("/video/shots"), { json: { prompt: $("#sprompt").value, width: +$("#sw").value, height: +$("#sh").value, frames: +$("#sf").value, fps: +$("#sfps").value } });
   loadVideo();
 }
 async function genShot(id) { await busy("", () => api(P(`/video/shots/${id}/generate`), { method: "POST" })); loadVideo(); }
 async function toTimeline() { await api(P("/video/to-timeline"), { method: "POST" }); loadVideo(); }
-async function addAudio() { await api(P("/timeline/clips"), { json: { asset_id: $("#caudio").value, track: $("#ctrack").value, duration: 0 } }); loadVideo(); }
+async function addAudio() {
+  if (!$("#caudio").value) return showError("Nessun audio nel progetto: genera prima musica, voce o effetti.");
+  // durata non indicata: lo Studio usa quella del file (prima mandava 0 e il pulsante non funzionava mai)
+  await api(P("/timeline/clips"), { json: { asset_id: $("#caudio").value, track: $("#ctrack").value } });
+  loadVideo();
+}
 async function delClip(id) { await api(P(`/timeline/clips/${id}`), { method: "DELETE" }); loadVideo(); }
 async function render() {
   const d = await busy("", () => api(P("/timeline/render"), { method: "POST" }));

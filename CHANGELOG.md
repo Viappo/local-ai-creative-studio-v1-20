@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.43.0 - 26 dicembre 2026 - Animazioni realistiche, volti fissi dei comprimari, niente pagine appese
+
+Stefano (26 dicembre): "animazioni realistiche, fumetti di qualita elevata e che tutte le funzioni non si bloccano e
+non danno errore".
+
+### Nuovo
+- **Animazione con la camera che si muove nella profondita (PC AMD e senza CUDA).** Prima, senza LTX-Video/Wan, ogni
+  inquadratura era fatta di fotogrammi img2img sfumati tra loro: le figure si deformavano invece di muoversi. Ora lo
+  Studio calcola la mappa di profondita del fotogramma (Depth Anything V2 Small, 100 MB, Apache-2.0) e muove una
+  camera virtuale dentro la scena: carrello avanti/indietro, panoramica, carrellata laterale, orbita, gru, macchina a
+  mano. Primo piano e sfondo scorrono a velocita diverse (parallasse), con partenza e frenata dolci. Nessun fotogramma
+  in piu da disegnare: e anche molto piu veloce. Si installa con AGGIORNA.bat (profili VIDEO, ANIMATION, MUSIC);
+  senza, si usa il metodo di prima. Si spegne con l'impostazione video > parallax = off.
+- **LTX-Video e Wan ricevono la descrizione del movimento.** Per ogni inquadratura il modello locale scrive un
+  paragrafo in inglese, in ordine cronologico (azione, gesti, capelli e vestiti, ambiente, camera), come chiedono
+  questi modelli; prima ricevevano un elenco di parole chiave e il movimento era vago o innaturale. Si scrive una
+  volta e si riscrive solo se l'inquadratura cambia. Negativo nuovo contro deformazioni, sfarfallio e "diapositive".
+- **Volto fisso anche per i comprimari.** Oltre al protagonista, i due personaggi principali successivi hanno la
+  loro scheda; nelle vignette con piu personaggi ognuno ha il suo riferimento IP-Adapter solo nella sua area.
+- **Video musicale nel lavoratore.** CREA IL VIDEO MUSICALE non tiene piu la pagina appesa per decine di minuti: il
+  lavoro va in coda, la pagina mostra l'avanzamento e il video quando e pronto (nuovo /api/jobs/{id}).
+
+### Collaudo
+- Test nuovi in tests/test_143.py (parallasse su clip vera, ripiego, descrizione del movimento, catena IP-Adapter dei
+  comprimari, video musicale in coda). In CI (Windows, CPU) la profondita e l'animazione si calcolano con il modello
+  vero su una vignetta vera, con anteprime nel log.
+
 ## 1.42.0 - 20 dicembre 2026 - Balloon verso chi parla, testi e grafica migliori, video musicali
 
 Stefano (20 dicembre): "se a parlare sono i personaggi le vignette devono puntare a loro e non a caso"; testi e

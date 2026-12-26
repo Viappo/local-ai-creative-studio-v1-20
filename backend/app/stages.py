@@ -340,7 +340,26 @@ HANDLERS = {
 }
 
 
+def _task_music_video(project, args):
+    from . import music_video
+
+    return music_video.make(project["id"], args.get("track_id"), args.get("images"))
+
+
+# 1.43: lavori lunghi avviati da un pulsante (prima la pagina restava appesa per decine di minuti): nel lavoratore,
+# con avanzamento e risultato nella coda lavori
+TASKS = {"music_video": _task_music_video}
+
+
 def handle(job: dict, project: dict):
+    if job["queue"] == "studio-task":
+        import json as _json
+
+        payload = _json.loads(job.get("payload_json") or "{}")
+        fn = TASKS.get(payload.get("task"))
+        if not fn:
+            raise NotImplementedYet(f"Lavoro '{payload.get('task')}' sconosciuto")
+        return fn(project, payload.get("args") or {})
     if job["queue"] == "director":  # regia unica: il piano confermato dall'utente
         from . import director
 

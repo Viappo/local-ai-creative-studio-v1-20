@@ -164,8 +164,18 @@ def anchor(staging: list[dict], speaker: str, shot: str, headroom: bool = True) 
 
 
 # --------------------------------------------------------------------------- disegno (grafo ComfyUI)
+def _mask(graph: dict, nid: int, s: tuple[float, float], width: int, height: int) -> list:
+    mx, mw = int(width * s[0]) // 8 * 8, int(width * s[1]) // 8 * 8
+    graph[str(nid)] = {"class_type": "SolidMask", "inputs": {"value": 0.0, "width": width, "height": height}}
+    graph[str(nid + 1)] = {"class_type": "SolidMask", "inputs": {"value": 1.0, "width": mw, "height": height}}
+    graph[str(nid + 2)] = {"class_type": "MaskComposite",
+                           "inputs": {"destination": [str(nid), 0], "source": [str(nid + 1), 0], "x": mx, "y": 0,
+                                      "operation": "add"}}
+    return [str(nid + 2), 0]
+
+
 def regionalize(graph: dict, staging: list[dict], looks: dict, shot_prompt: str, style: str, width: int, height: int,
-                reference_name: str | None = None, headroom: bool = False) -> dict:
+                reference_name: str | None = None, headroom: bool = False, extra_refs: dict | None = None) -> dict:
     """Ogni personaggio in scena viene descritto nella sua fascia (ConditioningSetAreaPercentage); il riferimento
     IP-Adapter vale solo nella fascia del protagonista (attn_mask) o si spegne se il protagonista non c'e."""
     on = [x for x in staging if x["position"] in POSITIONS]
@@ -200,13 +210,20 @@ def regionalize(graph: dict, staging: list[dict], looks: dict, shot_prompt: str,
             # il protagonista non e in questa vignetta: la sua faccia non deve finire sugli altri
             graph[k]["inputs"]["model"] = graph[ipa]["inputs"]["model"]
         elif len(on) > 1:
-            mx, mw = int(width * s[0]) // 8 * 8, int(width * s[1]) // 8 * 8
-            graph["9390"] = {"class_type": "SolidMask", "inputs": {"value": 0.0, "width": width, "height": height}}
-            graph["9391"] = {"class_type": "SolidMask", "inputs": {"value": 1.0, "width": mw, "height": height}}
-            graph["9392"] = {"class_type": "MaskComposite",
-                             "inputs": {"destination": ["9390", 0], "source": ["9391", 0], "x": mx, "y": 0,
-                                        "operation": "add"}}
-            graph[ipa]["inputs"]["attn_mask"] = ["9392", 0]
+            graph[ipa]["inputs"]["attn_mask"] = _mask(graph, 9390, s, width, height)
+    if ipa and extra_refs and len(on) > 1:
+        # 1.43: i comprimari con la loro scheda hanno il loro volto, ciascuno solo nella sua area
+        nid = 9500
+        for x in on:
+            ref = next((v for k, v in extra_refs.items() if _same(k, x["name"])), None)
+            if not ref or (reference_name and _same(x["name"], reference_name)):
+                continue
+            graph[str(nid)] = {"class_type": "LoadImage", "inputs": {"image": ref}}
+            inp = {**graph[ipa]["inputs"], "model": graph[k]["inputs"]["model"], "image": [str(nid), 0],
+                   "attn_mask": _mask(graph, nid + 2, slot(staging, x["name"]), width, height)}
+            graph[str(nid + 1)] = {"class_type": graph[ipa]["class_type"], "inputs": inp}
+            graph[k]["inputs"]["model"] = [str(nid + 1), 0]
+            nid += 10
     return graph
 
 

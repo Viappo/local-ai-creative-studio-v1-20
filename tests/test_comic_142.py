@@ -146,7 +146,7 @@ def _probe(path):
 def test_music_video_with_images(project, fake_llm, fake_comfy, client):
     p = project(kind="music", title="Corri")
     t = _track(p["id"], fake_comfy)
-    r = client.post(f"/api/projects/{p['id']}/music/tracks/{t['id']}/video", params={"images": True})
+    r = client.post(f"/api/projects/{p['id']}/music/tracks/{t['id']}/video", params={"images": True, "wait": True})
     assert r.status_code == 200, r.text
     out = r.json()
     assert out["images"] and out["shots"] >= 2 and out["lyric_lines"] == 2

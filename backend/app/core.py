@@ -38,6 +38,22 @@ def __getattr__(name):  # PEP 562: DB/AS/EX/BK sempre allineati alle impostazion
 _CATEGORIES = ("assets", "exports", "backups", "cache")
 
 
+def replace_file(part, dest) -> None:
+    """Sostituisce dest con part in un colpo solo. Su Windows un file aperto da un altro lettore (un altro export, il
+    visualizzatore) non si puo sostituire per qualche istante: si riprova per qualche secondo."""
+    import os
+    import time
+
+    for i in range(20):
+        try:
+            os.replace(part, dest)
+            return
+        except PermissionError:
+            if i == 19:
+                raise
+            time.sleep(0.25)
+
+
 def relpath(p: Path | str) -> str:
     """Percorso portabile da salvare nel DB: '<categoria>/<relativo>' oppure assoluto."""
     p = Path(p).resolve()

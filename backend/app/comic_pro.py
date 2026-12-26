@@ -162,16 +162,26 @@ def has_sheet(pid) -> bool:
                          "AND reference_asset_id IS NOT NULL LIMIT 1", (pid,)))
 
 
+def sheet_asset(pid, character_id) -> str | None:
+    r = core.one("SELECT id FROM assets WHERE project_id=? AND metadata_json LIKE ? ORDER BY created_at DESC LIMIT 1",
+                 (pid, f'%"character_sheet"%"character_id": "{character_id}"%'))
+    return r["id"] if r else None
+
+
+SECONDARY_SHEETS = 2  # 1.43: anche i comprimari principali hanno la loro scheda (volto fisso nella loro area)
+
+
 def model_sheet(pid, timeout=1800) -> dict | None:
-    """Scheda del protagonista: un ritratto pulito che diventa il riferimento IP-Adapter di tutte le vignette."""
+    """Schede dei personaggi: un ritratto pulito per il protagonista (riferimento IP-Adapter di tutte le vignette) e,
+    dalla 1.43, per i due comprimari principali (riferimento nella loro area della vignetta)."""
     from . import workflow_library
 
-    if has_sheet(pid):
-        return None
-    chars = _main_characters(pid, 1)
+    chars = _main_characters(pid, 1 + SECONDARY_SHEETS)
     if not chars:
         return None
-    c = chars[0]
+    todo = [(i, c) for i, c in enumerate(chars) if not (has_sheet(pid) if i == 0 else sheet_asset(pid, c["id"]))]
+    if not todo:
+        return None
     p = core.require_project(pid)
     pos, neg = style_lock(p)
     try:
@@ -181,22 +191,34 @@ def model_sheet(pid, timeout=1800) -> dict | None:
     except Exception:  # noqa: BLE001
         return {"skipped": "workflow IP-Adapter non disponibile"}
     wf = workflow_library.plain_for("comic_panel", pid)  # txt2img: la scheda non ha riferimento
-    r = run_safe(
-        pid,
-        wf,
-        lambda vals: {"width": 832, "height": 1216, **vals,
-                      "prompt": f"{pos}, character reference sheet, single character, {c['name']}, "
-                                f"{look(c) or c['description']}, full figure front view standing, neutral pose, calm "
-                                "expression, face clearly visible, plain light grey background, even studio lighting",
-                      "negative_prompt": f"{neg}, text, watermark, multiple people, crowd, cropped head, busy background"},
-        timeout=timeout,
-        asset_name=f"scheda_{c['name']}",
-        extra_meta={"kind": "character_sheet", "character_id": c["id"]},
-    )
-    a = r["assets"][0]
-    identity_control.save(pid, {"name": f"Scheda di {c['name']}", "mode": "ipadapter", "reference_asset_id": a["id"],
-                                "strength": 0.6, "settings": {"character_id": c["id"]}})
-    return {"character": c["name"], "asset_id": a["id"]}
+    out = None
+    for i, c in todo:
+        try:
+            r = run_safe(
+                pid,
+                wf,
+                lambda vals, c=c: {"width": 832, "height": 1216, **vals,
+                                   "prompt": f"{pos}, character reference sheet, single character, {c['name']}, "
+                                             f"{look(c) or c['description']}, full figure front view standing, neutral "
+                                             "pose, calm expression, face clearly visible, plain light grey background, "
+                                             "even studio lighting",
+                                   "negative_prompt": f"{neg}, text, watermark, multiple people, crowd, cropped head, "
+                                                      "busy background"},
+                timeout=timeout,
+                asset_name=f"scheda_{c['name']}",
+                extra_meta={"kind": "character_sheet", "character_id": c["id"]},
+            )
+        except Exception:  # noqa: BLE001
+            if i == 0:
+                raise
+            continue  # la scheda di un comprimario non deve fermare il fumetto
+        a = r["assets"][0]
+        if i == 0:
+            identity_control.save(pid, {"name": f"Scheda di {c['name']}", "mode": "ipadapter",
+                                        "reference_asset_id": a["id"], "strength": 0.6,
+                                        "settings": {"character_id": c["id"]}})
+            out = {"character": c["name"], "asset_id": a["id"]}
+    return out or {"character": todo[0][1]["name"], "asset_id": None, "secondary": True}
 
 
 def prepare(pid) -> dict:

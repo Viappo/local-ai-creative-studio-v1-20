@@ -138,15 +138,14 @@ def make_shot(pid, shot: dict, duration: float, style_hint: str = "") -> dict:
     vals, timeout, max_parts = values()
     seg_s = vals["length"] / FPS
     parts = min(max_parts, max(1, math.ceil(float(duration) / (seg_s * 1.6))))
-    prompt = ", ".join(x for x in [
-        shot["prompt"], video_gen.grammar(shot), style_hint,
-        "cinematic motion, characters move naturally, smooth camera movement, consistent faces",
-    ] if x)
+    from . import motion_prompt
+
+    prompt = motion_prompt.cached(pid, shot, style_hint)  # 1.43: il movimento raccontato, non parole chiave
     start, segs = still, []
     for i in range(parts):
         r = workflow_library.run(
             pid, wf,
-            {**vals, "prompt": prompt, "negative_prompt": NEGATIVE, "start_image": video_gen._upload_asset(start)},
+            {**vals, "prompt": prompt, "negative_prompt": motion_prompt.NEGATIVE, "start_image": video_gen._upload_asset(start)},
             timeout=timeout, asset_name=f"shot_{shot['ordinal']:03d}_ltx{i}",
             extra_meta={"shot_id": shot["id"], "engine": "ltx-video", "part": i},
         )

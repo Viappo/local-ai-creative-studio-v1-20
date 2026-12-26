@@ -95,7 +95,8 @@ def export_print_pdf(pid, crop_marks: bool = True, color_mode: str | None = None
     from . import typeset
 
     typeset.register_fonts()  # font incorporati anche nelle note dell'area di servizio
-    c = rl_canvas.Canvas(str(f), pagesize=(W, H), initialFontName="Montserrat")
+    part = f.with_name(f".{core.uid()[:8]}.{f.name}")  # scritto a parte e poi sostituito: mai un PDF a meta
+    c = rl_canvas.Canvas(str(part), pagesize=(W, H), initialFontName="Montserrat")
     c.setTitle(p["title"])
     c.setAuthor(settings.get("author") or "")
     c.setCreator("Local AI Creative Studio")
@@ -108,7 +109,7 @@ def export_print_pdf(pid, crop_marks: bool = True, color_mode: str | None = None
             im = im.convert("CMYK")  # conversione senza profilo ICC: vedi avviso nel preflight
         else:
             im = im.convert("RGB")
-        tmp = out / f".print_{n:03}.jpg"
+        tmp = out / f".print_{core.uid()[:8]}_{n:03}.jpg"  # nome unico: due export insieme non si pestano
         im.save(tmp, "JPEG", quality=95, dpi=im.info.get("dpi", (300, 300)))
         im.close()
         tmp_files.append(tmp)
@@ -126,6 +127,7 @@ def export_print_pdf(pid, crop_marks: bool = True, color_mode: str | None = None
             )
         c.showPage()
     c.save()
+    core.replace_file(part, f)
     for t in tmp_files:
         t.unlink(missing_ok=True)
     pre = preflight(f, (tw, th), bleed, pages, color_mode)
@@ -214,8 +216,9 @@ def export_pdf(pid, dpi=None):
     p = core.project(pid)
     f = out / (safe(p["title"]) + ".pdf")
     res = float(pages[0][2]["dpi"])
+    part = f.with_name(f".{core.uid()[:8]}.{f.name}")
     images[0].save(
-        f,
+        part,
         "PDF",
         save_all=True,
         append_images=images[1:],
@@ -226,6 +229,7 @@ def export_pdf(pid, dpi=None):
     )
     for x in images:
         x.close()
+    core.replace_file(part, f)
     return exporters.register(
         pid, "comic_pdf", "Fumetto PDF digitale", f, {"pages": len(pages), "dpi": res, "cover": items[0][0] == "cover"}
     )
@@ -271,10 +275,12 @@ def export_cbz(pid, dpi=None):
     out = core.EX / pid
     p = core.project(pid)
     f = out / (safe(p["title"]) + ".cbz")
-    with zipfile.ZipFile(f, "w", compression=zipfile.ZIP_STORED) as z:
+    part = f.with_name(f".{core.uid()[:8]}.{f.name}")
+    with zipfile.ZipFile(part, "w", compression=zipfile.ZIP_STORED) as z:
         z.writestr("ComicInfo.xml", comic_info(pid, pages, has_cover))
         for i, (_, path, _) in enumerate(items):
             z.write(path, f"{i:04}{path.suffix.lower()}")
+    core.replace_file(part, f)
     return exporters.register(
         pid,
         "comic_cbz",
