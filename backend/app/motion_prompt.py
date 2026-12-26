@@ -60,6 +60,7 @@ def for_shot(pid, shot: dict, style: str = "") -> str:
             "these 4 seconds starting from the frame. Realistic, natural motion. No lists, no text on screen.",
             schema,
             project_id=pid,
+            timeout=180,  # e solo un aiuto: se il modello e lento si usa il modello fisso, senza fermare il film
         )
         text = " ".join((d.get("motion_en") or "").split())
     except Exception:  # noqa: BLE001 - senza LLM il modello fisso va bene lo stesso
