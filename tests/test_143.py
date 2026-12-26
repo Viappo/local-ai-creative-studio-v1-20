@@ -273,3 +273,9 @@ def test_face_boxes_follow_the_staging():
     out = comic_faces.paste(base, Image.new("RGB", (50, 50), "white"), (100, 100, 300, 300))
     assert out.getpixel((200, 200)) == (255, 255, 255) and out.getpixel((10, 10)) == (0, 0, 0)
     assert out.getpixel((104, 104))[0] < 60  # bordi sfumati, niente riquadro visibile
+
+
+def test_motion_template_includes_the_action():
+    t = motion_prompt.template({"prompt": "two people on a cliff", "description": "she turns to him and he raises a hand",
+                                "movement": "static"})
+    assert t.startswith("Two people on a cliff. She turns to him and he raises a hand.")

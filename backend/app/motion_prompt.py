@@ -33,8 +33,11 @@ def template(shot: dict, style: str = "") -> str:
                                   video_gen.ANGLES.get(shot.get("angle"), ("", ""))[1],
                                   f"{shot['lens']} lens" if shot.get("lens") else "") if x)
     head = f"{frame}: {what}" if frame else what
+    # 1.43.1: anche l'azione della descrizione (in CI LTX-Video vero recita i gesti descritti: si gira, alza la mano)
+    act = (shot.get("description") or "").strip().rstrip(".") if shot.get("prompt") else ""
     bits = [
         f"{head[:1].upper() + head[1:]}.",
+        f"{act[:1].upper() + act[1:]}." if act and act.lower() not in what.lower() else "",
         "The characters move naturally and continuously: they breathe, shift their weight, turn their heads and "
         "gesture as they act; hair and clothes move with their motion and the air.",
         (CAMERA.get(shot.get("movement") or "", "The camera moves slowly and smoothly") + "."),

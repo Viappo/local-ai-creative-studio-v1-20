@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.43.1 - 26 dicembre 2026 - Prove con i modelli veri: LTX-Video e volti fissi
+
+Seguito della 1.43.0, con le prove che mancavano fatte con i modelli veri (GitHub, Windows, CPU).
+
+### Visto dal vero
+- **LTX-Video 2B fa muovere i personaggi.** Dallo stesso fotogramma e con lo stesso seme: con le parole chiave di
+  prima si muoveva quasi solo la camera; con la descrizione del movimento della 1.43 lei si gira verso di lui e lui
+  alza la mano. Sulla CPU servono circa 15 minuti per 2,7 secondi: li si usa con la GPU (RX 6600, RTX 5070); sulla
+  CPU resta la camera in profondita.
+- **Schede dei personaggi e vignetta con due volti fissi** (IP-Adapter Plus SDXL con DreamShaper XL Turbo): scheda
+  del protagonista e del comprimario disegnate, vignetta con un riferimento per ciascuno nella sua area.
+
+### Corretto
+- Con il solo DreamShaper XL Turbo (senza SDXL base) la scheda del personaggio veniva saltata: i volti non restavano
+  uguali tra le vignette. Ora basta una delle due varianti IP-Adapter.
+- La descrizione del movimento senza modello locale ora contiene anche l'azione della scena (chi si gira, chi alza
+  la mano): LTX-Video la recita.
+
 ## 1.43.0 - 26 dicembre 2026 - Animazioni realistiche, volti fissi dei comprimari, niente pagine appese
 
 Stefano (26 dicembre): "animazioni realistiche, fumetti di qualita elevata e che tutte le funzioni non si bloccano e
