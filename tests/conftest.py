@@ -538,6 +538,11 @@ class FakeComfy:
 def fake_comfy(monkeypatch, lacs_home):
     f = FakeComfy()
     c = providers.comfyui()
+    from backend.app import comic_faces
+
+    # ritocco dei volti (1.43) spento nei test generici: aggiunge un img2img per personaggio dopo ogni vignetta;
+    # i test della 1.43 lo riaccendono
+    monkeypatch.setattr(comic_faces, "enabled", lambda: False)
     for name in ("execute", "health", "upload_image", "object_info"):
         monkeypatch.setattr(c, name, getattr(f, name))
     # i workflow richiedono i file dei modelli: li creiamo vuoti nella cartella modelli temporanea

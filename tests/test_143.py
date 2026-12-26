@@ -204,3 +204,72 @@ def test_replace_file_retries_while_the_target_is_busy(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "replace", flaky)
     core.replace_file(part, dest)
     assert dest.read_text() == "new" and len(calls) == 3
+
+
+def test_double_panel_is_detected():
+    from pathlib import Path
+
+    d = Path(__file__).parent / "data"
+    assert comic_staging.looks_split(d / "vignetta_doppia_ci.jpg")  # CI 26 dic: due vignette in un'immagine
+    assert not comic_staging.looks_split(d / "vignetta_buona_ci.jpg")
+
+
+def test_double_panel_is_redrawn_once(project, fake_llm, fake_comfy, monkeypatch):
+    from backend.app import comics, story, visual_comics, writer
+
+    p = project(kind="comic")
+    story.upsert_character(p["id"], {"name": "Ada", "description": "short red hair"})
+    comics.plan(p["id"], 1, 1)
+    writer.write_comic_script(p["id"])
+    panel = comics.pages(p["id"])[0]["panels"][0]
+    seen = []
+    monkeypatch.setattr(comic_staging, "looks_split", lambda path: seen.append(path) or len(seen) == 1)
+    r = visual_comics.generate_panel(p["id"], panel["id"])
+    assert len(seen) == 2 and len(fake_comfy.graphs) == 2
+    assert "split panel" in fake_comfy.graphs[-1]["7"]["inputs"]["text"]
+    assert comics.pages(p["id"])[0]["panels"][0]["asset_id"] == r["asset"]["id"]
+    # mai piu di un secondo tentativo
+    seen.clear()
+    monkeypatch.setattr(comic_staging, "looks_split", lambda path: seen.append(path) or True)
+    visual_comics.generate_panel(p["id"], panel["id"])
+    assert len(seen) == 2
+
+
+def test_faces_are_redrawn_in_place(project, fake_llm, fake_comfy, monkeypatch):
+    from backend.app import comic_faces, comics, story, visual_comics, writer
+
+    monkeypatch.setattr(comic_faces, "enabled", lambda: True)
+    real_paste = comic_faces.paste
+    # il finto ComfyUI restituisce sempre la stessa immagine: il ritocco deve comunque cambiare qualcosa
+    monkeypatch.setattr(comic_faces, "paste", lambda b, p, box: real_paste(b, Image.new("RGB", p.size, "red"), box))
+
+    p = project(kind="comic")
+    story.upsert_character(p["id"], {"name": "Ada", "description": "short red hair"})
+    comics.plan(p["id"], 1, 1)
+    writer.write_comic_script(p["id"])
+    panel = comics.pages(p["id"])[0]["panels"][0]
+    r = visual_comics.generate_panel(p["id"], panel["id"])
+    imgs = [g for g in fake_comfy.graphs if any(v["class_type"] == "VAEEncode" for v in g.values())]
+    assert imgs, "il volto si ridisegna in img2img"
+    k = next(v for v in imgs[0].values() if v["class_type"] == "KSampler")
+    assert k["inputs"]["denoise"] == comic_faces.DENOISE
+    assert "detailed expressive face" in json.dumps(imgs[0])
+    a = core.one("SELECT * FROM assets WHERE id=?", (r["asset"]["id"],))
+    assert json.loads(a["metadata_json"]).get("face_fix_of")
+    assert core.one("SELECT relation FROM asset_lineage WHERE child_asset_id=?", (a["id"],))["relation"] == "face_fix"
+
+
+def test_face_boxes_follow_the_staging():
+    from backend.app import comic_faces
+
+    st = comic_staging.normalize([{"name": "Ada", "position": "left"}, {"name": "Bruno", "position": "right"}], [])
+    b = comic_faces.boxes(st, "medium", True, 1000, 1400, ["Bruno"])
+    assert [x["name"] for x in b] == ["Bruno", "Ada"]  # prima chi parla
+    bx = {x["name"]: x["box"] for x in b}
+    assert bx["Ada"][0] < 300 and bx["Bruno"][2] > 700
+    assert all(x1 - x0 == y1 - y0 and 0 <= x0 and x1 <= 1000 and y1 <= 1400 for x0, y0, x1, y1 in bx.values())
+    assert comic_faces.boxes(st, "close", True, 1000, 1400, []) == []  # primo piano: non serve
+    base = Image.new("RGB", (400, 400), "black")
+    out = comic_faces.paste(base, Image.new("RGB", (50, 50), "white"), (100, 100, 300, 300))
+    assert out.getpixel((200, 200)) == (255, 255, 255) and out.getpixel((10, 10)) == (0, 0, 0)
+    assert out.getpixel((104, 104))[0] < 60  # bordi sfumati, niente riquadro visibile

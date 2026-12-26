@@ -227,6 +227,30 @@ def regionalize(graph: dict, staging: list[dict], looks: dict, shot_prompt: str,
     return graph
 
 
+def looks_split(path) -> bool:
+    """True se l'immagine sembra due vignette in una: un bordo dritto e netto che attraversa quasi tutta la larghezza
+    (o l'altezza) lontano dai margini. SDXL ogni tanto disegna una "pagina" invece di una vignetta (visto in CI il 20 e
+    il 26 dic: Bran disegnato due volte); una scena vera non ha un taglio cosi dritto."""
+    import numpy as np
+    from PIL import Image
+
+    with Image.open(path) as im:
+        g = im.convert("L")
+        g.thumbnail((640, 640))
+        a = np.asarray(g, dtype=np.int16)
+    for m in (a, a.T):
+        n = m.shape[0]
+        if n < 40:
+            continue
+        rows = (np.abs(m[4:] - m[:-4]) > 60).mean(1)
+        if rows[int(n * 0.12):int(n * 0.88)].max() > SPLIT_EDGE:
+            return True
+    return False
+
+
+SPLIT_EDGE = 0.5  # vignette buone in CI: 0.21-0.31; vignette doppie: 0.60-0.94
+
+
 def upscale_available() -> bool:
     return (settings.path("models") / "comfyui" / UPSCALE_MODEL).exists()
 

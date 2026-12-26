@@ -19,8 +19,21 @@ non danno errore".
   volta e si riscrive solo se l'inquadratura cambia. Negativo nuovo contro deformazioni, sfarfallio e "diapositive".
 - **Volto fisso anche per i comprimari.** Oltre al protagonista, i due personaggi principali successivi hanno la
   loro scheda; nelle vignette con piu personaggi ognuno ha il suo riferimento IP-Adapter solo nella sua area.
+- **Ritocco dei volti nelle vignette.** Dopo il disegno, la testa di ogni personaggio in scena (dalla regia della
+  vignetta) viene ridisegnata piu grande con poca forza e rimessa al suo posto con i bordi sfumati: occhi e bocca
+  netti anche nelle vignette a mezza figura e a figura intera (in CI un viso era uscito impastato). Si spegne con
+  l'impostazione comic > face_fix = off.
+- **Niente piu vignette "doppie".** Se il modello disegna due vignette in un'immagine (un taglio dritto che la
+  attraversa), lo Studio se ne accorge e la ridisegna una volta da solo con un altro seme.
 - **Video musicale nel lavoratore.** CREA IL VIDEO MUSICALE non tiene piu la pagina appesa per decine di minuti: il
   lavoro va in coda, la pagina mostra l'avanzamento e il video quando e pronto (nuovo /api/jobs/{id}).
+
+### Corretto (collaudo nel browser di tutti gli studi, 230 pulsanti)
+- Due export del fumetto lanciati insieme (pulsante e produzione) fallivano con "image file is truncated": tavole,
+  PDF e CBZ ora si scrivono a parte e si sostituiscono in un colpo solo.
+- Il fumetto mostrava ogni tavola tre volte tra le consegne: un file riesportato aggiorna la sua consegna.
+- Media > AGGIUNGI AUDIO non funzionava mai (mandava durata 0).
+- Invio a vuoto in Chat e AGGIUNGI INQUADRATURA senza testo: messaggio chiaro invece di un errore tecnico.
 
 ### Collaudo
 - Test nuovi in tests/test_143.py (parallasse su clip vera, ripiego, descrizione del movimento, catena IP-Adapter dei

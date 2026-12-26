@@ -140,14 +140,23 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
         ),
     )
     try:
-        r = workflow_library.run(
-            pid,
-            wf,
-            {**values, "prompt": prompt, "negative_prompt": negative},
-            timeout=timeout,
-            asset_name=f"vignetta_p{panel['page_id'][:4]}_{panel['panel_no']}",
-            extra_meta={"panel_id": panel_id, "identity_controls": applied},
-        )
+        for attempt in range(2):
+            r = workflow_library.run(
+                pid,
+                wf,
+                {**values, "prompt": prompt, "negative_prompt": negative, **({"seed": None} if attempt else {})},
+                timeout=timeout,
+                asset_name=f"vignetta_p{panel['page_id'][:4]}_{panel['panel_no']}",
+                extra_meta={"panel_id": panel_id, "identity_controls": applied, "attempt": attempt + 1},
+            )
+            # 1.43: se il modello ha disegnato due vignette in una, si rifa una volta con un altro seme
+            try:
+                split = comic_staging.looks_split(core.resolve(r["assets"][0]["path"]))
+            except Exception:  # noqa: BLE001 - il controllo non deve mai fermare la vignetta
+                split = False
+            if not split:
+                break
+            negative = negative + ", split panel, two panels, multiple panels, panel border, gutter, comic page layout"
     except Exception as e:
         core.exec(
             "UPDATE visual_generations SET status='failed',error=?,finished_at=? WHERE id=?",
@@ -155,6 +164,12 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
         )
         raise
     a = r["assets"][0]
+    try:  # 1.43: volti dei personaggi ridisegnati piu grandi e rimessi al loro posto
+        from . import comic_faces
+
+        a = comic_faces.refine(pid, panel, a, staging, looks, timeout) or a
+    except Exception:  # noqa: BLE001 - senza ritocco resta la vignetta com'e
+        pass
     core.exec(
         "UPDATE comic_panels SET asset_id=?,status='generated',updated_at=? WHERE id=?", (a["id"], core.now(), panel_id)
     )
