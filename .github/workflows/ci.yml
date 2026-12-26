@@ -356,3 +356,79 @@ jobs:
         if: always()
         shell: powershell
         run: Get-ChildItem C:\lacs-home\logs -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+
+  modelli-veri:
+    # Prove con i modelli veri sulla CPU (informative: non bloccano la release): volti fissi con IP-Adapter per
+    # protagonista e comprimario, e LTX-Video con le parole chiave di prima e con la descrizione del movimento.
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        prova: [identita, ltx]
+    env:
+      LACS_HOME: C:\lacs-home
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - name: Installazione di base (profilo APP)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\install.ps1 -Profili APP -Silenzioso -SenzaTest -ConsentiNonFirmata
+          if ($LASTEXITCODE -ne 0) { Get-Content C:\lacs-home\logs\install.log -Tail 80; throw "installazione non riuscita" }
+      - name: ComfyUI (riparazione e ripiego sulla CPU, come sul PC senza GPU utilizzabile)
+        shell: powershell
+        env:
+          LACS_PROVA_GPU: AMD Radeon RX 6600
+          LACS_PROVA_BACKEND: directml
+        run: |
+          $f = 'C:\lacs-home\tools\components.lock.json'
+          $lock = Get-Content $f -Raw | ConvertFrom-Json
+          $old = [pscustomobject]@{ version = 'v0.3.0'; path = 'C:\lacs-home\tools\comfyui'; python = 'C:\lacs-home\tools\venvs\comfyui\Scripts\python.exe'
+                                    backend = 'directml'; torch = '2.4.1'; launch_args = @('--listen', '127.0.0.1', '--port', '8188', '--disable-auto-launch', '--directml') }
+          $lock.components | Add-Member -Force -NotePropertyName comfyui -NotePropertyValue $old
+          [IO.File]::WriteAllText($f, ($lock | ConvertTo-Json -Depth 12))
+          $p = Start-Process -PassThru -FilePath bin\StudioLauncher.exe -ArgumentList '-no-browser'
+          $ok = $false
+          for ($i = 0; $i -lt 300 -and -not $ok; $i++) { Start-Sleep 6; try { $ok = [bool](Invoke-RestMethod http://127.0.0.1:8080/api/system/providers -TimeoutSec 10).comfyui.ok } catch { } }
+          & bin\StudioLauncher.exe -stop
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { Get-Content C:\lacs-home\logs\comfyui.log -Tail 60 -ErrorAction SilentlyContinue; throw "ComfyUI non attivo" }
+      - name: Modelli veri
+        shell: powershell
+        run: |
+          function Get-Hf($repo, $file, $dest) {
+            New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+            curl.exe -L --fail --retry 3 -s -o $dest "https://huggingface.co/$repo/resolve/main/$file"
+            if ($LASTEXITCODE -ne 0) { throw "download non riuscito: $repo/$file" }
+          }
+          $m = 'C:\lacs-home\models\comfyui'
+          if ('${{ matrix.prova }}' -eq 'identita') {
+            Get-Hf 'Lykon/dreamshaper-xl-v2-turbo' 'DreamShaperXL_Turbo_v2_1.safetensors' "$m\checkpoints\DreamShaperXL_Turbo_v2_1.safetensors"
+            Get-Hf 'h94/IP-Adapter' 'sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors' "$m\ipadapter\ip-adapter-plus_sdxl_vit-h.safetensors"
+            Get-Hf 'h94/IP-Adapter' 'models/image_encoder/model.safetensors' "$m\clip_vision\CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"
+            $ref = (Get-Content installer\components.json -Raw | ConvertFrom-Json).components.'comfyui-ipadapter'.ref
+            git clone -q https://github.com/cubiq/ComfyUI_IPAdapter_plus C:\lacs-home\tools\comfyui\custom_nodes\ComfyUI_IPAdapter_plus
+            git -C C:\lacs-home\tools\comfyui\custom_nodes\ComfyUI_IPAdapter_plus checkout -q $ref
+          } else {
+            Get-Hf 'Lightricks/LTX-Video' 'ltxv-2b-0.9.8-distilled.safetensors' "$m\checkpoints\ltxv-2b-0.9.8-distilled.safetensors"
+            Get-Hf 'comfyanonymous/flux_text_encoders' 't5xxl_fp8_e4m3fn_scaled.safetensors' "$m\text_encoders\t5xxl_fp8_e4m3fn_scaled.safetensors"
+          }
+          Get-PSDrive C | Format-Table -AutoSize
+      - name: Prova ${{ matrix.prova }} (lo Studio con ComfyUI sulla CPU)
+        shell: powershell
+        run: |
+          $p = Start-Process -PassThru -FilePath bin\StudioLauncher.exe -ArgumentList '-no-browser'
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 90 -and -not $ok; $i++) { Start-Sleep 5; try { $ok = [bool](Invoke-RestMethod http://127.0.0.1:8080/api/system/providers -TimeoutSec 10).comfyui.ok } catch { } }
+            if (-not $ok) { throw "ComfyUI non attivo" }
+            $py = 'C:\lacs-home\tools\venvs\app\Scripts\python.exe'
+            if ('${{ matrix.prova }}' -eq 'identita') { & $py tools\ci_identity.py } else { & $py tools\ci_ltx.py }
+            if ($LASTEXITCODE -ne 0) { throw "prova ${{ matrix.prova }} non riuscita" }
+          } finally {
+            & bin\StudioLauncher.exe -stop
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Get-Content C:\lacs-home\logs\comfyui.log -Tail 40 -ErrorAction SilentlyContinue
+          }

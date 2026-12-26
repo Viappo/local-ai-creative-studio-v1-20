@@ -184,12 +184,18 @@ def model_sheet(pid, timeout=1800) -> dict | None:
         return None
     p = core.require_project(pid)
     pos, neg = style_lock(p)
-    try:
-        ref_wf = workflow_library.get(workflow_library.IDENTITY_WORKFLOW, pid)
-        if workflow_library.missing_models(ref_wf):
-            return {"skipped": "IP-Adapter non installato (profilo COMIC): personaggi solo dalla descrizione"}
-    except Exception:  # noqa: BLE001
-        return {"skipped": "workflow IP-Adapter non disponibile"}
+    # 1.43.1: basta una delle due varianti IP-Adapter (prima si guardava solo quella SDXL base: con il solo
+    # DreamShaper XL Turbo installato la scheda veniva saltata e i volti restavano incoerenti)
+    usable = False
+    for name in (workflow_library.PRO_IDENTITY_WORKFLOW, workflow_library.IDENTITY_WORKFLOW):
+        try:
+            if not workflow_library.missing_models(workflow_library.get(name, pid)):
+                usable = True
+                break
+        except Exception:  # noqa: BLE001
+            continue
+    if not usable:
+        return {"skipped": "IP-Adapter non installato (profilo COMIC): personaggi solo dalla descrizione"}
     wf = workflow_library.plain_for("comic_panel", pid)  # txt2img: la scheda non ha riferimento
     out = None
     for i, c in todo:
