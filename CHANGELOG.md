@@ -9,10 +9,13 @@ Seguito della 1.43.0, con le prove che mancavano fatte con i modelli veri (GitHu
   prima si muoveva quasi solo la camera; con la descrizione del movimento della 1.43 lei si gira verso di lui e lui
   alza la mano. Sulla CPU servono circa 15 minuti per 2,7 secondi: li si usa con la GPU (RX 6600, RTX 5070); sulla
   CPU resta la camera in profondita.
-- **Schede dei personaggi e vignetta con due volti fissi** (IP-Adapter Plus SDXL con DreamShaper XL Turbo): scheda
-  del protagonista e del comprimario disegnate, vignetta con un riferimento per ciascuno nella sua area.
+- **Schede dei personaggi** di protagonista e comprimario disegnate bene (IP-Adapter Plus SDXL con DreamShaper XL
+  Turbo). La prima vignetta con i due riferimenti pero era sbagliata: la scheda a figura intera imponeva la sua posa,
+  con un personaggio gigante in mezzo e lo sfondo sparito. Corretto qui sotto.
 
 ### Corretto
+- Volti fissi senza rovinare la scena: come riferimento si usa la parte alta della scheda (testa e spalle) e il
+  riferimento entra dopo i primi passi del disegno, quando la scena e gia impostata; con piu personaggi ha meno forza.
 - Con il solo DreamShaper XL Turbo (senza SDXL base) la scheda del personaggio veniva saltata: i volti non restavano
   uguali tra le vignette. Ora basta una delle due varianti IP-Adapter.
 - La descrizione del movimento senza modello locale ora contiene anche l'azione della scena (chi si gira, chi alza

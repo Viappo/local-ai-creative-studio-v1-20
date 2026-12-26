@@ -279,3 +279,18 @@ def test_motion_template_includes_the_action():
     t = motion_prompt.template({"prompt": "two people on a cliff", "description": "she turns to him and he raises a hand",
                                 "movement": "static"})
     assert t.startswith("Two people on a cliff. She turns to him and he raises a hand.")
+
+
+def test_identity_reference_does_not_impose_the_composition(tmp_path):
+    from backend.app import visual_comics
+
+    g = json.loads(json.dumps(GRAPH))
+    visual_comics._tame_identity(g, 2)
+    assert g["23"]["inputs"]["start_at"] == visual_comics.IDENTITY_START and g["23"]["inputs"]["weight"] == 0.5
+    g1 = json.loads(json.dumps(GRAPH))
+    visual_comics._tame_identity(g1, 1)
+    assert g1["23"]["inputs"]["weight"] == 0.6 and g1["23"]["inputs"]["start_at"] == visual_comics.IDENTITY_START
+    sheet = tmp_path / "scheda.png"
+    Image.new("RGB", (832, 1216), "grey").save(sheet)
+    with Image.open(visual_comics.face_crop(sheet)) as im:
+        assert im.size == (665, 665)  # testa e spalle, non la figura intera

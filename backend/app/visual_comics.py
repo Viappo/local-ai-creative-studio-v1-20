@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from . import assets, core, dependencies, personalization, providers, story, workflow_library
 from .errors import InvalidInput, NotFound
@@ -108,6 +109,7 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
                                       width, height, _reference_name(pid),
                                       headroom=bool(json.loads(panel.get("dialogue_json") or "[]")),
                                       extra_refs=_secondary_refs(pid, staging))
+    _tame_identity(graph, len([x for x in staging if x["position"] in comic_staging.POSITIONS]))
     graph = comic_staging.with_upscale(graph)
     if "reference_image" in bindings:
         vi = core.one(
@@ -184,6 +186,38 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
     return {"generation_id": gid, "asset": a, "prompt_id": r["prompt_id"], "seed": r["seed"]}
 
 
+IDENTITY_START = 0.3  # il riferimento entra dopo i primi passi: la composizione la decide la scena, non la scheda
+IDENTITY_WEIGHT_MULTI = 0.5
+
+
+def _tame_identity(graph: dict, characters: int) -> None:
+    """1.43.1: con IP-Adapter vero (CI 26 dic) la scheda a figura intera imponeva la sua composizione: un personaggio
+    gigante in mezzo alla vignetta e lo sfondo sparito. Il riferimento ora agisce solo dopo che la scena e impostata
+    e, con piu personaggi, con meno forza."""
+    for v in graph.values():
+        if "IPAdapter" in v.get("class_type", "") and "weight" in v.get("inputs", {}):
+            v["inputs"]["start_at"] = max(float(v["inputs"].get("start_at") or 0), IDENTITY_START)
+            if characters > 1:
+                v["inputs"]["weight"] = min(float(v["inputs"]["weight"]), IDENTITY_WEIGHT_MULTI)
+
+
+def face_crop(path) -> Path:
+    """Parte alta della scheda (testa e spalle) come riferimento: si passa il volto, non la posa a figura intera."""
+    import tempfile
+
+    from PIL import Image
+
+    with Image.open(path) as im:
+        im = im.convert("RGB")
+        w, h = im.size
+        side = min(w, h, int(w * 0.8))
+        x0 = (w - side) // 2
+        crop = im.crop((x0, 0, x0 + side, side))
+    out = Path(tempfile.mkdtemp()) / f"volto_{Path(path).stem}.png"
+    crop.save(out)
+    return out
+
+
 def _secondary_refs(pid, staging) -> dict:
     """Schede dei comprimari in scena, caricate su ComfyUI: {nome: file}."""
     from . import comic_pro, comic_staging
@@ -199,7 +233,7 @@ def _secondary_refs(pid, staging) -> dict:
         a = core.one("SELECT path FROM assets WHERE id=?", (aid,)) if aid else None
         if a:
             try:
-                out[c["name"]] = upload_reference(core.resolve(a["path"]))
+                out[c["name"]] = upload_reference(face_crop(core.resolve(a["path"])))
             except Exception:  # noqa: BLE001 - senza scheda il comprimario resta dalla descrizione
                 pass
     return out
@@ -236,7 +270,10 @@ def apply_identity_controls(pid, graph, bindings):
         if preset.get("reference_asset_id") and isinstance(cfg.get("image"), list):
             a = core.one("SELECT * FROM assets WHERE id=?", (preset["reference_asset_id"],))
             if a:
-                set_path(graph, cfg["image"], upload_reference(core.resolve(a["path"])))
+                ref = core.resolve(a["path"])
+                if "character_sheet" in (a.get("metadata_json") or ""):
+                    ref = face_crop(ref)  # scheda del personaggio: solo il volto (le foto dei regali restano intere)
+                set_path(graph, cfg["image"], upload_reference(ref))
         if isinstance(cfg.get("strength"), list):
             set_path(graph, cfg["strength"], preset["strength"])
         settings_ = json.loads(preset["settings_json"])
