@@ -96,3 +96,20 @@ def test_architect_keeps_only_the_chapters_asked():
     out = book._trim_chapters(data, 3)
     assert [len(p["chapters"]) for p in out["parts"]] == [2, 1]
     assert len(book._trim_chapters(out, 1)["parts"]) == 1
+
+
+def test_paused_batch_stays_paused_and_nothing_restarts_during_repair(monkeypatch):
+    from backend.app import comfy_doctor, comic_batch
+
+    assert "paused" in comic_batch._KEEP_PAUSE
+    monkeypatch.setitem(comfy_doctor._repair_state, "running", True)
+    assert comfy_runtime.repairing()
+    monkeypatch.setattr(comfy_runtime, "can_restart", lambda: True)
+    monkeypatch.setattr(comfy_runtime, "restart", lambda *a, **k: (_ for _ in ()).throw(AssertionError("riavvio")))
+    assert comfy_runtime.ensure_running() is False
+    assert comfy_runtime.watchdog(now=10**9) is None
+
+
+def test_installer_keeps_comfyui_on_torch_215():
+    ps = open("installer/common.ps1", encoding="utf-8-sig").read()
+    assert "torch = '<2.16'" in ps and 'torch[device-$gfx]$($script:TorchMax.torch)' in ps

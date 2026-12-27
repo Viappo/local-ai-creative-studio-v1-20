@@ -212,6 +212,14 @@ def process_one():
         )
     except Exception as e:
         err = getattr(e, "message", None) or str(e)
+        if _held(b["id"]):
+            # 1.45: batch messo in pausa o riparazione di ComfyUI in corso mentre la vignetta si disegnava: la vignetta
+            # torna in coda e ComfyUI non si riavvia (prima il riavvio automatico partiva in mezzo all'installazione)
+            core.exec(
+                "UPDATE comic_batch_items SET status='pending',attempts=MAX(0,attempts-1),last_error=? WHERE id=?",
+                (err[:300], item["id"]),
+            )
+            return True
         if comfy_runtime.is_gpu_crash(err) and comfy_runtime.level() < 2 and comfy_runtime.can_restart():
             # la GPU si e bloccata (driver, VRAM, TDR di Windows): modalita piu sicura, riavvio e stessa vignetta
             r = comfy_runtime.degrade(err)
@@ -219,7 +227,7 @@ def process_one():
                 "UPDATE comic_batch_items SET status='pending',attempts=MAX(0,attempts-1),last_error=? WHERE id=?",
                 (r["message"], item["id"]),
             )
-            core.exec("UPDATE comic_batch_runs SET status='pending',error=? WHERE id=?", (r["message"], b["id"]))
+            core.exec(f"UPDATE comic_batch_runs SET status={_KEEP_PAUSE},error=? WHERE id=?", (r["message"], b["id"]))
             return True
         core.exec(
             "UPDATE comic_batch_items SET status='failed',last_error=?,finished_at=? WHERE id=?",
@@ -241,10 +249,21 @@ def process_one():
         )
         return True
     core.exec(
-        "UPDATE comic_batch_runs SET completed_panels=?,failed_panels=?,status='pending' WHERE id=?",
+        f"UPDATE comic_batch_runs SET completed_panels=?,failed_panels=?,status={_KEEP_PAUSE} WHERE id=?",
         (done, fail, b["id"]),
     )
     return True
+
+
+# a fine vignetta il batch torna in coda, ma se nel frattempo l'utente (o una riparazione) l'ha messo in pausa resta in pausa
+_KEEP_PAUSE = "CASE WHEN status='paused' THEN 'paused' ELSE 'pending' END"
+
+
+def _held(bid) -> bool:
+    from . import comfy_doctor
+
+    r = core.one("SELECT status FROM comic_batch_runs WHERE id=?", (bid,))
+    return bool((r and r["status"] == "paused") or comfy_doctor._repair_state.get("running"))
 
 
 def reuse_or_create(pid, workflow_id, settings=None):

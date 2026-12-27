@@ -29,6 +29,12 @@ ancora animazioni, fumetti e la completezza e ricchezza di libri e storie.
   1 minuto e mezzo per 30 passi) e il blocco hipErrorLaunchFailure arrivava sempre alla decodifica VAE: ora sulle
   gfx103x la decodifica si fa sulla CPU (--cpu-vae), pochi secondi in piu.
 - Tornare alla GPU dopo un ripiego non lascia piu l'opzione --cpu negli argomenti di avvio.
+- **PyTorch di ComfyUI fermo alla serie 2.15.** Con torch 2.16, uscito a dicembre, ComfyUI 0.47 non carica i nodi
+  latent, post_processing e morphology ("torch.jit has no attribute script"), e senza limite l'installer sceglieva
+  torch 2.16 da PyPI, senza ROCm, al posto di 2.15.0+rocm10.2.0 di AMD.
+- **Pausa e riparazioni rispettate.** Durante RIPARA COMFYUI lo Studio non riavvia piu ComfyUI da solo, e una
+  vignetta interrotta torna in coda senza far scendere la GPU alla CPU; un fumetto in pausa resta in pausa anche se
+  la vignetta in corso finisce.
 
 ### Libri e storie
 - **Personaggi con una voce e un segreto.** La bibbia del romanzo da a ogni personaggio un modo di parlare (lessico,

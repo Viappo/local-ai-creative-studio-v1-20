@@ -606,6 +606,11 @@ function Test-TorchGpu([string]$py) {
     } finally { $ErrorActionPreference = $eap }
 }
 
+# 1.45: PyTorch per ComfyUI fermo alla serie 2.15. Con torch 2.16 (uscito a dicembre) ComfyUI 0.47 non carica i nodi
+# latent, post_processing e morphology ("torch.jit has no attribute script"); e senza limite uv sceglieva torch 2.16
+# da PyPI, senza ROCm, al posto di 2.15.0+rocm10.2.0 di AMD (PC di Stefano, 27 dicembre).
+$script:TorchMax = @{ torch = '<2.16'; torchvision = '<0.30'; torchaudio = '<2.12' }
+
 function Install-RocmTorch([string]$py, [string]$gfx) {
     foreach ($idx in $script:RocmIndexes) {
         $pre = @(); if ($idx -match 'nightly') { $pre = @('--prerelease', 'allow') }
@@ -615,7 +620,7 @@ function Install-RocmTorch([string]$py, [string]$gfx) {
             # 1.45: --reinstall-package. Dopo una riparazione "CPU" restava torch 2.15.0+cpu: per uv soddisfaceva gia
             # "torch[device-gfx1032]" e non installava nulla ("Checked 2 packages"), cosi la prova della GPU girava su un
             # PyTorch senza ROCm e falliva (PC di Stefano, 16 dicembre).
-            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre --reinstall-package torch --reinstall-package torchvision "torch[device-$gfx]" "torchvision[device-$gfx]" 2>&1 | ForEach-Object { Write-Host "    $_" }
+            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre --reinstall-package torch --reinstall-package torchvision "torch[device-$gfx]$($script:TorchMax.torch)" "torchvision[device-$gfx]$($script:TorchMax.torchvision)" 2>&1 | ForEach-Object { Write-Host "    $_" }
             $rc = $LASTEXITCODE
         } finally { $ErrorActionPreference = $eap }
         if ($rc -ne 0) { Write-Warn2 "PyTorch ROCm non disponibile da $idx"; continue }
@@ -629,7 +634,7 @@ function Install-RocmTorch([string]$py, [string]$gfx) {
             $script:RocmIndexUsed = $idx
             # torchaudio e facoltativo per ComfyUI: se manca per questa piattaforma si prosegue
             $ErrorActionPreference = 'Continue'
-            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre torchaudio 2>&1 | ForEach-Object { Write-Host "    $_" }
+            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre "torchaudio$($script:TorchMax.torchaudio)" 2>&1 | ForEach-Object { Write-Host "    $_" }
             if ($LASTEXITCODE -ne 0) { Write-Warn2 'torchaudio ROCm non disponibile: non serve per immagini e video' }
             $ErrorActionPreference = $eap
             return $true
@@ -651,7 +656,7 @@ function Install-ComfyTorch([string]$py, $gpu) {
     switch ($gpu.backend) {
         'cuda' {
             Write-Info "PyTorch per NVIDIA ($($gpu.name)): indice cu128 (supporta anche le RTX serie 50)"
-            Invoke-Uv @('pip', 'install', '--python', $py, 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cu128')
+            Invoke-Uv @('pip', 'install', '--python', $py, "torch$($script:TorchMax.torch)", "torchvision$($script:TorchMax.torchvision)", "torchaudio$($script:TorchMax.torchaudio)", '--index-url', 'https://download.pytorch.org/whl/cu128')
             return @{ backend = 'cuda'; launch = @(); extra = @() }
         }
         'directml' {
@@ -677,7 +682,7 @@ function Install-ComfyTorch([string]$py, $gpu) {
 
 function Install-CpuTorch([string]$py) {
     Write-Warn2 'ComfyUI usera la CPU: funziona, ma immagini, video e musica saranno molto lenti.'
-    Invoke-Uv @('pip', 'install', '--python', $py, '--reinstall', 'torch', 'torchvision', 'torchaudio', '--index-url', 'https://download.pytorch.org/whl/cpu')
+    Invoke-Uv @('pip', 'install', '--python', $py, '--reinstall', "torch$($script:TorchMax.torch)", "torchvision$($script:TorchMax.torchvision)", "torchaudio$($script:TorchMax.torchaudio)", '--index-url', 'https://download.pytorch.org/whl/cpu')
     return @{ backend = 'cpu'; launch = @('--cpu'); extra = @() }
 }
 

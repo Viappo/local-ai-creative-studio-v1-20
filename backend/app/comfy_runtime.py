@@ -155,13 +155,19 @@ def startup_crash() -> str | None:
 _watch = {"last": 0.0}
 
 
+def repairing() -> bool:
+    from . import comfy_doctor
+
+    return bool(comfy_doctor._repair_state.get("running"))
+
+
 def watchdog(now: float | None = None) -> dict | None:
     """Controllo periodico (worker): se ComfyUI non risponde perche la GPU si e bloccata gia all'avvio, scende da solo
     a GPU sicura e poi a CPU, senza aspettare che parta un disegno e senza pulsanti da premere."""
     from . import providers
 
     now = now or time.time()
-    if now - _watch["last"] < 60 or not entry() or level() >= 2 or not can_restart():
+    if now - _watch["last"] < 60 or not entry() or level() >= 2 or not can_restart() or repairing():
         return None
     _watch["last"] = now
     if providers.comfyui().health().get("ok"):
@@ -178,6 +184,8 @@ def ensure_running() -> bool:
 
     if providers.comfyui().health().get("ok"):
         return True
+    if repairing():
+        return False  # 1.45: durante RIPARA COMFYUI non si riavvia nulla (i file dell'ambiente sono in uso)
     if not can_restart():
         return False  # Studio non avviato dall'app desktop: nessun supervisore a cui chiedere il riavvio
     crash = startup_crash()
