@@ -29,6 +29,8 @@ RULES = """REGOLE DI STILE (romanzo commerciale che si legge d'un fiato):
 - Dosa le informazioni: rivela meno di quanto il lettore vorrebbe, semina indizi, lascia domande aperte.
 - Niente riassunti di eventi che si possono mostrare, niente morale finale, niente frasi solenni o poetiche fuori luogo.
 - Evita le frasi fatte (brivido lungo la schiena, cuore che batte all'impazzata, silenzio assordante, il tempo si fermo).
+- Niente catene di frasi da una o due parole ("Un documento. Un segreto. Una verita.") e la formula "non era X, ma Y"
+  al massimo una volta per scena.
 - Lessico ricco ma semplice: la lettura deve scorrere senza inciampi."""
 
 HOOK_RULE = (
@@ -179,6 +181,10 @@ def check(text: str) -> dict:
     repeated = sorted((w for w, n in counts.items() if n > limit), key=lambda w: -counts[w])[:5]
     starts = [s.split()[0].lower() for s in sents]
     same_start = sum(1 for i in range(2, len(starts)) if starts[i] == starts[i - 1] == starts[i - 2])
+    # 1.45: in prova vera qwen3:8b scriveva "Un documento. Un segreto. Una verita." e "Non era X, ma Y" di continuo:
+    # un tic che rende la prosa a singhiozzo, non scorrevole
+    fragments = sum(1 for i in range(2, len(sents)) if all(len(sents[j].split()) <= 3 for j in (i - 2, i - 1, i)))
+    not_but = len(re.findall(r"\bnon (?:era|e|erano|aveva|fu)\b[^.!?]{1,60}?,\s*ma\b", t))
     problems = []
     if cliches:
         problems.append("togli le frasi fatte: " + "; ".join(cliches[:6]))
@@ -194,7 +200,12 @@ def check(text: str) -> dict:
         problems.append("parole ripetute troppe volte: " + ", ".join(repeated))
     if same_start >= 2:
         problems.append("troppe frasi di fila che iniziano allo stesso modo")
+    if fragments >= 3:
+        problems.append("troppe frasi di una-tre parole di fila: uniscile in frasi complete e scorrevoli")
+    if not_but >= 3:
+        problems.append(f"la formula 'non era..., ma...' torna {not_but} volte: usala al massimo una volta")
     score = max(0, 100 - 12 * len(cliches) - 4 * len(telling) - 8 * long_paras - 6 * len(repeated) - 5 * same_start
+                - 4 * max(0, fragments - 2) - 5 * max(0, not_but - 2)
                 - (15 if nwords > 400 and dialogue_ratio < 0.12 else 0) - max(0, int((avg_sentence - 20) * 2)))
     return {
         "score": score,

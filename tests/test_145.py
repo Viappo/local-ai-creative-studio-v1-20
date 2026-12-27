@@ -133,3 +133,15 @@ def test_repeated_sentences_inside_a_scene_are_removed():
     out = book_style.clean(t)
     assert out.count("Non aveva tempo per parlare") == 1 and "Lara apri la porta" in out
     assert "«Sì.»" in book_style.clean("«Sì.»\n\nPoi usci.\n\n«Sì.» disse ancora.")
+
+
+def test_style_check_flags_staccato_fragments_and_not_but_tic():
+    from backend.app import book_style
+
+    t = (
+        "Era una mappa. Un documento. Un segreto. Una verita. Un'eco. Un passo. Lara si fermo davanti alla porta. "
+        "Non era un'eco, ma un'interferenza. Non era il proprietario, ma un altro. Non era una mappa, ma una verita. "
+        "Non era paura, ma rabbia.")
+    r = book_style.check(t)
+    assert any("una-tre parole" in p for p in r["problems"]) and any("non era" in p for p in r["problems"])
+    assert book_style.needs_revision(r)

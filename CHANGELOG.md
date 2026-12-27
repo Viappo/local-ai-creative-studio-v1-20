@@ -54,6 +54,9 @@ ancora animazioni, fumetti e la completezza e ricchezza di libri e storie.
 - La scaletta tiene esattamente i capitoli chiesti (gpt-oss:20b in prova ne consegnava il doppio).
 - Frasi ripetute tolte anche dentro la stessa scena (da 4 parole in su): nella prova vera del 27 dicembre "Non aveva
   tempo per parlare. Solo per muoversi." tornava tre volte nello stesso capitolo.
+- Prosa piu scorrevole: il controllo dello stile riconosce le catene di frasi da una-tre parole ("Un documento. Un
+  segreto. Una verita.") e la formula "non era X, ma Y" ripetuta, due tic della prova vera, e la scena viene
+  ripassata con l'indicazione precisa.
 
 ## 1.44.0 - 27 dicembre 2026 - Romanzi che si leggono d'un fiato, vignette senza personaggi in piu
 
