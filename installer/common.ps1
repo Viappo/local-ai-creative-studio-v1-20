@@ -616,17 +616,20 @@ function Install-RocmTorch([string]$py, [string]$gfx) {
         $pre = @(); if ($idx -match 'nightly') { $pre = @('--prerelease', 'allow') }
         Write-Info "PyTorch ROCm ($gfx) da $idx"
         $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        # torch gia ROCm: niente reinstallazione (scaricherebbe di nuovo diversi GB); torch CPU o assente: si sostituisce
+        $tv = (& $py -c "import importlib.metadata as m`ntry: print(m.version('torch'))`nexcept Exception: print('')" 2>$null | Select-Object -Last 1)
+        $re = @(); if ("$tv" -notmatch '\+rocm') { $re = @('--reinstall-package', 'torch', '--reinstall-package', 'torchvision') }
         try {
             # 1.45: --reinstall-package. Dopo una riparazione "CPU" restava torch 2.15.0+cpu: per uv soddisfaceva gia
             # "torch[device-gfx1032]" e non installava nulla ("Checked 2 packages"), cosi la prova della GPU girava su un
             # PyTorch senza ROCm e falliva (PC di Stefano, 16 dicembre).
-            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre --reinstall-package torch --reinstall-package torchvision "torch[device-$gfx]$($script:TorchMax.torch)" "torchvision[device-$gfx]$($script:TorchMax.torchvision)" 2>&1 | ForEach-Object { Write-Host "    $_" }
+            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre @re "torch[device-$gfx]$($script:TorchMax.torch)" "torchvision[device-$gfx]$($script:TorchMax.torchvision)" 2>&1 | ForEach-Object { Write-Host "    $_" }
             $rc = $LASTEXITCODE
         } finally { $ErrorActionPreference = $eap }
         if ($rc -ne 0) { Write-Warn2 "PyTorch ROCm non disponibile da $idx"; continue }
         # torchaudio CPU rimasto da una riparazione precedente blocca l'import di torch ROCm: si toglie, si rimette dopo
         $eap2 = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-        if ((& $py -c "import importlib.metadata as m; print(m.version('torchaudio'))" 2>$null) -match '\+cpu') {
+        if ((& $py -c "import importlib.metadata as m`ntry: print(m.version('torchaudio'))`nexcept Exception: print('')" 2>$null) -match '\+cpu') {
             & (Get-Uv) pip uninstall --python $py torchaudio 2>&1 | ForEach-Object { Write-Host "    $_" }
         }
         $ErrorActionPreference = $eap2
