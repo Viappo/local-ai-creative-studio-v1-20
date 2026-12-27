@@ -8,9 +8,10 @@ from . import providers, settings
 from .errors import EngineNotInstalled
 
 
-def structured(system, user, schema, project_id=None, model=None, temperature=None, timeout=900):
+def structured(system, user, schema, project_id=None, model=None, temperature=None, timeout=900, keep_alive=None):
     r = providers.ollama().run(
         {
+            **({"keep_alive": keep_alive} if keep_alive is not None else {}),
             "capability": "text.structured",
             "model": model or settings.get("models", "llm"),
             "schema": schema,

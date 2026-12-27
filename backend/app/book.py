@@ -625,10 +625,15 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
     planner = model or plan_model()
 
     def plan(m):
+        # il modello della trama, se diverso da quello della prosa, si scarica subito: insieme non entrano in memoria
+        # (in CI con gpt-oss:20b e qwen3:8b caricati insieme la macchina si e spenta)
+        ka = 0 if m != settings.get("models", "llm") else None
         if n <= BATCH:
-            return ai.structured(system, prompt, ARCH_SCHEMA, project_id=pid, model=m, temperature=0.7,
-                                 timeout=900 + 450 * n)
-        return _architect_batched(pid, prompt, system, n, parts_count, m)
+            d = ai.structured(system, prompt, ARCH_SCHEMA, project_id=pid, model=m, temperature=0.7,
+                              timeout=900 + 450 * n, keep_alive=ka)
+        else:
+            d = _architect_batched(pid, prompt, system, n, parts_count, m, ka)
+        return _complete_chapters(pid, d, prompt, system, n, m, ka)
 
     try:
         data = plan(planner)
@@ -687,7 +692,7 @@ BIBLE_SCHEMA = {
 CHAPTERS_SCHEMA = {"type": "object", "properties": {"chapters": _CH_SCHEMA}, "required": ["chapters"]}
 
 
-def _architect_batched(pid, prompt, system, n, parts_count, model):
+def _architect_batched(pid, prompt, system, n, parts_count, model, keep_alive=None):
     bible = ai.structured(
         system,
         prompt.split("Progetta il romanzo:")[0]
@@ -700,12 +705,39 @@ def _architect_batched(pid, prompt, system, n, parts_count, model):
         model=model,
         temperature=0.7,
         timeout=1800,
+        keep_alive=keep_alive,
     )
+    chs = _plan_chapters(pid, prompt, system, bible, [], n, model, keep_alive)
+    titles = list(bible.get("part_titles") or [])[:parts_count] or ["Parte prima"]
+    k = len(titles)
+    size = -(-len(chs) // k)
+    parts_out = [{"title": t, "chapters": chs[i * size : (i + 1) * size]} for i, t in enumerate(titles)]
+    return {**{x: bible[x] for x in ("logline", "premise", "characters", "subplots")},
+            "central_question": bible.get("central_question", ""),
+            "parts": [pt for pt in parts_out if pt["chapters"]]}
+
+
+def _complete_chapters(pid, data, prompt, system, n, model, keep_alive=None):
+    """Il modello a volte consegna meno capitoli di quelli chiesti (in CI gpt-oss:20b: 1 capitolo su 3, con tutte le
+    7.500 parole): i mancanti si progettano a parte, in coda a quelli gia fatti."""
+    have = [ch for _, ch in _iter_chapters(data)]
+    if len(have) >= n or not data.get("parts"):
+        return data
+    more = _plan_chapters(pid, prompt, system, data, have, n, model, keep_alive)[len(have):]
+    data["parts"][-1]["chapters"] = list(data["parts"][-1]["chapters"]) + more
+    core.audit(pid, "book.architect_completed", {"had": len(have), "added": len(more)})
+    return data
+
+
+def _plan_chapters(pid, prompt, system, bible, chs, n, model, keep_alive=None):
     names = ", ".join(c["name"] for c in bible["characters"])
     subs = "; ".join(f"{x['name']} (si risolve al cap. {x['resolution_chapter']})" for x in bible["subplots"])
     plot = "\n".join(f"- {x}" for x in bible.get("plot_by_act") or [])
-    chs: list[dict] = []
-    for start in range(1, n + 1, BATCH):
+    chs = list(chs)
+    tries = -(-n // BATCH) + 3
+    while len(chs) < n and tries > 0:
+        tries -= 1
+        start = len(chs) + 1
         end = min(n, start + BATCH - 1)
         done = "\n".join(f"{i}. {c['title']}: {c['outcome']} (gancio: {c.get('hook', '')})" for i, c in enumerate(chs, 1))
         got = ai.structured(
@@ -724,16 +756,14 @@ def _architect_batched(pid, prompt, system, n, parts_count, model):
             model=model,
             temperature=0.7,
             timeout=900 + 450 * (end - start + 1),
+            keep_alive=keep_alive,
         )
-        chs += list(got.get("chapters") or [])[: end - start + 1]
-        core.step(end, n + 1, f"scaletta: capitoli {start}-{end} di {n}")
-    titles = list(bible.get("part_titles") or [])[:parts_count] or ["Parte prima"]
-    k = len(titles)
-    size = -(-len(chs) // k)
-    parts_out = [{"title": t, "chapters": chs[i * size : (i + 1) * size]} for i, t in enumerate(titles)]
-    return {**{x: bible[x] for x in ("logline", "premise", "characters", "subplots")},
-            "central_question": bible.get("central_question", ""),
-            "parts": [pt for pt in parts_out if pt["chapters"]]}
+        new = list(got.get("chapters") or [])[: end - start + 1]
+        if not new:
+            break
+        chs += new  # se il modello ne consegna meno, il giro dopo riparte dal primo che manca
+        core.step(len(chs), n + 1, f"scaletta: capitoli {start}-{len(chs)} di {n}")
+    return chs
 
 
 def _apply_architecture(pid, data):

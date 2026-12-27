@@ -91,6 +91,8 @@ class OllamaProvider(Provider):
                 if v is not None
             },
         }
+        if job.get("keep_alive") is not None:
+            payload["keep_alive"] = job["keep_alive"]  # 0 = scarica subito il modello (es. gpt-oss dopo la scaletta)
         if str(model).startswith("gpt-oss"):
             payload["think"] = "low"  # gpt-oss non spegne il ragionamento: al minimo, per non allungare i tempi
         if cap in ("text.structured", "vision.structured"):

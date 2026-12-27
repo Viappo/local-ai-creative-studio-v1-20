@@ -20,7 +20,10 @@ lunghe e dettagliate ma scorrevoli, come i romanzi commerciali di successo.
   Il mistero centrale si risolve solo nel finale (in prova si chiudeva gia al capitolo 2).
 - **La trama la progetta gpt-oss:20b**, se e installato (e tra i modelli ammessi): costruisce misteri e colpi di
   scena meglio di qwen3:8b, che resta per la prosa. Se il modello grande non entra in memoria o non risponde, la
-  scaletta la fa da solo qwen3:8b. Si puo scegliere in impostazioni (modello "plan").
+  scaletta la fa da solo qwen3:8b. Si puo scegliere in impostazioni (modello "plan"). Dopo ogni pezzo di scaletta
+  gpt-oss si scarica dalla memoria (in CI, con i due modelli caricati insieme, la macchina si e spenta).
+- **Capitoli mancanti completati.** In CI gpt-oss:20b ha consegnato 1 capitolo invece di 3 (con tutte le 7.500
+  parole): ora i capitoli che mancano si progettano a parte, in coda a quelli gia fatti.
 - **Regole di stile e controllo misurabile** (nuovo `book_style.py`): apertura nel vivo, mostrare invece di spiegare,
   dialoghi frequenti, frasi e paragrafi brevi, dettagli concreti. Ogni scena viene misurata (frasi fatte, emozioni
   nominate, frasi e paragrafi troppo lunghi, parole ripetute, assenza di dialogo) e, se serve, ripassata una volta

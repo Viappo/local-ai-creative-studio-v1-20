@@ -133,9 +133,32 @@ def test_plot_planned_by_gpt_oss_when_installed_with_fallback(project, fake_llm,
             raise RuntimeError("out of memory")
         return real(job)
 
-    monkeypatch.setattr(fake_llm, "execute", boom)
+    monkeypatch.setattr(providers.ollama(), "execute", boom)
     p2 = project(kind="book", title="Il faro 2", concept="x", style="thriller")
     book.architect(p2["id"], chapters_count=3, parts_count=1)
     assert len(book.chapters(p2["id"])) == 3
+    assert core.one("SELECT id FROM audit_events WHERE project_id=? AND event='book.architect_fallback'", (p2["id"],))
     monkeypatch.setattr(type(providers.ollama()), "installed_models", lambda self: ["qwen3:8b"])
     assert book.plan_model() == "qwen3:8b"
+
+
+def test_missing_chapters_are_planned_and_planner_unloaded(project, fake_llm, monkeypatch):
+    from backend.app import providers
+
+    monkeypatch.setattr(type(providers.ollama()), "installed_models", lambda self: ["qwen3:8b", "gpt-oss:20b"])
+    real = fake_llm.execute
+
+    def one_chapter(job):  # come gpt-oss:20b in CI: un solo capitolo invece di tre
+        out = real(job)
+        if "parts" in job.get("schema", {}).get("properties", {}):
+            out["data"]["parts"] = [{"title": "Parte", "chapters": out["data"]["parts"][0]["chapters"][:1]}]
+        return out
+
+    monkeypatch.setattr(providers.ollama(), "execute", one_chapter)
+    p = project(kind="book", title="Il faro", concept="x", style="thriller")
+    book.architect(p["id"], chapters_count=3, parts_count=1)
+    chs = book.chapters(p["id"])
+    assert len(chs) == 3 and chs[1]["beats"][0] == "beat 1.1" and chs[2]["target_words"] > 0
+    plans = [c for c in fake_llm.calls if c.get("model") == "gpt-oss:20b"]
+    assert plans and all(c.get("keep_alive") == 0 for c in plans)
+    assert any("dal capitolo 2 al 3 di 3" in c["messages"][-1]["content"] for c in plans), [c["messages"][-1]["content"][-300:] for c in plans]
