@@ -123,3 +123,13 @@ def test_comic_style_is_drawn_not_photographic():
     assert "photorealistic" in neg and "photograph" in neg
     film_pos, _ = comic_pro.style_lock({"kind": "film", "style": "realistico"})
     assert "photographic" in film_pos  # il film resta fotografico
+
+
+def test_repeated_sentences_inside_a_scene_are_removed():
+    from backend.app import book_style
+
+    t = ("Un'altra voce. Non aveva tempo per parlare. Solo per muoversi.\n\nLara apri la porta del deposito.\n\n"
+         "Un'altra voce. Non aveva tempo per parlare. Solo per muoversi verso il buio.")
+    out = book_style.clean(t)
+    assert out.count("Non aveva tempo per parlare") == 1 and "Lara apri la porta" in out
+    assert "«Sì.»" in book_style.clean("«Sì.»\n\nPoi usci.\n\n«Sì.» disse ancora.")

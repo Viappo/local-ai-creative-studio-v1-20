@@ -129,15 +129,24 @@ def clean(text: str, previous: str = "") -> str:
     """Toglie quello che un modello aggiunge alla prosa: titoli, "Ecco la scena", separatori, paragrafi ripetuti.
     Con 'previous' (le scene gia scritte) toglie anche le frasi ricopiate: in prova vera qwen3:8b ripeteva in una
     scena una frase intera della scena prima ("Il cuore le batteva forte, ma non per la paura.")."""
-    old = {_norm(x).strip() for x in sentences(previous) if len(x.split()) >= 6}
+    # 1.45: soglia a 4 parole e controllo anche dentro la stessa scena: nella prova vera del 27 dicembre "Non aveva
+    # tempo per parlare. Solo per muoversi." tornava tre volte nello stesso capitolo
+    old = {_norm(x).strip() for x in sentences(previous) if len(x.split()) >= 4}
     out, seen = [], set()
     for p in paragraphs(text):
         lines = [ln for ln in p.splitlines() if not META_LINE.match(ln)]
         p = " ".join(ln.strip() for ln in lines).strip()
         p = re.sub(r"\*\*(.+?)\*\*", r"\1", p)
         p = re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"\1", p)
-        if old:
-            p = " ".join(x for x in re.split(r"(?<=[.!?…])\s+", p) if _norm(x).strip() not in old).strip()
+        kept = []
+        for x in re.split(r"(?<=[.!?…»])\s+", p):
+            k = _norm(x).strip()
+            if len(x.split()) >= 4:
+                if k in old:
+                    continue
+                old.add(k)
+            kept.append(x)
+        p = " ".join(kept).strip()
         if not p:
             continue
         key = _norm(p)

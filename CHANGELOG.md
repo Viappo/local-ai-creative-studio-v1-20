@@ -52,6 +52,8 @@ ancora animazioni, fumetti e la completezza e ricchezza di libri e storie.
 - Nuove regole di stile: ogni scena ancorata a un luogo con almeno due sensi, ogni personaggio riconoscibile dalla
   voce, momenti interiori brevi che mostrano la posta in gioco.
 - La scaletta tiene esattamente i capitoli chiesti (gpt-oss:20b in prova ne consegnava il doppio).
+- Frasi ripetute tolte anche dentro la stessa scena (da 4 parole in su): nella prova vera del 27 dicembre "Non aveva
+  tempo per parlare. Solo per muoversi." tornava tre volte nello stesso capitolo.
 
 ## 1.44.0 - 27 dicembre 2026 - Romanzi che si leggono d'un fiato, vignette senza personaggi in piu
 

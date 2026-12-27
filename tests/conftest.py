@@ -97,7 +97,7 @@ class FakeLLM:
                 return {"text": src.replace("pò", "po'").replace("tremava", "vibrava", 1), "model": "fake"}
             body = "\n\n".join(
                 f"Paragrafo {self.n}.{i}: Ada sale le scale del faro e osserva il mare in tempesta, ricordando la lettera "
-                f"che il padre le aveva lasciato. La luce tremava lenta e lei conta i lampi come faceva da bambina."
+                f"che il padre le aveva lasciato. La luce tremava lenta e lei conta {i + 2} lampi come faceva da bambina."
                 for i in range(12)
             )
             return {"text": body, "model": "fake"}
