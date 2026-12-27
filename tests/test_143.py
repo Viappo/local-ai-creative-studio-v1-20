@@ -132,7 +132,14 @@ GRAPH = {
 }
 
 
-def test_secondary_character_keeps_his_face_in_his_area():
+def test_secondary_character_keeps_his_face_in_his_area(lacs_home):
+    from backend.app import settings
+
+    st = comic_staging.normalize([{"name": "Ada", "position": "left"}, {"name": "Bruno", "position": "right"}], [])
+    off = comic_staging.regionalize(json.loads(json.dumps(GRAPH)), st, {}, "medium shot", "comic", 896, 1152, "Ada",
+                                    extra_refs={"Bruno": "bruno_sheet.png"})
+    assert sum(v["class_type"] == "IPAdapterAdvanced" for v in off.values()) == 1  # 1.44: spento di serie
+    settings.save({"comic": {"secondary_faces": True}})
     st = comic_staging.normalize([{"name": "Ada", "position": "left"}, {"name": "Bruno", "position": "right"}], [])
     g = comic_staging.regionalize(json.loads(json.dumps(GRAPH)), st, {}, "medium shot", "comic", 896, 1152, "Ada",
                                   extra_refs={"Bruno": "bruno_sheet.png", "Carla": "carla.png"})

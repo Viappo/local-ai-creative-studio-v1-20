@@ -35,6 +35,10 @@ lunghe e dettagliate ma scorrevoli, come i romanzi commerciali di successo.
 - Nelle vignette con piu personaggi il modello sa quanti ne deve disegnare ("exactly two people", e nel negativo
   "extra person, crowd"): con due volti fissi in CI il 26 dicembre compariva un terzo uomo. Le scene di folla
   (mercato, battaglia) restano libere.
+- **Volto fisso solo per il protagonista nelle vignette con piu personaggi** (come nella 1.42). Con i modelli veri,
+  in tre prove, i due riferimenti IP-Adapter nella stessa vignetta hanno dato tre difetti diversi: personaggio
+  gigante, un uomo in piu, un volto enorme sullo sfondo. I comprimari restano riconoscibili dalla descrizione fissa
+  e dal ritocco dei volti; la doppia scheda si riaccende in impostazioni (comic.secondary_faces).
 
 ### Animazione
 - Per i film d'animazione la descrizione del movimento chiede i principi dell'animazione da lungometraggio

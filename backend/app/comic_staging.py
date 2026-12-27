@@ -212,8 +212,12 @@ def regionalize(graph: dict, staging: list[dict], looks: dict, shot_prompt: str,
             graph[k]["inputs"]["model"] = graph[ipa]["inputs"]["model"]
         elif len(on) > 1:
             graph[ipa]["inputs"]["attn_mask"] = _mask(graph, 9390, s, width, height)
-    if ipa and extra_refs and len(on) > 1:
-        # 1.43: i comprimari con la loro scheda hanno il loro volto, ciascuno solo nella sua area
+    if ipa and extra_refs and len(on) > 1 and settings.get("comic", "secondary_faces", False):
+        # 1.43: i comprimari con la loro scheda hanno il loro volto, ciascuno solo nella sua area.
+        # 1.44: spento di serie. Con i modelli veri, in tre prove, due riferimenti nella stessa vignetta hanno dato
+        # tre difetti diversi (personaggio gigante, un uomo in piu, un volto enorme sullo sfondo); con il solo
+        # protagonista la vignetta a due personaggi era venuta bene (CI 20 dic). I comprimari restano riconoscibili
+        # dalla descrizione fissa e dal ritocco dei volti. Si riaccende con comic.secondary_faces = true.
         nid = 9500
         for x in on:
             ref = next((v for k, v in extra_refs.items() if _same(k, x["name"])), None)
