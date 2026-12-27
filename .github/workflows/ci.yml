@@ -454,7 +454,8 @@ jobs:
       - name: Ollama e modelli ammessi (qwen3:8b, nomic-embed-text)
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
-          for i in 1 2 3 4 5 6 7 8 9 10; do curl -s http://127.0.0.1:11434/api/version && break; sleep 3; done
+          curl -s http://127.0.0.1:11434/api/version || (nohup ollama serve > /tmp/ollama.log 2>&1 &)
+          for i in $(seq 1 30); do curl -s http://127.0.0.1:11434/api/version && break; sleep 2; done
           ollama pull qwen3:8b
           ollama pull nomic-embed-text
       - name: Prova libro
