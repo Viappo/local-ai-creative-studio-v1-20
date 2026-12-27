@@ -68,7 +68,7 @@ def test_back_to_gpu_never_keeps_cpu_flag(tmp_path, monkeypatch):
 
 def test_installer_replaces_cpu_torch_and_decodes_on_cpu_for_rx6000():
     ps = open("installer/common.ps1", encoding="utf-8-sig").read()
-    assert "--reinstall-package torch" in ps
+    assert "'--reinstall-package', 'torch'" in ps
     assert "'--cpu-vae'" in ps
 
 
