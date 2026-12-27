@@ -16,6 +16,9 @@ RULES = """REGOLE DI STILE (romanzo commerciale che si legge d'un fiato):
 - Entra nella scena nel momento in cui succede qualcosa: niente preamboli, niente descrizioni del tempo atmosferico in apertura.
 - Mostra, non spiegare: emozioni attraverso gesti, azioni, battute e dettagli fisici; mai frasi come "si sentiva triste".
 - Dialoghi frequenti, brevi e naturali, ognuno con un sottotesto o un'informazione nuova; niente dialoghi di cortesia.
+  Se il personaggio e solo, fallo interagire con qualcuno (telefono, messaggio, una persona che arriva) appena la
+  scena lo permette.
+- Non ripetere frasi, immagini o gesti gia usati (lo stesso gesto due volte in una pagina stanca il lettore).
 - Frasi varie ma per lo piu brevi; paragrafi di 1-5 frasi; nelle scene d'azione frasi ancora piu corte.
 - Dettagli concreti e precisi (oggetti, luoghi, rumori, odori, procedure), mai generici.
 - Ogni scena cambia qualcosa: una scoperta, una scelta, un pericolo che cresce. Il lettore deve voler sapere che cosa succede dopo.
@@ -118,14 +121,19 @@ def sentences(text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?…])\s+", re.sub(r"\s+", " ", text or "")) if len(s.split()) > 1]
 
 
-def clean(text: str) -> str:
-    """Toglie quello che un modello aggiunge alla prosa: titoli, "Ecco la scena", separatori, paragrafi ripetuti."""
+def clean(text: str, previous: str = "") -> str:
+    """Toglie quello che un modello aggiunge alla prosa: titoli, "Ecco la scena", separatori, paragrafi ripetuti.
+    Con 'previous' (le scene gia scritte) toglie anche le frasi ricopiate: in prova vera qwen3:8b ripeteva in una
+    scena una frase intera della scena prima ("Il cuore le batteva forte, ma non per la paura.")."""
+    old = {_norm(x).strip() for x in sentences(previous) if len(x.split()) >= 6}
     out, seen = [], set()
     for p in paragraphs(text):
         lines = [ln for ln in p.splitlines() if not META_LINE.match(ln)]
         p = " ".join(ln.strip() for ln in lines).strip()
         p = re.sub(r"\*\*(.+?)\*\*", r"\1", p)
         p = re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"\1", p)
+        if old:
+            p = " ".join(x for x in re.split(r"(?<=[.!?…])\s+", p) if _norm(x).strip() not in old).strip()
         if not p:
             continue
         key = _norm(p)
@@ -148,12 +156,13 @@ def check(text: str) -> dict:
     long_paras = sum(1 for p in paras if len(p.split()) > 130)
     dialogue = sum(1 for p in paras if re.search(r"[«»“”\"]|^\s*[—–-]\s", p))
     dialogue_ratio = round(dialogue / max(1, len(paras)), 2)
-    # parole di contenuto ripetute troppo spesso (oltre 6 volte ogni 1000 parole)
+    # parole di contenuto ripetute troppo spesso (oltre 5 volte ogni 1000 parole, minimo 4 in una scena breve;
+    # in prova vera "si inginocchio" tornava 6 volte in 500 parole)
     counts: dict[str, int] = {}
     for w in re.findall(r"[a-zà-ù']{5,}", t):
         if w not in STOP:
             counts[w] = counts.get(w, 0) + 1
-    limit = max(6, int(6 * nwords / 1000))
+    limit = max(4, int(5 * nwords / 1000))
     repeated = sorted((w for w, n in counts.items() if n > limit), key=lambda w: -counts[w])[:5]
     starts = [s.split()[0].lower() for s in sents]
     same_start = sum(1 for i in range(2, len(starts)) if starts[i] == starts[i - 1] == starts[i - 2])
@@ -166,14 +175,14 @@ def check(text: str) -> dict:
         problems.append(f"frasi troppo lunghe (in media {avg_sentence} parole): spezzale")
     if long_paras:
         problems.append(f"{long_paras} paragrafi troppo lunghi: dividili")
-    if nwords > 600 and dialogue_ratio < 0.12:
+    if nwords > 400 and dialogue_ratio < 0.12:
         problems.append("quasi nessun dialogo: fai parlare i personaggi")
     if repeated:
         problems.append("parole ripetute troppe volte: " + ", ".join(repeated))
     if same_start >= 2:
         problems.append("troppe frasi di fila che iniziano allo stesso modo")
     score = max(0, 100 - 12 * len(cliches) - 4 * len(telling) - 8 * long_paras - 6 * len(repeated) - 5 * same_start
-                - (15 if nwords > 600 and dialogue_ratio < 0.12 else 0) - max(0, int((avg_sentence - 20) * 2)))
+                - (15 if nwords > 400 and dialogue_ratio < 0.12 else 0) - max(0, int((avg_sentence - 20) * 2)))
     return {
         "score": score,
         "problems": problems,

@@ -28,7 +28,8 @@ lunghe e dettagliate ma scorrevoli, come i romanzi commerciali di successo.
   dialoghi frequenti, frasi e paragrafi brevi, dettagli concreti. Ogni scena viene misurata (frasi fatte, emozioni
   nominate, frasi e paragrafi troppo lunghi, parole ripetute, assenza di dialogo) e, se serve, ripassata una volta
   con l'elenco preciso dei problemi; il ripasso si tiene solo se migliora. Tolte le frasi di servizio del modello
-  ("Ecco la scena", titoli, paragrafi doppi).
+  ("Ecco la scena", titoli, paragrafi doppi) e le frasi ricopiate dalla scena prima (in prova vera qwen3:8b ripeteva
+  "Il cuore le batteva forte, ma non per la paura" in due scene e lo stesso gesto sei volte in una pagina).
 
 ### Fumetti
 - Nelle vignette con piu personaggi il modello sa quanti ne deve disegnare ("exactly two people", e nel negativo

@@ -943,7 +943,8 @@ def write_chapter(pid, node_id, model=None, extra_instructions=""):
             + extra_instructions
         )
         scene = book_style.clean(
-            ai.text(system, prompt, project_id=pid, model=model, temperature=0.85, timeout=2400, num_ctx=16384)
+            ai.text(system, prompt, project_id=pid, model=model, temperature=0.85, timeout=2400, num_ctx=16384),
+            previous=so_far,
         )
         if words(scene) < per * 0.5 and words(scene) >= 50:
             more = book_style.clean(

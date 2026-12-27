@@ -57,7 +57,8 @@ def test_chapter_written_scene_by_scene_with_hook(project, fake_llm, monkeypatch
     assert "TESTO GIA SCRITTO DEL CAPITOLO" in scenes[1] and "REGOLE DI STILE" in scenes[0]
     text = book.chapter(pid, c1["id"])["text"]
     assert r["words"] == book.words(text) and r["words"] > 900 and "style" in r
-    assert not any("CORREGGI SOLO QUESTI PROBLEMI" in g["messages"][-1]["content"] for g in gens)
+    # il testo finto ripete le stesse parole e non ha dialoghi: ogni scena viene ripassata con l'elenco dei problemi
+    assert sum("CORREGGI SOLO QUESTI PROBLEMI" in g["messages"][-1]["content"] for g in gens) == 3
     # scena con difetti: un ripasso mirato con l'elenco dei problemi, tenuto solo se non peggiora
     monkeypatch.setattr(book_style, "needs_revision", lambda rep: True)
     before = len(fake_llm.calls)
@@ -162,3 +163,11 @@ def test_missing_chapters_are_planned_and_planner_unloaded(project, fake_llm, mo
     plans = [c for c in fake_llm.calls if c.get("model") == "gpt-oss:20b"]
     assert plans and all(c.get("keep_alive") == 0 for c in plans)
     assert any("dal capitolo 2 al 3 di 3" in c["messages"][-1]["content"] for c in plans), [c["messages"][-1]["content"][-300:] for c in plans]
+
+
+def test_sentences_copied_from_earlier_scenes_are_removed():
+    prev = "Il cuore le batteva forte, ma non per la paura. Poi usci."
+    new = "Si inginocchio. Il cuore le batteva forte, ma non per la paura. Trovo la chiave sotto il cestino di lino."
+    assert book_style.clean(new, previous=prev) == "Si inginocchio. Trovo la chiave sotto il cestino di lino."
+    r = book_style.check(("Si inginocchio davanti alla porta e ascolto. " * 5) + "Parole " * 420)
+    assert "inginocchio" in r["repeated_words"] and any("dialogo" in x for x in r["problems"])
