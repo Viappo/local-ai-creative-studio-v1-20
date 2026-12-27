@@ -451,13 +451,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
-      - name: Ollama e modelli ammessi (qwen3:8b, nomic-embed-text)
+      - name: Ollama e modelli ammessi (qwen3:8b per la prosa, gpt-oss:20b per la trama, nomic-embed-text)
         run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost || true
           curl -fsSL https://ollama.com/install.sh | sh
           curl -s http://127.0.0.1:11434/api/version || (nohup ollama serve > /tmp/ollama.log 2>&1 &)
           for i in $(seq 1 30); do curl -s http://127.0.0.1:11434/api/version && break; sleep 2; done
           ollama pull qwen3:8b
+          ollama pull gpt-oss:20b
           ollama pull nomic-embed-text
+          df -h / | tail -1; free -g | head -2
       - name: Prova libro
         run: python -u tools/ci_book.py libro.md
       - uses: actions/upload-artifact@v4

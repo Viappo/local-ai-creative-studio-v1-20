@@ -91,6 +91,8 @@ class OllamaProvider(Provider):
                 if v is not None
             },
         }
+        if str(model).startswith("gpt-oss"):
+            payload["think"] = "low"  # gpt-oss non spegne il ragionamento: al minimo, per non allungare i tempi
         if cap in ("text.structured", "vision.structured"):
             payload["format"] = job["schema"]
         data = self._post("/api/chat", payload, job.get("timeout", 900))

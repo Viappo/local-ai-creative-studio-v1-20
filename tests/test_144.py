@@ -114,3 +114,28 @@ def test_long_book_is_planned_in_pieces(project, fake_llm):
     chs = book.chapters(p["id"])
     assert chs[6]["beats"][0] == "beat 6.1" and len({c["part_id"] for c in chs}) == 2
     assert "Domanda centrale: Chi ha scritto la lettera?" in book.meta(p["id"])["premise"]
+
+
+def test_plot_planned_by_gpt_oss_when_installed_with_fallback(project, fake_llm, monkeypatch):
+    from backend.app import providers
+
+    monkeypatch.setattr(type(providers.ollama()), "installed_models", lambda self: ["qwen3:8b", "gpt-oss:20b"])
+    assert book.plan_model() == "gpt-oss:20b"
+    p = project(kind="book", title="Il faro", concept="x", style="thriller")
+    book.architect(p["id"], chapters_count=3, parts_count=1)
+    arch = [c for c in fake_llm.calls if "Progetta il romanzo" in c["messages"][-1]["content"]]
+    assert arch[-1]["model"] == "gpt-oss:20b"
+    # se il modello grande non ce la fa (memoria, tempo) la trama la progetta il modello normale
+    real = fake_llm.execute
+
+    def boom(job):
+        if job.get("model") == "gpt-oss:20b":
+            raise RuntimeError("out of memory")
+        return real(job)
+
+    monkeypatch.setattr(fake_llm, "execute", boom)
+    p2 = project(kind="book", title="Il faro 2", concept="x", style="thriller")
+    book.architect(p2["id"], chapters_count=3, parts_count=1)
+    assert len(book.chapters(p2["id"])) == 3
+    monkeypatch.setattr(type(providers.ollama()), "installed_models", lambda self: ["qwen3:8b"])
+    assert book.plan_model() == "qwen3:8b"

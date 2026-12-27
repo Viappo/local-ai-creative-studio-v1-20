@@ -34,7 +34,15 @@ ARCH_RULES = (
     "una posta in gioco chiara e personale, una scadenza o un pericolo che si avvicina, capitoli brevi che alternano i "
     "punti di vista, un colpo di scena a meta libro che cambia il senso di quanto letto, una crisi prima del finale e un "
     "finale che risolve la domanda centrale in modo sorprendente ma inevitabile. Ogni capitolo ha un gancio finale e "
-    "rivela qualcosa di nuovo. Semina indizi che tornano piu avanti. Niente capitoli di sola transizione."
+    "rivela qualcosa di nuovo. Semina indizi che tornano piu avanti. Niente capitoli di sola transizione. "
+    "Il mistero centrale si risolve solo nel finale."
+)
+
+# 1.44: in prova vera qwen3:8b ripeteva la stessa frase in descrizione, motivazione, stato iniziale e arco e la
+# scaletta di 3 capitoli superava i 5.000 token. Campi brevi = scaletta in minuti invece che in mezz'ora.
+CONCISE = (
+    "SCRIVI CONCISO: ogni campo e una sola frase breve e precisa (massimo 25 parole), senza ripetere in un campo "
+    "quello che hai gia scritto in un altro; da 3 a 5 personaggi principali, da 2 a 4 sottotrame, ogni beat una frase."
 )
 
 CLICHES = (

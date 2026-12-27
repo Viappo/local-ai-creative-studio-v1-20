@@ -510,6 +510,7 @@ ARCH_SCHEMA = {
         "central_question": {"type": "string"},
         "characters": {
             "type": "array",
+            "maxItems": 6,
             "items": {
                 "type": "object",
                 "properties": {
@@ -526,6 +527,7 @@ ARCH_SCHEMA = {
         },
         "subplots": {
             "type": "array",
+            "maxItems": 5,
             "items": {
                 "type": "object",
                 "properties": {
@@ -553,7 +555,7 @@ ARCH_SCHEMA = {
                                 "conflict": {"type": "string"},
                                 "outcome": {"type": "string"},
                                 "time_label": {"type": "string"},
-                                "beats": {"type": "array", "items": {"type": "string"}},
+                                "beats": {"type": "array", "maxItems": 6, "items": {"type": "string"}},
                                 "reveal": {"type": "string"},
                                 "hook": {"type": "string"},
                                 "subplots": {"type": "array", "items": {"type": "string"}},
@@ -614,17 +616,28 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
         "distribuiti nelle parti. Per ogni capitolo: titolo, POV (nome del personaggio), obiettivo, conflitto, esito, "
         "collocazione temporale, 3-6 beat concreti (scene con un'azione precisa, non riassunti), la rivelazione del capitolo "
         "(che cosa scopre il lettore), il gancio finale, sottotrame toccate, momenti d'arco. Indica anche la domanda "
-        f"centrale del romanzo. {book_style.ARCH_RULES} Tutto in italiano."
+        f"centrale del romanzo. {book_style.ARCH_RULES} {book_style.CONCISE} Tutto in italiano."
     )
     system = (
         "Sei uno Story Architect editoriale esperto di struttura narrativa e di romanzi commerciali di successo "
         "(thriller, avventura, fantasy): trame intriganti, colpi di scena preparati, ritmo serrato."
     )
-    if n <= BATCH:
-        data = ai.structured(system, prompt, ARCH_SCHEMA, project_id=pid, model=model, temperature=0.7,
-                             timeout=900 + 450 * n)
-    else:
-        data = _architect_batched(pid, prompt, system, n, parts_count, model)
+    planner = model or plan_model()
+
+    def plan(m):
+        if n <= BATCH:
+            return ai.structured(system, prompt, ARCH_SCHEMA, project_id=pid, model=m, temperature=0.7,
+                                 timeout=900 + 450 * n)
+        return _architect_batched(pid, prompt, system, n, parts_count, m)
+
+    try:
+        data = plan(planner)
+    except Exception:  # noqa: BLE001 - il modello grande non entra o e troppo lento: si progetta con quello normale
+        if model or planner == settings.get("models", "llm"):
+            raise
+        core.audit(pid, "book.architect_fallback", {"from": planner})
+        planner = settings.get("models", "llm")
+        data = plan(planner)
     total = sum(len(pt["chapters"]) for pt in data["parts"])
     if total == 0:
         raise InvalidInput("Il modello non ha prodotto capitoli: riprova o riduci la lunghezza")
@@ -640,6 +653,22 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
     memory.rebuild(pid)
     core.audit(pid, "book.architect", {"chapters": total, "parts": len(data["parts"])})
     return {"logline": data["logline"], "chapters": chapters(pid), "subplots": subplots(pid), "arcs": arcs(pid)}
+
+
+def plan_model() -> str:
+    """1.44: la trama la progetta gpt-oss:20b se e installato (tra i modelli ammessi e il piu bravo a costruire
+    misteri e colpi di scena; in prova vera qwen3:8b ripeteva gli stessi beat); la prosa resta al modello normale."""
+    chosen = (settings.get("models", "plan") or "").strip() if isinstance(settings.get("models"), dict) else ""
+    if chosen in settings.ALLOWED_OLLAMA_MODELS:
+        return chosen
+    from . import providers
+
+    try:
+        if any(m.startswith("gpt-oss:20b") for m in providers.ollama().installed_models()):
+            return "gpt-oss:20b"
+    except Exception:  # noqa: BLE001
+        pass
+    return settings.get("models", "llm")
 
 
 # 1.44: un romanzo lungo si progetta a pezzi. In una sola risposta (24 capitoli con beat, rivelazioni e ganci) il
@@ -665,7 +694,7 @@ def _architect_batched(pid, prompt, system, n, parts_count, model):
         + f"Progetta il romanzo (la scaletta dei {n} capitoli la scriverai dopo): logline, premessa, domanda centrale, "
         f"personaggi principali con arco (stato iniziale e finale), sottotrame (ognuna con il numero del capitolo, da 1 a "
         f"{n}, in cui si risolve), i titoli delle {parts_count} parti e la trama atto per atto (inizio, colpo di scena a "
-        f"meta, crisi, finale) in poche frasi ciascuno. {book_style.ARCH_RULES} Tutto in italiano.",
+        f"meta, crisi, finale) in poche frasi ciascuno. {book_style.ARCH_RULES} {book_style.CONCISE} Tutto in italiano.",
         BIBLE_SCHEMA,
         project_id=pid,
         model=model,
@@ -689,7 +718,7 @@ def _architect_batched(pid, prompt, system, n, parts_count, model):
             "continuano quelli gia progettati. Per ogni capitolo: titolo, POV (nome del personaggio), obiettivo, "
             "conflitto, esito, collocazione temporale, 3-6 beat concreti (scene con un'azione precisa, non riassunti), "
             "la rivelazione del capitolo, il gancio finale, sottotrame toccate, momenti d'arco. "
-            f"{book_style.ARCH_RULES} Tutto in italiano.",
+            f"{book_style.ARCH_RULES} {book_style.CONCISE} Tutto in italiano.",
             CHAPTERS_SCHEMA,
             project_id=pid,
             model=model,

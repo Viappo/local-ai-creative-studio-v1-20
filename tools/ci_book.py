@@ -29,10 +29,12 @@ p = core.create_project(
 )
 pid = p["id"]
 book.save_meta(pid, {"target_words": 7500, "genre": "thriller", "audience": "adulti"})
+print("modello della trama:", book.plan_model(), "- modello della prosa:", settings.get("models", "llm"))
 t0 = time.time()
 arch = book.architect(pid, chapters_count=3, parts_count=1)
 t_arch = time.time() - t0
-print(f"SCALETTA in {t_arch:.0f} s")
+fb = core.one("SELECT details_json FROM audit_events WHERE project_id=? AND event='book.architect_fallback'", (pid,))
+print(f"SCALETTA in {t_arch:.0f} s" + (" (ripiego sul modello normale)" if fb else ""))
 print("logline:", arch["logline"])
 print("premessa:", book.meta(pid)["premise"])
 for c in book.chapters(pid):

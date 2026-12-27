@@ -15,6 +15,12 @@ lunghe e dettagliate ma scorrevoli, come i romanzi commerciali di successo.
 - **Romanzi lunghi progettati a pezzi.** Prima la bibbia del romanzo (personaggi, sottotrame, trama per atti), poi la
   scaletta 6 capitoli alla volta, ognuna con i capitoli gia progettati davanti. In una sola risposta il modello locale
   doveva scrivere 15-20 mila token: con la prova vera sulla CPU la scaletta ha superato i 30 minuti e si e fermata.
+- **Scaletta concisa.** In prova vera qwen3:8b ripeteva la stessa frase in descrizione, motivazione, stato iniziale
+  e arco del personaggio: ora ogni campo e una frase breve, con limiti al numero di personaggi, sottotrame e beat.
+  Il mistero centrale si risolve solo nel finale (in prova si chiudeva gia al capitolo 2).
+- **La trama la progetta gpt-oss:20b**, se e installato (e tra i modelli ammessi): costruisce misteri e colpi di
+  scena meglio di qwen3:8b, che resta per la prosa. Se il modello grande non entra in memoria o non risponde, la
+  scaletta la fa da solo qwen3:8b. Si puo scegliere in impostazioni (modello "plan").
 - **Regole di stile e controllo misurabile** (nuovo `book_style.py`): apertura nel vivo, mostrare invece di spiegare,
   dialoghi frequenti, frasi e paragrafi brevi, dettagli concreti. Ogni scena viene misurata (frasi fatte, emozioni
   nominate, frasi e paragrafi troppo lunghi, parole ripetute, assenza di dialogo) e, se serve, ripassata una volta
