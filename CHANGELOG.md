@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.44.0 - 27 dicembre 2026 - Romanzi che si leggono d'un fiato, vignette senza personaggi in piu
+
+Stefano (27 dicembre): animazioni professionali, fumetti come quelli in libreria, libri completi con trame intriganti,
+lunghe e dettagliate ma scorrevoli, come i romanzi commerciali di successo.
+
+### Libri
+- **Capitoli scritti scena per scena.** Prima il modello locale scriveva un capitolo intero in una volta e si fermava
+  molto prima della lunghezza chiesta, riassumendo. Ora ogni beat della scaletta e una scena di 350-900 parole scritta
+  con il seguito del testo gia scritto: il capitolo arriva alla lunghezza prevista ed e pieno di azione e dialoghi.
+- **Trama da romanzo commerciale.** La scaletta ha una domanda centrale, per ogni capitolo la rivelazione e il gancio
+  finale, colpo di scena a meta libro, crisi prima del finale, indizi seminati; capitoli piu brevi e incalzanti (circa
+  2.500 parole: 24 capitoli per 60.000 parole).
+- **Regole di stile e controllo misurabile** (nuovo `book_style.py`): apertura nel vivo, mostrare invece di spiegare,
+  dialoghi frequenti, frasi e paragrafi brevi, dettagli concreti. Ogni scena viene misurata (frasi fatte, emozioni
+  nominate, frasi e paragrafi troppo lunghi, parole ripetute, assenza di dialogo) e, se serve, ripassata una volta
+  con l'elenco preciso dei problemi; il ripasso si tiene solo se migliora. Tolte le frasi di servizio del modello
+  ("Ecco la scena", titoli, paragrafi doppi).
+
+### Fumetti
+- Nelle vignette con piu personaggi il modello sa quanti ne deve disegnare ("exactly two people", e nel negativo
+  "extra person, crowd"): con due volti fissi in CI il 26 dicembre compariva un terzo uomo. Le scene di folla
+  (mercato, battaglia) restano libere.
+
+### Animazione
+- Per i film d'animazione la descrizione del movimento chiede i principi dell'animazione da lungometraggio
+  (anticipazione, follow-through, espressioni leggibili, movimento fluido) invece del realismo fotografico.
+
+### Prove
+- Nuovo lavoro CI `libro-vero`: scaletta di un thriller e primo capitolo con qwen3:8b vero (CPU), stampati nel log.
+
 ## 1.43.1 - 26 dicembre 2026 - Prove con i modelli veri: LTX-Video e volti fissi
 
 Seguito della 1.43.0, con le prove che mancavano fatte con i modelli veri (GitHub, Windows, CPU).

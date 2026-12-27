@@ -26,6 +26,16 @@ NEGATIVE = ("worst quality, low quality, inconsistent motion, jittery, flickerin
             "deformed face, extra limbs, blurry, frozen, static image, slideshow, watermark, text, subtitles")
 
 
+# 1.44: per i film d'animazione i principi dell'animazione da lungometraggio invece del realismo fotografico
+ANIMATED = ("Feature animation quality: clear anticipation and follow-through in every gesture, appealing expressive "
+            "faces with readable emotions, smooth fluid motion, squash and stretch kept subtle, consistent character "
+            "design and proportions, soft cinematic lighting.")
+
+
+def _animated(style: str) -> bool:
+    return any(w in (style or "").lower() for w in ("animat", "cartoon", "pixar", "cel shad"))
+
+
 def template(shot: dict, style: str = "") -> str:
     """Senza LLM: frase costruita dalla grammatica dell'inquadratura."""
     what = (shot.get("prompt") or shot.get("description") or "").strip().rstrip(".")
@@ -42,6 +52,7 @@ def template(shot: dict, style: str = "") -> str:
         "gesture as they act; hair and clothes move with their motion and the air.",
         (CAMERA.get(shot.get("movement") or "", "The camera moves slowly and smoothly") + "."),
         f"{style.strip().rstrip('.')}." if style.strip() else "",
+        ANIMATED if _animated(style) else
         "Realistic motion and physics, consistent faces and proportions, cinematic lighting.",
     ]
     return " ".join(b for b in bits if b)
@@ -60,7 +71,10 @@ def for_shot(pid, shot: dict, style: str = "") -> str:
             "action in one sentence, then the specific movements and gestures of each character (body, head, hands, "
             "facial expression, lips if they speak), how hair, clothes and the environment move (wind, light, "
             f"particles), then the camera: '{camera or 'slow smooth camera move'}'. Describe only what happens in "
-            "these 4 seconds starting from the frame. Realistic, natural motion. No lists, no text on screen.",
+            "these 4 seconds starting from the frame. "
+            + ("Feature-animation acting: anticipation, follow-through, expressive faces. " if _animated(style)
+               else "Realistic, natural motion. ")
+            + "No lists, no text on screen.",
             schema,
             project_id=pid,
             timeout=180,  # e solo un aiuto: se il modello e lento si usa il modello fisso, senza fermare il film
@@ -70,7 +84,8 @@ def for_shot(pid, shot: dict, style: str = "") -> str:
         text = ""
     if len(text) < 40:
         return template(shot, style)
-    return text + (f" {style.strip().rstrip('.')}." if style.strip() and style.strip()[:30] not in text else "")
+    text += f" {style.strip().rstrip('.')}." if style.strip() and style.strip()[:30] not in text else ""
+    return text + (f" {ANIMATED}" if _animated(style) and "Feature animation" not in text else "")
 
 
 def cached(pid, shot: dict, style: str = "") -> str:

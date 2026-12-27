@@ -366,7 +366,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prova: [identita, ltx]
+        prova: [identita]  # ltx gia provato il 26 dic (Collaudo-1.43.1)
     env:
       LACS_HOME: C:\lacs-home
       PYTHONUTF8: "1"
@@ -432,3 +432,36 @@ jobs:
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
             Get-Content C:\lacs-home\logs\comfyui.log -Tail 40 -ErrorAction SilentlyContinue
           }
+
+  libro-vero:
+    # Prova vera del libro con il modello locale (qwen3:8b su CPU): scaletta di un thriller e primo capitolo scritto
+    # scena per scena. Informativa: stampa scaletta, capitolo e misure dello stile.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 150
+    env:
+      LACS_HOME: /tmp/lacs-home
+      OLLAMA_URL: http://127.0.0.1:11434
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Dipendenze
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Ollama e modelli ammessi (qwen3:8b, nomic-embed-text)
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          for i in 1 2 3 4 5 6 7 8 9 10; do curl -s http://127.0.0.1:11434/api/version && break; sleep 3; done
+          ollama pull qwen3:8b
+          ollama pull nomic-embed-text
+      - name: Prova libro
+        run: python -u tools/ci_book.py libro.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libro-vero
+          path: libro.md
+          if-no-files-found: ignore

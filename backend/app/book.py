@@ -10,7 +10,7 @@ import difflib
 import json
 import re
 
-from . import ai, core, dependencies, memory, settings, story
+from . import ai, book_style, core, dependencies, memory, settings, story
 from .errors import Conflict, InvalidInput, NotFound
 
 ACTIVE = "status NOT IN ('stale','archived')"
@@ -160,6 +160,8 @@ def _chapter_view(n, part, with_text):
         "outcome": c.get("outcome", ""),
         "brief": c.get("brief", ""),
         "beats": c.get("beats", []),
+        "reveal": c.get("reveal") or "",
+        "hook": c.get("hook") or "",
         "time_label": c.get("time_label", ""),
         "summary": c.get("summary", ""),
         "words": words(c.get("text", "")),
@@ -214,6 +216,8 @@ CHAPTER_FIELDS = (
     "time_label",
     "target_words",
     "subplots",
+    "reveal",
+    "hook",
 )
 
 
@@ -503,6 +507,7 @@ ARCH_SCHEMA = {
     "properties": {
         "logline": {"type": "string"},
         "premise": {"type": "string"},
+        "central_question": {"type": "string"},
         "characters": {
             "type": "array",
             "items": {
@@ -549,6 +554,8 @@ ARCH_SCHEMA = {
                                 "outcome": {"type": "string"},
                                 "time_label": {"type": "string"},
                                 "beats": {"type": "array", "items": {"type": "string"}},
+                                "reveal": {"type": "string"},
+                                "hook": {"type": "string"},
                                 "subplots": {"type": "array", "items": {"type": "string"}},
                                 "arc_moments": {
                                     "type": "array",
@@ -567,6 +574,8 @@ ARCH_SCHEMA = {
                                 "outcome",
                                 "time_label",
                                 "beats",
+                                "reveal",
+                                "hook",
                                 "subplots",
                                 "arc_moments",
                             ],
@@ -577,7 +586,7 @@ ARCH_SCHEMA = {
             },
         },
     },
-    "required": ["logline", "premise", "characters", "subplots", "parts"],
+    "required": ["logline", "premise", "central_question", "characters", "subplots", "parts"],
 }
 
 
@@ -592,7 +601,7 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
             hint="Usa force=true (viene creato prima un backup) oppure modifica la struttura a mano.",
         )
     m = meta(pid)
-    n = chapters_count or max(6, min(40, round((m["target_words"] or 60000) / 3500)))
+    n = chapters_count or max(6, min(40, round((m["target_words"] or 60000) / 2500)))
     s = story.get(pid)
     known = "; ".join(f"{c['name']} ({c['role']}): {c['description']}" for c in s["characters"]) or "(da creare)"
     prompt = (
@@ -603,10 +612,13 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
         f"Progetta il romanzo: logline, premessa, personaggi principali con arco (stato iniziale e finale), sottotrame "
         f"(ognuna con il numero del capitolo, da 1 a {n}, in cui si risolve), e la scaletta di esattamente {n} capitoli "
         "distribuiti nelle parti. Per ogni capitolo: titolo, POV (nome del personaggio), obiettivo, conflitto, esito, "
-        "collocazione temporale, 3-6 beat concreti, sottotrame toccate, momenti d'arco. Tutto in italiano."
+        "collocazione temporale, 3-6 beat concreti (scene con un'azione precisa, non riassunti), la rivelazione del capitolo "
+        "(che cosa scopre il lettore), il gancio finale, sottotrame toccate, momenti d'arco. Indica anche la domanda "
+        f"centrale del romanzo. {book_style.ARCH_RULES} Tutto in italiano."
     )
     data = ai.structured(
-        "Sei uno Story Architect editoriale esperto di struttura narrativa.",
+        "Sei uno Story Architect editoriale esperto di struttura narrativa e di romanzi commerciali di successo "
+        "(thriller, avventura, fantasy): trame intriganti, colpi di scena preparati, ritmo serrato.",
         prompt,
         ARCH_SCHEMA,
         project_id=pid,
@@ -622,7 +634,10 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
 
         backup.create(kind="pre_architect", project_id=pid, include_assets=False)
     _apply_architecture(pid, data)
-    save_meta(pid, {"logline": data["logline"], "premise": data["premise"]})
+    premise = data["premise"]
+    if (data.get("central_question") or "").strip():
+        premise = f"{premise}\n\nDomanda centrale: {data['central_question'].strip()}"
+    save_meta(pid, {"logline": data["logline"], "premise": premise})
     memory.rebuild(pid)
     core.audit(pid, "book.architect", {"chapters": total, "parts": len(data["parts"])})
     return {"logline": data["logline"], "chapters": chapters(pid), "subplots": subplots(pid), "arcs": arcs(pid)}
@@ -655,7 +670,7 @@ def _apply_architecture(pid, data):
             content = {
                 **{
                     f: ch.get(f)
-                    for f in ("title", "pov", "goal", "conflict", "outcome", "time_label", "beats", "subplots")
+                    for f in ("title", "pov", "goal", "conflict", "outcome", "time_label", "beats", "subplots", "reveal", "hook")
                 },
                 "brief": f"{ch['goal']} / {ch['conflict']} / {ch['outcome']}",
                 "target_words": per,
@@ -764,34 +779,93 @@ def write_chapter(pid, node_id, model=None, extra_instructions=""):
         for b in json.loads(a["beats_json"] or "[]"):
             if b.get("chapter_node_id") == node_id:
                 arc_lines.append(f"{a['character_name']}: {b['change']}")
-    beats = "\n".join(f"- {b}" for b in ch["beats"]) or f"- {ch['brief'] or ch['title']}"
-    prompt = (
+    beat_list = [b for b in ch["beats"] if str(b).strip()] or [ch["brief"] or ch["title"]]
+    beats = "\n".join(f"- {b}" for b in beat_list)
+    header = (
         f"ROMANZO: {p['title']} - {m['logline'] or p['concept']}\nGENERE/STILE: {m['genre'] or p['style']}\n"
         f"PUNTO DI VISTA: {POV_MODES.get(m['pov_mode'])}{' - POV del capitolo: ' + ch['pov'] if ch['pov'] else ''}\n"
         f"TEMPO VERBALE: {m['tense']}\nPUBBLICO: {m['audience']}\n\n{writer.canon_context(pid, ch['brief'] or ch['title'])}\n\n"
         f"CAPITOLI PRECEDENTI:\n{chr(10).join(prev) or '(questo e il primo capitolo)'}\n\n"
         f"CAPITOLO {ch['number']} di {len(chs)}: {ch['title']}\nOBIETTIVO: {ch['goal']}\nCONFLITTO: {ch['conflict']}\nESITO: {ch['outcome']}\n"
         f"QUANDO: {ch['time_label']}\nBEAT DA COPRIRE IN ORDINE:\n{beats}\n"
+        + (f"RIVELAZIONE DEL CAPITOLO: {ch['reveal']}\n" if ch.get("reveal") else "")
+        + (f"GANCIO FINALE: {ch['hook']}\n" if ch.get("hook") else "")
         + (f"EVOLUZIONE DEI PERSONAGGI IN QUESTO CAPITOLO:\n{chr(10).join(arc_lines)}\n" if arc_lines else "")
         + (f"IL CAPITOLO SUCCESSIVO SARA: {nxt['title']} ({nxt['brief']}) - non anticiparlo.\n" if nxt else "")
-        + f"\nScrivi il capitolo completo, circa {target} parole, solo prosa narrativa in italiano, paragrafi separati da una riga vuota, "
-        "dialoghi con le virgolette caporali o i trattini secondo la convenzione italiana. Niente titolo, niente commenti. "
-        + extra_instructions
+        + f"\n{book_style.RULES}\n"
     )
-    text = ai.text(
-        "Sei un romanziere professionista. Rispetti rigorosamente canone, POV e beat.",
-        prompt,
-        project_id=pid,
-        model=model,
-        temperature=0.85,
-        timeout=2400,
-        num_ctx=16384,
-    ).strip()
-    text = re.sub(r"^#+\s.*\n+", "", text)  # rimuove eventuali titoli markdown
+    system = (
+        "Sei un romanziere professionista di narrativa commerciale: scrivi storie avvincenti e scorrevoli, ricche di "
+        "dettagli concreti, dialoghi vivi e tensione. Rispetti rigorosamente canone, POV e beat."
+    )
+    form = (
+        "Solo prosa narrativa in italiano, paragrafi separati da una riga vuota, dialoghi con le virgolette caporali o "
+        "i trattini secondo la convenzione italiana. Niente titoli, niente numeri di scena, niente commenti. "
+    )
+    # scena per scena: un modello locale scrive bene 500-900 parole alla volta, non un capitolo intero
+    plan = book_style.scenes(beat_list, target)
+    parts_out, reports = [], []
+    for k, (beat, per) in enumerate(plan):
+        last = k == len(plan) - 1
+        so_far = "\n\n".join(parts_out)
+        tail = so_far[-2500:]
+        prompt = (
+            header
+            + (f"\nTESTO GIA SCRITTO DEL CAPITOLO (ultime righe, continua da qui senza ripeterle):\n{tail}\n" if tail else "")
+            + f"\nORA SCRIVI LA SCENA {k + 1} di {len(plan)}: {beat}\n"
+            + f"Circa {per} parole. "
+            + ("Apri il capitolo nel vivo dell'azione. " if k == 0 else "")
+            + (book_style.HOOK_RULE + " " if last else "Non concludere il capitolo: la storia continua nella scena seguente. ")
+            + form
+            + extra_instructions
+        )
+        scene = book_style.clean(
+            ai.text(system, prompt, project_id=pid, model=model, temperature=0.85, timeout=2400, num_ctx=16384)
+        )
+        if words(scene) < per * 0.5 and words(scene) >= 50:
+            more = book_style.clean(
+                ai.text(
+                    system,
+                    header
+                    + f"\nSCENA {k + 1} di {len(plan)}: {beat}\nTESTO GIA SCRITTO DELLA SCENA:\n{scene[-2500:]}\n\n"
+                    f"Continua la scena da dove si interrompe, circa {per - words(scene)} parole, con dialoghi e dettagli. "
+                    + form,
+                    project_id=pid,
+                    model=model,
+                    temperature=0.85,
+                    timeout=2400,
+                    num_ctx=16384,
+                )
+            )
+            scene = scene + "\n\n" + more
+        rep = book_style.check(scene)
+        if book_style.needs_revision(rep) and words(scene) >= 150:
+            fixed = book_style.clean(
+                ai.text(
+                    "Sei un editor di narrativa commerciale: rendi la prosa piu viva e scorrevole senza cambiare la storia.",
+                    header
+                    + "\nCORREGGI SOLO QUESTI PROBLEMI:\n- "
+                    + "\n- ".join(rep["problems"])
+                    + "\nMantieni fatti, dialoghi importanti, ordine degli eventi e lunghezza. Restituisci solo il testo corretto.\n\n"
+                    f"TESTO DA REVISIONARE:\n{scene}",
+                    project_id=pid,
+                    model=model,
+                    temperature=0.6,
+                    timeout=2400,
+                    num_ctx=16384,
+                )
+            )
+            rep2 = book_style.check(fixed)
+            if words(fixed) >= 0.8 * words(scene) and rep2["score"] >= rep["score"]:
+                scene, rep = fixed, rep2
+        reports.append(rep)
+        parts_out.append(scene)
+    text = "\n\n".join(x for x in parts_out if x)
     if words(text) < 50:
         from .errors import ProviderError
 
         raise ProviderError("Il modello ha restituito un testo troppo breve: riprova o usa un modello piu grande")
+    style = book_style.check(text)
     meta_out = ai.structured(
         "Sei un editor attento alla continuita.",
         f"Capitolo:\n{text[:12000]}\n\nScrivi un riassunto di 3 frasi e i fatti canonici nuovi o confermati "
@@ -830,6 +904,8 @@ def write_chapter(pid, node_id, model=None, extra_instructions=""):
         "words": words(text),
         "target_words": target,
         "facts": len(meta_out["facts"]),
+        "scenes": len(plan),
+        "style": {k: style[k] for k in ("score", "problems", "avg_sentence_words", "dialogue_ratio")},
     }
 
 

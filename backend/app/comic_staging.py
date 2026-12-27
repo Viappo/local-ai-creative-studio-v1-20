@@ -203,6 +203,7 @@ def regionalize(graph: dict, staging: list[dict], looks: dict, shot_prompt: str,
                                    "inputs": {"conditioning_1": cur, "conditioning_2": [str(nid + 1), 0]}}
             cur, nid = [str(nid + 2), 0], nid + 3
         graph[k]["inputs"]["positive"] = cur
+    _fix_headcount(graph, k, enc, len(on), shot_prompt)
     ipa = next((i for i, v in graph.items() if v.get("class_type") in ("IPAdapterAdvanced", "IPAdapter")), None)
     if ipa and reference_name:
         s = slot(staging, reference_name)
@@ -225,6 +226,27 @@ def regionalize(graph: dict, staging: list[dict], looks: dict, shot_prompt: str,
             graph[k]["inputs"]["model"] = [str(nid + 1), 0]
             nid += 10
     return graph
+
+
+HEADCOUNT = {1: "solo, one person only", 2: "exactly two people, only two characters",
+             3: "exactly three people, only three characters"}
+EXTRA_NEG = "extra person, third person, extra people, background people, crowd, duplicate character, cloned face"
+CROWD_WORDS = ("crowd", "people", "soldiers", "army", "villagers", "group", "folla", "gente", "market", "battle")
+
+
+def _fix_headcount(graph: dict, k: str, enc: dict, n: int, shot_prompt: str) -> None:
+    """Quanti personaggi ci sono, detto al modello: con due volti fissi in CI (26 dic) compariva un terzo uomo.
+    Se la scena prevede una folla (mercato, battaglia...) non si tocca nulla."""
+    if n not in HEADCOUNT or any(w in (shot_prompt or "").lower() for w in CROWD_WORDS):
+        return
+    t = enc["inputs"].get("text", "")
+    if isinstance(t, str) and HEADCOUNT[n] not in t:
+        enc["inputs"]["text"] = f"{HEADCOUNT[n]}, {t}"
+    neg_ref = graph[k]["inputs"].get("negative")
+    neg = graph.get(str(neg_ref[0])) if isinstance(neg_ref, list) else None
+    if neg and neg.get("class_type") == "CLIPTextEncode" and isinstance(neg["inputs"].get("text"), str):
+        if "extra person" not in neg["inputs"]["text"]:
+            neg["inputs"]["text"] = f"{neg['inputs']['text']}, {EXTRA_NEG}".lstrip(", ")
 
 
 def looks_split(path) -> bool:
