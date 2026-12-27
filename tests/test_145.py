@@ -1,0 +1,98 @@
+"""1.45: il corto di Stefano usava immagini ferme e si bloccava al controllo finale (PC AMD, ComfyUI sulla CPU)."""
+import json
+from backend.app import comfy_runtime, ltx_video, model_manager, parallax, stages, video_qc
+from backend.app.media import PRESETS
+
+REAL_ENSURE = model_manager.ensure  # conftest lo sostituisce nei test: qui si prova quello vero
+
+
+def test_qc_checks_the_real_resolution_not_always_1080():
+    # film e animazioni escono a 1280x720: prima il QC li confrontava con 1920x1080 e bloccava la consegna
+    a = {"video": {"width": 1280, "height": 720, "fps": 24, "codec": "h264", "pix_fmt": "yuv420p"}}
+    preset = next(k for k, v in PRESETS.items() if tuple(v["size"]) == (1280, 720))
+    c = video_qc.check(a, preset, {})
+    assert not any("Risoluzione" in p for p in c.get("problems", []))
+    c = video_qc.check(a, "custom", {})
+    assert not any("Risoluzione" in p for p in c.get("problems", []))
+
+
+def test_ltx_runs_on_cpu_unless_gpu_only(monkeypatch):
+    monkeypatch.setattr(ltx_video, "workflow", lambda pid=None: {"nodes": {}})
+    monkeypatch.setattr(ltx_video, "_on_cpu", lambda: True)
+    monkeypatch.setattr(ltx_video, "_mode", lambda: "on")
+    assert ltx_video.limit_s() == ltx_video.SLOW_LIMIT_CPU_S
+    monkeypatch.setattr(ltx_video, "_mode", lambda: "gpu")
+    assert "CPU" in (ltx_video.unavailable_reason() or "")
+
+
+def test_establishing_shots_skip_ltx_on_cpu():
+    assert stages.establishing({"shot_size": "EWS", "dialogue": ""})
+    assert stages.establishing({"shot_size": "WS"})
+    assert not stages.establishing({"shot_size": "WS", "dialogue": "Andiamo!"})
+    assert not stages.establishing({"shot_size": "MCU", "dialogue": ""})
+
+
+def test_missing_models_are_downloaded_once(monkeypatch):
+    calls = []
+    monkeypatch.setattr(model_manager, "ensure", lambda cids, **k: calls.append(list(cids)) or [])
+    monkeypatch.setattr(parallax, "available", lambda: False)
+    monkeypatch.setattr(parallax, "_tried_download", False)
+    assert parallax.ensure_model() is False
+    assert parallax.ensure_model() is False
+    assert calls == [["depth-anything-v2-small"]]
+    monkeypatch.setattr(ltx_video, "workflow", lambda pid=None: None)
+    monkeypatch.setattr(ltx_video, "_mode", lambda: "on")
+    assert ltx_video.ensure_installed() == []
+    assert calls[-1] == ltx_video.COMPONENTS
+    monkeypatch.setattr(ltx_video, "_mode", lambda: "off")
+    n = len(calls)
+    ltx_video.ensure_installed()
+    assert len(calls) == n
+
+
+def test_ensure_offline_downloads_nothing(monkeypatch):
+    monkeypatch.setattr(model_manager.settings, "load", lambda: {"offline": True})
+    monkeypatch.setattr(model_manager, "install", lambda *a, **k: (_ for _ in ()).throw(AssertionError("download")))
+    err = REAL_ENSURE(["ltxv-2b-distilled"])
+    assert err and "offline" in err[0]
+
+
+def test_back_to_gpu_never_keeps_cpu_flag(tmp_path, monkeypatch):
+    lock = {"components": {"comfyui": {"backend": "rocm", "launch_args": comfy_runtime.BASE + ["--cpu"]}}}
+    monkeypatch.setattr(comfy_runtime, "_read", lambda: lock)
+    monkeypatch.setattr(comfy_runtime, "_write", lambda l: None)
+    comfy_runtime.set_level(1, "prova")
+    e = comfy_runtime.set_level(0, "torna")
+    assert "--cpu" not in e["launch_args"]
+
+
+def test_installer_replaces_cpu_torch_and_decodes_on_cpu_for_rx6000():
+    ps = open("installer/common.ps1", encoding="utf-8-sig").read()
+    assert "--reinstall-package torch" in ps
+    assert "'--cpu-vae'" in ps
+
+
+def test_book_bible_gives_voices_secrets_places_and_clues(fake_llm, project):
+    from backend.app import book
+
+    pid = project(kind="book", title="Il faro", concept="Una lettera", style="thriller")["id"]
+    book.save_meta(pid, {"target_words": 9000})
+    book.architect(pid, chapters_count=4, parts_count=1)
+    ch = book.chapters(pid)[0]
+    assert ch["location"] == "Faro di Capo Nero" and ch["clue"]
+    n = len(fake_llm.calls)
+    book.write_chapter(pid, ch["id"])
+    p = "\n".join(json.dumps(c.get("messages"), ensure_ascii=False) for c in fake_llm.calls[n:])
+    assert "Come parla: frasi corte" in p and "Segreto" in p
+    assert "DOVE: Faro di Capo Nero" in p and "INDIZIO DA SEMINARE" in p
+    assert "LUOGO Faro di Capo Nero" in p
+    assert "SOTTOTRAME DA FAR AVANZARE" in p
+
+
+def test_architect_keeps_only_the_chapters_asked():
+    from backend.app import book
+
+    data = {"parts": [{"title": "A", "chapters": [{"t": 1}, {"t": 2}]}, {"title": "B", "chapters": [{"t": 3}, {"t": 4}]}]}
+    out = book._trim_chapters(data, 3)
+    assert [len(p["chapters"]) for p in out["parts"]] == [2, 1]
+    assert len(book._trim_chapters(out, 1)["parts"]) == 1

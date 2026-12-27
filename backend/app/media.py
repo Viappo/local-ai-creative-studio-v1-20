@@ -531,8 +531,13 @@ def render(
     try:
         from . import video_qc
 
+        # 1.45: senza preset il controllo si fa sulla risoluzione davvero prodotta. Prima si confrontava sempre con
+        # 1920x1080 mentre film e animazioni escono a 1280x720: sul PC di Stefano ogni consegna del corto si bloccava
+        # con "Risoluzione 1280x720 diversa dal preset 1920x1080" (export del 18 e del 27 dicembre).
+        qc_preset = preset or next((k for k, v in PRESETS.items() if tuple(v["size"]) == (int(width), int(height))),
+                                   "custom")
         d["qc"] = video_qc.run(
-            pid, f, preset or "web1080", d["id"], {"duration_s": length, "fps": fps, "audio_required": require_audio}
+            pid, f, qc_preset, d["id"], {"duration_s": length, "fps": fps, "audio_required": require_audio}
         )
     except Exception as e:  # noqa: BLE001 - il master resta valido anche se il QC non gira
         d["qc"] = {"status": "skipped", "error": getattr(e, "message", str(e))}

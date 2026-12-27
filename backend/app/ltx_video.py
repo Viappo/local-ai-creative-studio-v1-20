@@ -23,6 +23,10 @@ from . import assets, comfy_runtime, comic_batch, core, motion, providers, setti
 WORKFLOW = "video_ltxv_2b_i2v"
 FPS = 24
 SLOW_LIMIT_S = 1800  # un'inquadratura oltre 30 minuti: il resto del film con i fotogrammi chiave
+# 1.45: anche sulla CPU (fisso RX 6600 senza GPU vista da PyTorch). In CI: 15 minuti per inquadratura a 640x384 su
+# 4 core; i personaggi si muovono davvero. Oltre 40 minuti per inquadratura si torna alla camera in profondita.
+SLOW_LIMIT_CPU_S = 2400
+COMPONENTS = ["ltxv-2b-distilled", "t5xxl-fp8"]
 NEGATIVE = "worst quality, inconsistent motion, blurry, jittery, distorted, watermark, text"
 
 
@@ -35,12 +39,35 @@ def workflow(pid=None) -> dict | None:
 
 
 def _mode() -> str:
-    """Impostazione video > ltx: 'on' (predefinita: con la GPU), 'always' (anche sulla CPU e anche se lento), 'off'."""
+    """Impostazione video > ltx: 'on' (predefinita: GPU e anche CPU, finche non e troppo lento), 'gpu' (solo con la
+    GPU), 'always' (sempre, anche se lento), 'off'."""
     return str(settings.get("video", "ltx") or "on").lower()
 
 
 def _on_cpu() -> bool:
     return comic_batch.comfy_backend() == "cpu" or comfy_runtime.level() >= 2
+
+
+HYBRID_FROM = 1.6  # oltre questo rallentamento si passa alla ripresa mista (movimento vero + camera in profondita)
+HYBRID_SLOW = 1.25
+
+
+def _parallax_tail(pid, shot: dict, last_clip: Path, seconds: float, tmp: Path) -> Path | None:
+    from . import parallax
+
+    if seconds < 0.5 or not parallax.ensure_model():
+        return None
+    try:
+        last = _last_frame(pid, last_clip, shot["ordinal"], 9)
+        dep = core.one("SELECT path FROM assets WHERE id=?", (parallax.depth_asset(pid, last),))
+        a = core.one("SELECT path FROM assets WHERE id=?", (last,))
+        out = tmp / "coda.mp4"
+        mv = shot.get("movement") or "dolly_in"
+        parallax.render(core.resolve(a["path"]), core.resolve(dep["path"]), "dolly_in" if mv == "static" else mv,
+                        max(FPS // 2, int(round(seconds * FPS))), out, strength=0.6)
+        return out
+    except Exception:  # noqa: BLE001 - senza coda si rallenta come prima
+        return None
 
 
 def _state_file() -> Path:
@@ -88,16 +115,29 @@ def unavailable_reason(pid=None) -> str | None:
         return "LTX-Video non installato (AGGIORNA.bat, profilo VIDEO): inquadrature con i fotogrammi chiave animati"
     if mode == "always":
         return None
-    if _on_cpu():
-        return "ComfyUI lavora sulla CPU: LTX-Video sarebbe troppo lento, inquadrature con i fotogrammi chiave animati"
+    if _on_cpu() and mode == "gpu":
+        return "ComfyUI lavora sulla CPU e LTX-Video e impostato solo per la GPU: camera in profondita"
     st = state()
-    if (st.get("avg_s") or 0) > SLOW_LIMIT_S and st.get("backend") == comic_batch.comfy_backend():
+    if (st.get("avg_s") or 0) > limit_s() and st.get("backend") == comic_batch.comfy_backend():
         return (f"LTX-Video troppo lento su questo PC (in media {st['avg_s'] / 60:.0f} min per inquadratura): "
                 "fotogrammi chiave animati. Per riprovarlo: Impostazioni, video > ltx = always")
     if int(st.get("failures") or 0) >= 2:
         return (f"LTX-Video si e fermato due volte di fila ({(st.get('last_error') or '')[:120]}): fotogrammi chiave "
                 "animati. Si riprova da solo dopo un aggiornamento o con video > ltx = always")
     return None
+
+
+def limit_s() -> int:
+    return SLOW_LIMIT_CPU_S if _on_cpu() else SLOW_LIMIT_S
+
+
+def ensure_installed(pid=None) -> list[str]:
+    """1.45: se LTX-Video manca lo scarica (circa 11 GB, una volta sola) prima di girare il film."""
+    if _mode() == "off" or workflow(pid) is not None:
+        return []
+    from . import model_manager
+
+    return model_manager.ensure(COMPONENTS)
 
 
 def available(pid=None) -> bool:
@@ -165,6 +205,14 @@ def make_shot(pid, shot: dict, duration: float, style_hint: str = "") -> dict:
         args = []
         for f in segs:
             args += ["-i", str(f)]
+        tail = None
+        if factor > HYBRID_FROM:
+            # 1.45: sulla CPU la clip e di 2,7 s e rallentarla fino alla durata della battuta (anche 3 volte) dava un
+            # effetto moviola. Ora il movimento vero va quasi a velocita normale, poi la ripresa continua dall'ultimo
+            # fotogramma con la camera in profondita.
+            tail = _parallax_tail(pid, shot, segs[-1], float(duration) - total * HYBRID_SLOW, Path(tmp))
+            if tail is not None:
+                factor = HYBRID_SLOW
         chain = "".join(f"[{i}:v]" for i in range(len(segs))) + f"concat=n={len(segs)}:v=1:a=0,"
         chain += f"setpts={factor:.4f}*PTS," if factor > 1.01 else ""
         # piu lenta della narrazione: si rallenta con l'interpolazione del movimento (fluida, niente scatti)
@@ -172,7 +220,12 @@ def make_shot(pid, shot: dict, duration: float, style_hint: str = "") -> dict:
                   f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,"
                   if factor > 1.15 else f"fps={FPS},")
         chain += (f"scale={motion.OUT_W}:{motion.OUT_H}:force_original_aspect_ratio=increase:flags=lanczos,"
-                  f"crop={motion.OUT_W}:{motion.OUT_H},tpad=stop_mode=clone:stop_duration={float(duration) + 2:.2f},"
+                  f"crop={motion.OUT_W}:{motion.OUT_H},setsar=1")
+        if tail is not None:
+            args += ["-i", str(tail)]
+            chain += (f"[a];[{len(segs)}:v]fps={FPS},scale={motion.OUT_W}:{motion.OUT_H},setsar=1[b];"
+                      "[a][b]concat=n=2:v=1:a=0")
+        chain += (f",tpad=stop_mode=clone:stop_duration={float(duration) + 2:.2f},"
                   "format=yuv420p[v]")  # l'ultimo fotogramma si ripete: la clip arriva sempre alla durata esatta
         providers.ffmpeg().run(
             {"capability": "video.render",
@@ -184,7 +237,7 @@ def make_shot(pid, shot: dict, duration: float, style_hint: str = "") -> dict:
         clip = assets.ingest(
             pid, f"shot_{shot['ordinal']:03d}_ltx.mp4", out.read_bytes(), "video/mp4", "generated-local",
             {"shot_id": shot["id"], "mode": "ltx-video", "parts": len(segs), "source": still,
-             "slowdown": round(factor, 2)},
+             "slowdown": round(factor, 2), "hybrid": tail is not None},
         )
     assets.lineage(pid, still, clip["id"], "animated")
     core.exec(

@@ -162,6 +162,8 @@ def _chapter_view(n, part, with_text):
         "beats": c.get("beats", []),
         "reveal": c.get("reveal") or "",
         "hook": c.get("hook") or "",
+        "location": c.get("location") or "",
+        "clue": c.get("clue") or "",
         "time_label": c.get("time_label", ""),
         "summary": c.get("summary", ""),
         "words": words(c.get("text", "")),
@@ -478,6 +480,13 @@ def subplots(pid):
     return core.rows("SELECT * FROM subplots WHERE project_id=? ORDER BY created_at", (pid,))
 
 
+def _subplot_chapters(sp) -> list:
+    try:
+        return list(json.loads(sp.get("chapters_json") or "[]"))
+    except (TypeError, ValueError):
+        return []
+
+
 def save_subplot(pid, x):
     t = core.now()
     status = x.get("status", "open")
@@ -521,8 +530,20 @@ ARCH_SCHEMA = {
                     "start_state": {"type": "string"},
                     "end_state": {"type": "string"},
                     "arc": {"type": "string"},
+                    "voice": {"type": "string"},
+                    "secret": {"type": "string"},
                 },
-                "required": ["name", "role", "description", "motivation", "start_state", "end_state", "arc"],
+                "required": ["name", "role", "description", "motivation", "start_state", "end_state", "arc", "voice",
+                             "secret"],
+            },
+        },
+        "locations": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+                "type": "object",
+                "properties": {"name": {"type": "string"}, "description": {"type": "string"}},
+                "required": ["name", "description"],
             },
         },
         "subplots": {
@@ -555,6 +576,8 @@ ARCH_SCHEMA = {
                                 "conflict": {"type": "string"},
                                 "outcome": {"type": "string"},
                                 "time_label": {"type": "string"},
+                                "location": {"type": "string"},
+                                "clue": {"type": "string"},
                                 "beats": {"type": "array", "maxItems": 6, "items": {"type": "string"}},
                                 "reveal": {"type": "string"},
                                 "hook": {"type": "string"},
@@ -575,6 +598,8 @@ ARCH_SCHEMA = {
                                 "conflict",
                                 "outcome",
                                 "time_label",
+                                "location",
+                                "clue",
                                 "beats",
                                 "reveal",
                                 "hook",
@@ -588,7 +613,7 @@ ARCH_SCHEMA = {
             },
         },
     },
-    "required": ["logline", "premise", "central_question", "characters", "subplots", "parts"],
+    "required": ["logline", "premise", "central_question", "characters", "locations", "subplots", "parts"],
 }
 
 
@@ -611,10 +636,12 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
         f"STRUTTURA: {STRUCTURES[m['structure']]}\nPUNTO DI VISTA: {POV_MODES[m['pov_mode']]}\nTEMPO VERBALE: {m['tense']}\n"
         f"LUNGHEZZA: circa {m['target_words']} parole, {n} capitoli in {parts_count} parti.\n"
         f"CANONE ESISTENTE: {(s['bible'] or {}).get('canon_summary', '')}\nPERSONAGGI NOTI: {known}\n\n"
-        f"Progetta il romanzo: logline, premessa, personaggi principali con arco (stato iniziale e finale), sottotrame "
+        f"Progetta il romanzo: logline, premessa, personaggi principali con arco (stato iniziale e finale), voce (come "
+        f"parla) e segreto, i luoghi principali con dettagli concreti per i sensi, sottotrame "
         f"(ognuna con il numero del capitolo, da 1 a {n}, in cui si risolve), e la scaletta di esattamente {n} capitoli "
         "distribuiti nelle parti. Per ogni capitolo: titolo, POV (nome del personaggio), obiettivo, conflitto, esito, "
-        "collocazione temporale, 3-6 beat concreti (scene con un'azione precisa, non riassunti), la rivelazione del capitolo "
+        "collocazione temporale, luogo, 3-6 beat concreti (scene con un'azione precisa, non riassunti), un indizio "
+        "seminato per il lettore, la rivelazione del capitolo "
         "(che cosa scopre il lettore), il gancio finale, sottotrame toccate, momenti d'arco. Indica anche la domanda "
         f"centrale del romanzo. {book_style.ARCH_RULES} {book_style.CONCISE} Tutto in italiano."
     )
@@ -633,7 +660,7 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
                               timeout=900 + 450 * n, keep_alive=ka)
         else:
             d = _architect_batched(pid, prompt, system, n, parts_count, m, ka)
-        return _complete_chapters(pid, d, prompt, system, n, m, ka)
+        return _trim_chapters(_complete_chapters(pid, d, prompt, system, n, m, ka), n)
 
     try:
         data = plan(planner)
@@ -687,7 +714,8 @@ BIBLE_SCHEMA = {
         "part_titles": {"type": "array", "items": {"type": "string"}},
         "plot_by_act": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["logline", "premise", "central_question", "characters", "subplots", "part_titles", "plot_by_act"],
+    "required": ["logline", "premise", "central_question", "characters", "locations", "subplots", "part_titles",
+                 "plot_by_act"],
 }
 CHAPTERS_SCHEMA = {"type": "object", "properties": {"chapters": _CH_SCHEMA}, "required": ["chapters"]}
 
@@ -697,7 +725,8 @@ def _architect_batched(pid, prompt, system, n, parts_count, model, keep_alive=No
         system,
         prompt.split("Progetta il romanzo:")[0]
         + f"Progetta il romanzo (la scaletta dei {n} capitoli la scriverai dopo): logline, premessa, domanda centrale, "
-        f"personaggi principali con arco (stato iniziale e finale), sottotrame (ognuna con il numero del capitolo, da 1 a "
+        f"personaggi principali con arco (stato iniziale e finale), voce (come parla: lessico, ritmo, un modo di dire) e un "
+        f"segreto che pesa sulla trama, i luoghi principali (ognuno con dettagli concreti per vista, suoni e odori), sottotrame (ognuna con il numero del capitolo, da 1 a "
         f"{n}, in cui si risolve), i titoli delle {parts_count} parti e la trama atto per atto (inizio, colpo di scena a "
         f"meta, crisi, finale) in poche frasi ciascuno. {book_style.ARCH_RULES} {book_style.CONCISE} Tutto in italiano.",
         BIBLE_SCHEMA,
@@ -713,8 +742,20 @@ def _architect_batched(pid, prompt, system, n, parts_count, model, keep_alive=No
     size = -(-len(chs) // k)
     parts_out = [{"title": t, "chapters": chs[i * size : (i + 1) * size]} for i, t in enumerate(titles)]
     return {**{x: bible[x] for x in ("logline", "premise", "characters", "subplots")},
+            "locations": bible.get("locations") or [],
             "central_question": bible.get("central_question", ""),
             "parts": [pt for pt in parts_out if pt["chapters"]]}
+
+
+def _trim_chapters(data, n):
+    """1.45: in prova vera gpt-oss:20b ha consegnato 6 capitoli invece di 3: si tengono i primi n, le parti vuote
+    spariscono (una sottotrama che si chiudeva oltre resta aperta e il controllo del libro la segnala)."""
+    left = n
+    for pt in data.get("parts") or []:
+        pt["chapters"] = list(pt.get("chapters") or [])[: max(0, left)]
+        left -= len(pt["chapters"])
+    data["parts"] = [pt for pt in data.get("parts") or [] if pt["chapters"]]
+    return data
 
 
 def _complete_chapters(pid, data, prompt, system, n, model, keep_alive=None):
@@ -733,6 +774,7 @@ def _plan_chapters(pid, prompt, system, bible, chs, n, model, keep_alive=None):
     names = ", ".join(c["name"] for c in bible["characters"])
     subs = "; ".join(f"{x['name']} (si risolve al cap. {x['resolution_chapter']})" for x in bible["subplots"])
     plot = "\n".join(f"- {x}" for x in bible.get("plot_by_act") or [])
+    places = ", ".join(x.get("name", "") for x in bible.get("locations") or [] if x.get("name"))
     chs = list(chs)
     tries = -(-n // BATCH) + 3
     while len(chs) < n and tries > 0:
@@ -744,12 +786,13 @@ def _plan_chapters(pid, prompt, system, bible, chs, n, model, keep_alive=None):
             system,
             prompt.split("Progetta il romanzo:")[0]
             + f"LOGLINE: {bible['logline']}\nDOMANDA CENTRALE: {bible.get('central_question', '')}\n"
-            f"PERSONAGGI: {names}\nSOTTOTRAME: {subs}\nTRAMA PER ATTI:\n{plot}\n\n"
+            f"PERSONAGGI: {names}\nLUOGHI: {places or '(a tua scelta)'}\nSOTTOTRAME: {subs}\nTRAMA PER ATTI:\n{plot}\n\n"
             f"CAPITOLI GIA PROGETTATI:\n{done or '(nessuno)'}\n\n"
             f"Scrivi la scaletta di esattamente {end - start + 1} capitoli, dal capitolo {start} al {end} di {n}, che "
             "continuano quelli gia progettati. Per ogni capitolo: titolo, POV (nome del personaggio), obiettivo, "
-            "conflitto, esito, collocazione temporale, 3-6 beat concreti (scene con un'azione precisa, non riassunti), "
-            "la rivelazione del capitolo, il gancio finale, sottotrame toccate, momenti d'arco. "
+            "conflitto, esito, collocazione temporale, luogo, 3-6 beat concreti (scene con un'azione precisa, non "
+            "riassunti), un indizio seminato, la rivelazione del capitolo, il gancio finale, sottotrame toccate, momenti "
+            "d'arco. "
             f"{book_style.ARCH_RULES} {book_style.CONCISE} Tutto in italiano.",
             CHAPTERS_SCHEMA,
             project_id=pid,
@@ -776,9 +819,20 @@ def _apply_architecture(pid, data):
     total = sum(len(pt["chapters"]) for pt in data["parts"])
     per = max(500, int((m["target_words"] or 60000) / max(1, total)))
     for c in data["characters"]:
+        # 1.45: voce e segreto entrano nel canone, cosi ogni scena fa parlare ognuno a modo suo
         story.upsert_character(
-            pid, {"name": c["name"], "role": c["role"], "description": c["description"], "motivation": c["motivation"]}
+            pid,
+            {
+                "name": c["name"],
+                "role": c["role"],
+                "description": c["description"],
+                "motivation": c["motivation"],
+                "personality": {k: c[k] for k in ("voice", "secret") if c.get(k)},
+            },
         )
+    for loc in data.get("locations") or []:
+        if loc.get("name"):
+            story.upsert_location(pid, {"name": loc["name"], "description": loc.get("description", "")})
     ids_by_index = {}
     k = 0
     for pi, pt in enumerate(data["parts"], 1):
@@ -793,7 +847,8 @@ def _apply_architecture(pid, data):
             content = {
                 **{
                     f: ch.get(f)
-                    for f in ("title", "pov", "goal", "conflict", "outcome", "time_label", "beats", "subplots", "reveal", "hook")
+                    for f in ("title", "pov", "goal", "conflict", "outcome", "time_label", "beats", "subplots", "reveal", "hook",
+                              "location", "clue")
                 },
                 "brief": f"{ch['goal']} / {ch['conflict']} / {ch['outcome']}",
                 "target_words": per,
@@ -902,6 +957,7 @@ def write_chapter(pid, node_id, model=None, extra_instructions=""):
         for b in json.loads(a["beats_json"] or "[]"):
             if b.get("chapter_node_id") == node_id:
                 arc_lines.append(f"{a['character_name']}: {b['change']}")
+    sub_lines = [f"- {sp['name']}: {sp['description']}" for sp in subplots(pid) if node_id in _subplot_chapters(sp)]
     beat_list = [b for b in ch["beats"] if str(b).strip()] or [ch["brief"] or ch["title"]]
     beats = "\n".join(f"- {b}" for b in beat_list)
     header = (
@@ -911,6 +967,9 @@ def write_chapter(pid, node_id, model=None, extra_instructions=""):
         f"CAPITOLI PRECEDENTI:\n{chr(10).join(prev) or '(questo e il primo capitolo)'}\n\n"
         f"CAPITOLO {ch['number']} di {len(chs)}: {ch['title']}\nOBIETTIVO: {ch['goal']}\nCONFLITTO: {ch['conflict']}\nESITO: {ch['outcome']}\n"
         f"QUANDO: {ch['time_label']}\nBEAT DA COPRIRE IN ORDINE:\n{beats}\n"
+        + (f"DOVE: {ch['location']}\n" if ch.get("location") else "")
+        + (f"INDIZIO DA SEMINARE (senza sottolinearlo): {ch['clue']}\n" if ch.get("clue") else "")
+        + (f"SOTTOTRAME DA FAR AVANZARE:\n{chr(10).join(sub_lines)}\n" if sub_lines else "")
         + (f"RIVELAZIONE DEL CAPITOLO: {ch['reveal']}\n" if ch.get("reveal") else "")
         + (f"GANCIO FINALE: {ch['hook']}\n" if ch.get("hook") else "")
         + (f"EVOLUZIONE DEI PERSONAGGI IN QUESTO CAPITOLO:\n{chr(10).join(arc_lines)}\n" if arc_lines else "")

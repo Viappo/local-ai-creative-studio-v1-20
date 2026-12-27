@@ -203,7 +203,7 @@ def make_shot(pid, shot: dict, duration: float, style_hint: str = "") -> dict:
     clip = None
     from . import parallax
 
-    if parallax.available():
+    if parallax.ensure_model():
         # 1.43: camera che si muove nella profondita del fotogramma (niente fotogrammi che si deformano)
         try:
             clip = parallax.clip(pid, shot, still, duration)

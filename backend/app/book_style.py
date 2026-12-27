@@ -20,7 +20,11 @@ RULES = """REGOLE DI STILE (romanzo commerciale che si legge d'un fiato):
   scena lo permette.
 - Non ripetere frasi, immagini o gesti gia usati (lo stesso gesto due volte in una pagina stanca il lettore).
 - Frasi varie ma per lo piu brevi; paragrafi di 1-5 frasi; nelle scene d'azione frasi ancora piu corte.
-- Dettagli concreti e precisi (oggetti, luoghi, rumori, odori, procedure), mai generici.
+- Dettagli concreti e precisi (oggetti, luoghi, rumori, odori, procedure), mai generici: ancora ogni scena a un luogo
+  preciso con almeno due sensi oltre la vista.
+- Ogni personaggio parla con la sua voce (lessico, ritmo, modi di dire): si capisce chi parla anche senza il nome.
+- Alterna azione, dialogo e brevi momenti interiori che mostrano che cosa rischia il personaggio: la posta in gioco
+  personale rende ricca la storia, non le descrizioni lunghe.
 - Ogni scena cambia qualcosa: una scoperta, una scelta, un pericolo che cresce. Il lettore deve voler sapere che cosa succede dopo.
 - Dosa le informazioni: rivela meno di quanto il lettore vorrebbe, semina indizi, lascia domande aperte.
 - Niente riassunti di eventi che si possono mostrare, niente morale finale, niente frasi solenni o poetiche fuori luogo.

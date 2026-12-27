@@ -45,6 +45,22 @@ def available() -> bool:
     return all((model_dir() / f).exists() for f in MODEL_FILES) and comfy_python() is not None
 
 
+_tried_download = False
+
+
+def ensure_model() -> bool:
+    """1.45: se manca il modello della profondita (100 MB) lo scarica da solo, una volta per avvio. Sul PC di Stefano
+    AGGIORNA.bat non era stato rilanciato dopo la 1.43 e il corto ripiegava sulle immagini ferme."""
+    global _tried_download
+    if available() or _tried_download or str(settings.get("video", "parallax") or "on").lower() == "off":
+        return available()
+    _tried_download = True
+    from . import model_manager
+
+    model_manager.ensure(["depth-anything-v2-small"])
+    return available()
+
+
 def depth_asset(pid, still_asset_id: str) -> str:
     """Mappa di profondita del fotogramma (si calcola una volta e si riusa)."""
     r = core.one(
@@ -102,7 +118,7 @@ def render(still: Path, depth: Path, movement: str, frames: int, out: Path, stre
             dx = np.zeros_like(u)
             dy = np.zeros_like(v)
             if mv in ("dolly_in", "zoom_in", "static", "handheld"):
-                amt = {"dolly_in": 0.12, "zoom_in": 0.14, "static": 0.05, "handheld": 0.04}[mv] * k
+                amt = {"dolly_in": 0.12, "zoom_in": 0.14, "static": 0.08, "handheld": 0.05}[mv] * k
                 zoom = base * (1 + t * amt * (0.45 + 0.9 * d))  # il vicino si avvicina piu dello sfondo
             elif mv == "dolly_out":
                 zoom = base * (1 + (1 - t) * 0.12 * k * (0.45 + 0.9 * d))

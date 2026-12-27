@@ -612,10 +612,19 @@ function Install-RocmTorch([string]$py, [string]$gfx) {
         Write-Info "PyTorch ROCm ($gfx) da $idx"
         $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         try {
-            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre "torch[device-$gfx]" "torchvision[device-$gfx]" 2>&1 | ForEach-Object { Write-Host "    $_" }
+            # 1.45: --reinstall-package. Dopo una riparazione "CPU" restava torch 2.15.0+cpu: per uv soddisfaceva gia
+            # "torch[device-gfx1032]" e non installava nulla ("Checked 2 packages"), cosi la prova della GPU girava su un
+            # PyTorch senza ROCm e falliva (PC di Stefano, 16 dicembre).
+            & (Get-Uv) pip install --python $py --index-url $idx --index-strategy unsafe-best-match --extra-index-url https://pypi.org/simple @pre --reinstall-package torch --reinstall-package torchvision "torch[device-$gfx]" "torchvision[device-$gfx]" 2>&1 | ForEach-Object { Write-Host "    $_" }
             $rc = $LASTEXITCODE
         } finally { $ErrorActionPreference = $eap }
         if ($rc -ne 0) { Write-Warn2 "PyTorch ROCm non disponibile da $idx"; continue }
+        # torchaudio CPU rimasto da una riparazione precedente blocca l'import di torch ROCm: si toglie, si rimette dopo
+        $eap2 = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        if ((& $py -c "import importlib.metadata as m; print(m.version('torchaudio'))" 2>$null) -match '\+cpu') {
+            & (Get-Uv) pip uninstall --python $py torchaudio 2>&1 | ForEach-Object { Write-Host "    $_" }
+        }
+        $ErrorActionPreference = $eap2
         if (Test-TorchGpu $py) {
             $script:RocmIndexUsed = $idx
             # torchaudio e facoltativo per ComfyUI: se manca per questa piattaforma si prosegue
@@ -655,6 +664,9 @@ function Install-ComfyTorch([string]$py, $gpu) {
                     $launch = @()
                     # RDNA2 (RX 6000): ComfyUI sceglierebbe bf16, circa 2 volte piu lento dell'fp16 su queste schede
                     if ($gfx -like 'gfx103*') { $launch += '--force-fp16' }
+                    # 1.45: sulla RX 6600 (gfx1032) i passi del disegno riuscivano (1 min 30 s per 30 passi) e il blocco
+                    # hipErrorLaunchFailure arrivava sempre alla decodifica VAE: la decodifica si fa sulla CPU (pochi secondi)
+                    if ($gfx -like 'gfx103*') { $launch += '--cpu-vae' }
                     return @{ backend = 'rocm'; launch = $launch; extra = @('--extra-index-url', $script:RocmIndexUsed, '--index-strategy', 'unsafe-best-match') }
                 }
             } else { Write-Warn2 "GPU $($gpu.name): nessun PyTorch GPU per Windows compatibile con ComfyUI" }

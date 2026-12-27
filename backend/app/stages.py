@@ -98,6 +98,9 @@ class ShotEngine:
 
         self.pid = pid
         self.real = _real_video_possible(pid)
+        if not self.real and ltx_video.workflow(pid) is None:
+            core.step(0, 1, "scarico LTX-Video (una volta sola, circa 11 GB)")
+            ltx_video.ensure_installed(pid)
         self.ltx = not self.real and ltx_video.available(pid)
         self.note = None if self.ltx or self.real else ltx_video.unavailable_reason(pid)
         self.counts = {"wan": 0, "ltx-video": 0, "keyframes": 0}
@@ -115,11 +118,11 @@ class ShotEngine:
                 if comfy_runtime.is_gpu_crash(getattr(e, "message", str(e))):
                     self.real = False
                     self.ltx = ltx_video.available(pid)
-        if self.ltx:
+        if self.ltx and not (ltx_video._on_cpu() and establishing(shot)):
             try:
                 r = ltx_video.make_shot(pid, video_gen.get_shot(pid, shot["id"]), duration, hint)
                 self.counts["ltx-video"] += 1
-                if r["seconds"] > ltx_video.SLOW_LIMIT_S:
+                if r["seconds"] > ltx_video.limit_s():
                     self.ltx = False
                     self.note = (f"LTX-Video troppo lento su questo PC ({r['seconds'] / 60:.0f} min per inquadratura): "
                                  "le altre inquadrature con i fotogrammi chiave animati")
@@ -134,6 +137,12 @@ class ShotEngine:
         motion.make_shot(pid, video_gen.get_shot(pid, shot["id"]), duration, hint)
         self.counts["keyframes"] += 1
         return "keyframes"
+
+
+def establishing(shot: dict) -> bool:
+    """Campo lungo di ambientazione senza battute: sulla CPU basta la camera in profondita, il tempo di LTX-Video
+    (15-20 minuti) va alle inquadrature dove i personaggi recitano."""
+    return (shot.get("shot_size") in ("EWS", "WS", "INSERT")) and not (shot.get("dialogue") or "").strip()
 
 
 def style_hint(p) -> str:

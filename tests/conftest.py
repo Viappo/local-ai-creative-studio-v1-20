@@ -39,6 +39,10 @@ def lacs_home(tmp_path, monkeypatch):
     if not os.environ.get("LACS_TEST_REAL_ENGINES"):
         monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")
         monkeypatch.setenv("COMFYUI_URL", "http://127.0.0.1:9")
+    # 1.45: i lavori scaricano da soli i modelli che mancano; nei test mai download veri
+    from backend.app import model_manager
+
+    monkeypatch.setattr(model_manager, "ensure", lambda cids, timeout_s=3600: [f"{c}: test" for c in cids])
     settings.reset_cache()
     core.migrate()
     workflow_library.sync_library()
@@ -116,6 +120,8 @@ class FakeLLM:
                     "conflict": "tempesta",
                     "outcome": "scoperta",
                     "time_label": f"Giorno {i + 1}",
+                    "location": "Faro di Capo Nero",
+                    "clue": "una macchia d'inchiostro sul registro",
                     "beats": [f"beat {i}.1", f"beat {i}.2", f"beat {i}.3"],
                     "subplots": ["La lettera"] if i < 3 else [],
                     "arc_moments": [{"character": "Ada", "change": f"cresce {i}"}],
@@ -134,6 +140,8 @@ class FakeLLM:
                         "start_state": "sola",
                         "end_state": "riconciliata",
                         "arc": "dalla chiusura all'apertura",
+                        "voice": "frasi corte, ironica, dice spesso 'vediamo'",
+                        "secret": "ha bruciato la prima lettera",
                     },
                     {
                         "name": "Bruno",
@@ -145,6 +153,7 @@ class FakeLLM:
                         "arc": "redenzione",
                     },
                 ],
+                "locations": [{"name": "Faro di Capo Nero", "description": "odore di nafta, la lanterna che ronza"}],
                 "subplots": [
                     {"name": "La lettera", "description": "Chi l'ha scritta?", "resolution_chapter": 3},
                     {"name": "Il debito", "description": "Bruno nasconde un debito", "resolution_chapter": 99},
@@ -155,7 +164,7 @@ class FakeLLM:
                 ],
             }
             if "part_titles" in props:
-                data = {**{x: data[x] for x in ("logline", "premise", "characters", "subplots")},
+                data = {**{x: data[x] for x in ("logline", "premise", "characters", "subplots", "locations")},
                         "central_question": "Chi ha scritto la lettera?", "part_titles": ["Parte prima", "Parte seconda"],
                         "plot_by_act": ["inizio", "colpo di scena", "crisi", "finale"]}
             elif list(props) == ["chapters"]:

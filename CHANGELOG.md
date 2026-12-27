@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.45.0 - 28 dicembre 2026 - Corto animato davvero, scheda AMD di nuovo al lavoro, romanzi piu ricchi
+
+Stefano (27 dicembre sera): il cortometraggio usa immagini statiche e non animazioni, e poi da errore. Migliorare
+ancora animazioni, fumetti e la completezza e ricchezza di libri e storie.
+
+### Cortometraggio
+- **Errore alla consegna corretto.** Il controllo finale del master confrontava sempre il video con 1920x1080, mentre
+  film e animazioni escono a 1280x720: ogni esportazione si fermava con "Risoluzione 1280x720 diversa dal preset
+  1920x1080" (sul PC di Stefano il 18 e il 27 dicembre). Ora il controllo usa la risoluzione davvero prodotta.
+- **I modelli dell'animazione si scaricano da soli.** Sul PC di Stefano LTX-Video e Depth Anything non erano mai stati
+  installati (AGGIORNA.bat non rilanciato dopo la 1.43): il corto ripiegava sulle immagini ferme. Ora, alla prima
+  ripresa, lo Studio scarica il modello della profondita (circa 100 MB) e LTX-Video (circa 11 GB, una volta sola),
+  con l'avanzamento nella fase.
+- **Personaggi che si muovono anche senza scheda video.** LTX-Video ora si usa anche quando ComfyUI e sulla CPU
+  (limite 40 minuti per inquadratura, poi il PC impara e ripiega). I campi lunghi senza battute usano la camera in
+  profondita, cosi il tempo di LTX va alle inquadrature in cui i personaggi recitano. Impostazione video > ltx:
+  on (predefinita), gpu (solo con la scheda video), always, off.
+- **Riprese lunghe miste.** Se l'inquadratura e molto piu lunga del pezzo animato da LTX, il resto continua dall'ultimo
+  fotogramma con la camera in profondita invece di rallentare il movimento.
+- Inquadrature "fisse" con un leggero avvicinamento in profondita (prima quasi immobili).
+
+### Scheda video AMD (RX 6600)
+- **PyTorch per la RX 6600 di nuovo installato.** Dopo una riparazione "CPU" restava torch 2.15.0+cpu: l'installer
+  chiedeva la versione ROCm ma uv la considerava gia soddisfatta e non installava nulla, cosi la prova della GPU
+  falliva e ComfyUI restava sulla CPU (5-13 minuti per vignetta). Ora torch e torchvision vengono sostituiti.
+- **Decodifica finale sulla CPU per le RX 6000.** Sul PC di Stefano i passi del disegno sulla scheda andavano (circa
+  1 minuto e mezzo per 30 passi) e il blocco hipErrorLaunchFailure arrivava sempre alla decodifica VAE: ora sulle
+  gfx103x la decodifica si fa sulla CPU (--cpu-vae), pochi secondi in piu.
+- Tornare alla GPU dopo un ripiego non lascia piu l'opzione --cpu negli argomenti di avvio.
+
+### Libri e storie
+- **Personaggi con una voce e un segreto.** La bibbia del romanzo da a ogni personaggio un modo di parlare (lessico,
+  ritmo, un modo di dire) e un segreto che pesa sulla trama; entrano nel canone e ogni scena li usa.
+- **Luoghi con i sensi.** La bibbia descrive i luoghi principali con dettagli per vista, suoni e odori; ogni capitolo
+  ha il suo luogo e un indizio da seminare, e la scena sa quali sottotrame deve far avanzare.
+- Nuove regole di stile: ogni scena ancorata a un luogo con almeno due sensi, ogni personaggio riconoscibile dalla
+  voce, momenti interiori brevi che mostrano la posta in gioco.
+- La scaletta tiene esattamente i capitoli chiesti (gpt-oss:20b in prova ne consegnava il doppio).
+
 ## 1.44.0 - 27 dicembre 2026 - Romanzi che si leggono d'un fiato, vignette senza personaggi in piu
 
 Stefano (27 dicembre): animazioni professionali, fumetti come quelli in libreria, libri completi con trame intriganti,

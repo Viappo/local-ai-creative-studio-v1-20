@@ -42,6 +42,8 @@ def test_ltx_learns_from_this_pc(monkeypatch):
     ltx_video._state_file().write_text(json.dumps(st))
     assert ltx_video.available()
     monkeypatch.setattr(ltx_video, "_on_cpu", lambda: True)
+    assert ltx_video.available()  # 1.45: anche sulla CPU, finche non supera i 40 minuti per inquadratura
+    monkeypatch.setattr(ltx_video, "_mode", lambda: "gpu")
     assert "CPU" in ltx_video.unavailable_reason()
     monkeypatch.setattr(ltx_video, "_mode", lambda: "always")
     assert ltx_video.available()

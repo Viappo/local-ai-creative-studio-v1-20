@@ -55,9 +55,16 @@ def canon_context(pid, query: str = "") -> str:
             f"CANONE: {b['canon_summary']}\nTONO: {b['tone']}\nTEMI: {b['themes_json']}\nREGOLE: {b['rules_json']}"
         )
     for c in s["characters"]:
+        try:
+            pers = json.loads(c.get("personality_json") or "{}")
+        except (TypeError, ValueError):
+            pers = {}
+        pers = pers if isinstance(pers, dict) else {}
         lines.append(
             f"PERSONAGGIO {c['name']} ({c['role']}): {c['description']}. Motivazione: {c['motivation']}. "
-            f"Regole di continuita: {c['continuity_rules_json']}"
+            + (f"Come parla: {pers['voice']}. " if pers.get("voice") else "")
+            + (f"Segreto (rivelalo solo quando la scaletta lo prevede): {pers['secret']}. " if pers.get("secret") else "")
+            + f"Regole di continuita: {c['continuity_rules_json']}"
         )
     for l in s["locations"]:
         lines.append(f"LUOGO {l['name']}: {l['description']}")

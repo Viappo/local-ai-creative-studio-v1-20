@@ -77,7 +77,8 @@ def set_level(n: int, reason: str = "") -> dict:
     if not e:
         return {}
     if "gpu_launch_args" not in e:  # argomenti dell'installazione, per tornare alla GPU
-        e["gpu_launch_args"] = list(e.get("launch_args") or BASE)
+        # 1.45: senza "--cpu", altrimenti dopo un ripiego "tornare alla GPU" lasciava ComfyUI sulla CPU
+        e["gpu_launch_args"] = [a for a in (e.get("launch_args") or BASE) if a != "--cpu"]
         e["gpu_backend"] = e.get("backend") or "cpu"
     gpu_args = [a for a in e["gpu_launch_args"] if a != "--cpu"]
     if n <= 0:

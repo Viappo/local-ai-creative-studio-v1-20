@@ -261,6 +261,10 @@ def _install_hf(tid, cid, spec):
     url = f"https://huggingface.co/{spec['repo']}/resolve/{spec.get('rev', 'main')}/{spec['file']}"
     dest = _dest(spec)
     got = _download(tid, url, dest, expected)
+    # 1.45: anche i file piccoli di accompagnamento (config.json ecc., es. Depth Anything): prima solo l'installer
+    for extra in spec.get("extra_files") or []:
+        x_url = f"https://huggingface.co/{spec['repo']}/resolve/{spec.get('rev', 'main')}/{extra}"
+        _download(tid, x_url, dest.parent / extra.split("/")[-1], None)
     _write_lock_entry(
         cid,
         {
@@ -407,3 +411,22 @@ def remove(cid, force=False) -> dict:
     _write_lock_entry(cid, None)
     _finish(tid, True, f"Liberati {freed / (1 << 30):.2f} GB")
     return {"ok": True, "freed_gb": round(freed / (1 << 30), 2), "blocked_workflows": users, "task": task(tid)}
+
+
+def ensure(cids: list[str], timeout_s: int = 3600) -> list[str]:
+    """1.45: scarica subito (in primo piano) i modelli che mancano per un lavoro, es. Depth Anything per l'animazione
+    o LTX-Video per i film. Restituisce gli errori (vuoto se e tutto pronto). Sul PC di Stefano AGGIORNA.bat non era
+    stato rilanciato dopo la 1.43: il corto usava ancora le immagini ferme perche mancavano i modelli."""
+    errors = []
+    if settings.load().get("offline"):
+        return ["modalita offline: download disattivati"]
+    for cid in cids:
+        try:
+            if get(cid)["installed"]:
+                continue
+            t = install(cid, background=False)
+            if t.get("status") not in ("completed", "done", "ok") and t.get("error"):
+                errors.append(f"{cid}: {t['error']}")
+        except Exception as e:  # noqa: BLE001 - il lavoro prosegue con il motore di ripiego
+            errors.append(f"{cid}: {getattr(e, 'message', str(e))[:200]}")
+    return errors
