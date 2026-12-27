@@ -12,6 +12,9 @@ lunghe e dettagliate ma scorrevoli, come i romanzi commerciali di successo.
 - **Trama da romanzo commerciale.** La scaletta ha una domanda centrale, per ogni capitolo la rivelazione e il gancio
   finale, colpo di scena a meta libro, crisi prima del finale, indizi seminati; capitoli piu brevi e incalzanti (circa
   2.500 parole: 24 capitoli per 60.000 parole).
+- **Romanzi lunghi progettati a pezzi.** Prima la bibbia del romanzo (personaggi, sottotrame, trama per atti), poi la
+  scaletta 6 capitoli alla volta, ognuna con i capitoli gia progettati davanti. In una sola risposta il modello locale
+  doveva scrivere 15-20 mila token: con la prova vera sulla CPU la scaletta ha superato i 30 minuti e si e fermata.
 - **Regole di stile e controllo misurabile** (nuovo `book_style.py`): apertura nel vivo, mostrare invece di spiegare,
   dialoghi frequenti, frasi e paragrafi brevi, dettagli concreti. Ogni scena viene misurata (frasi fatte, emozioni
   nominate, frasi e paragrafi troppo lunghi, parole ripetute, assenza di dialogo) e, se serve, ripassata una volta

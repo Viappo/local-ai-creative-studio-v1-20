@@ -616,16 +616,15 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
         "(che cosa scopre il lettore), il gancio finale, sottotrame toccate, momenti d'arco. Indica anche la domanda "
         f"centrale del romanzo. {book_style.ARCH_RULES} Tutto in italiano."
     )
-    data = ai.structured(
+    system = (
         "Sei uno Story Architect editoriale esperto di struttura narrativa e di romanzi commerciali di successo "
-        "(thriller, avventura, fantasy): trame intriganti, colpi di scena preparati, ritmo serrato.",
-        prompt,
-        ARCH_SCHEMA,
-        project_id=pid,
-        model=model,
-        temperature=0.7,
-        timeout=1800,
+        "(thriller, avventura, fantasy): trame intriganti, colpi di scena preparati, ritmo serrato."
     )
+    if n <= BATCH:
+        data = ai.structured(system, prompt, ARCH_SCHEMA, project_id=pid, model=model, temperature=0.7,
+                             timeout=900 + 450 * n)
+    else:
+        data = _architect_batched(pid, prompt, system, n, parts_count, model)
     total = sum(len(pt["chapters"]) for pt in data["parts"])
     if total == 0:
         raise InvalidInput("Il modello non ha prodotto capitoli: riprova o riduci la lunghezza")
@@ -641,6 +640,71 @@ def architect(pid, chapters_count: int | None = None, parts_count: int = 3, forc
     memory.rebuild(pid)
     core.audit(pid, "book.architect", {"chapters": total, "parts": len(data["parts"])})
     return {"logline": data["logline"], "chapters": chapters(pid), "subplots": subplots(pid), "arcs": arcs(pid)}
+
+
+# 1.44: un romanzo lungo si progetta a pezzi. In una sola risposta (24 capitoli con beat, rivelazioni e ganci) il
+# modello locale scrive 15-20 mila token: sulla CPU supera il tempo massimo e anche sulla GPU e fragile.
+BATCH = 6
+_CH_SCHEMA = ARCH_SCHEMA["properties"]["parts"]["items"]["properties"]["chapters"]
+BIBLE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        **{k: v for k, v in ARCH_SCHEMA["properties"].items() if k != "parts"},
+        "part_titles": {"type": "array", "items": {"type": "string"}},
+        "plot_by_act": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["logline", "premise", "central_question", "characters", "subplots", "part_titles", "plot_by_act"],
+}
+CHAPTERS_SCHEMA = {"type": "object", "properties": {"chapters": _CH_SCHEMA}, "required": ["chapters"]}
+
+
+def _architect_batched(pid, prompt, system, n, parts_count, model):
+    bible = ai.structured(
+        system,
+        prompt.split("Progetta il romanzo:")[0]
+        + f"Progetta il romanzo (la scaletta dei {n} capitoli la scriverai dopo): logline, premessa, domanda centrale, "
+        f"personaggi principali con arco (stato iniziale e finale), sottotrame (ognuna con il numero del capitolo, da 1 a "
+        f"{n}, in cui si risolve), i titoli delle {parts_count} parti e la trama atto per atto (inizio, colpo di scena a "
+        f"meta, crisi, finale) in poche frasi ciascuno. {book_style.ARCH_RULES} Tutto in italiano.",
+        BIBLE_SCHEMA,
+        project_id=pid,
+        model=model,
+        temperature=0.7,
+        timeout=1800,
+    )
+    names = ", ".join(c["name"] for c in bible["characters"])
+    subs = "; ".join(f"{x['name']} (si risolve al cap. {x['resolution_chapter']})" for x in bible["subplots"])
+    plot = "\n".join(f"- {x}" for x in bible.get("plot_by_act") or [])
+    chs: list[dict] = []
+    for start in range(1, n + 1, BATCH):
+        end = min(n, start + BATCH - 1)
+        done = "\n".join(f"{i}. {c['title']}: {c['outcome']} (gancio: {c.get('hook', '')})" for i, c in enumerate(chs, 1))
+        got = ai.structured(
+            system,
+            prompt.split("Progetta il romanzo:")[0]
+            + f"LOGLINE: {bible['logline']}\nDOMANDA CENTRALE: {bible.get('central_question', '')}\n"
+            f"PERSONAGGI: {names}\nSOTTOTRAME: {subs}\nTRAMA PER ATTI:\n{plot}\n\n"
+            f"CAPITOLI GIA PROGETTATI:\n{done or '(nessuno)'}\n\n"
+            f"Scrivi la scaletta di esattamente {end - start + 1} capitoli, dal capitolo {start} al {end} di {n}, che "
+            "continuano quelli gia progettati. Per ogni capitolo: titolo, POV (nome del personaggio), obiettivo, "
+            "conflitto, esito, collocazione temporale, 3-6 beat concreti (scene con un'azione precisa, non riassunti), "
+            "la rivelazione del capitolo, il gancio finale, sottotrame toccate, momenti d'arco. "
+            f"{book_style.ARCH_RULES} Tutto in italiano.",
+            CHAPTERS_SCHEMA,
+            project_id=pid,
+            model=model,
+            temperature=0.7,
+            timeout=900 + 450 * (end - start + 1),
+        )
+        chs += list(got.get("chapters") or [])[: end - start + 1]
+        core.step(end, n + 1, f"scaletta: capitoli {start}-{end} di {n}")
+    titles = list(bible.get("part_titles") or [])[:parts_count] or ["Parte prima"]
+    k = len(titles)
+    size = -(-len(chs) // k)
+    parts_out = [{"title": t, "chapters": chs[i * size : (i + 1) * size]} for i, t in enumerate(titles)]
+    return {**{x: bible[x] for x in ("logline", "premise", "characters", "subplots")},
+            "central_question": bible.get("central_question", ""),
+            "parts": [pt for pt in parts_out if pt["chapters"]]}
 
 
 def _apply_architecture(pid, data):

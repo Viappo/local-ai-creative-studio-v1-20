@@ -98,9 +98,16 @@ class FakeLLM:
             )
             return {"text": body, "model": "fake"}
         props = job["schema"].get("properties", {})
-        if "parts" in props and "characters" in props:
+        if ("parts" in props or "part_titles" in props or list(props) == ["chapters"]) and (
+            "characters" in props or "chapters" in props
+        ):
             m = re.search(r"esattamente (\d+) capitoli", user)
             k = int(m.group(1)) if m else 6
+            m0 = re.search(r"dal capitolo (\d+)", user)
+            off = int(m0.group(1)) - 1 if m0 else 0
+            if "part_titles" in props:  # 1.44: progetto a pezzi, prima la bibbia del romanzo
+                m = re.search(r"la scaletta dei (\d+) capitoli", user)
+                k = int(m.group(1)) if m else 6
             chs = [
                 {
                     "title": f"La notte {i + 1}",
@@ -113,7 +120,7 @@ class FakeLLM:
                     "subplots": ["La lettera"] if i < 3 else [],
                     "arc_moments": [{"character": "Ada", "change": f"cresce {i}"}],
                 }
-                for i in range(k)
+                for i in range(off, off + k)
             ]
             data = {
                 "logline": "Una guardiana del faro scopre un segreto.",
@@ -147,6 +154,12 @@ class FakeLLM:
                     {"title": "Parte seconda", "chapters": chs[k // 2 :]},
                 ],
             }
+            if "part_titles" in props:
+                data = {**{x: data[x] for x in ("logline", "premise", "characters", "subplots")},
+                        "central_question": "Chi ha scritto la lettera?", "part_titles": ["Parte prima", "Parte seconda"],
+                        "plot_by_act": ["inizio", "colpo di scena", "crisi", "finale"]}
+            elif list(props) == ["chapters"]:
+                data = {"chapters": chs}
         elif "facts" in props:
             data = {
                 "summary": f"Riassunto del capitolo {self.n}.",

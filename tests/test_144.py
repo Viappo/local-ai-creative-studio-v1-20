@@ -100,3 +100,17 @@ def test_animation_motion_uses_feature_animation_principles():
     a = motion_prompt.template(shot, "3D animated feature film still, fantasy")
     f = motion_prompt.template(shot, "cinematic film still")
     assert "anticipation" in a and "Realistic motion" not in a and "Realistic motion" in f
+
+
+def test_long_book_is_planned_in_pieces(project, fake_llm):
+    p = project(kind="book", title="Lungo", concept="x", style="thriller")
+    book.save_meta(p["id"], {"target_words": 40000})
+    book.architect(p["id"], parts_count=2)
+    calls = [c for c in fake_llm.calls if c["capability"] == "text.structured"]
+    plans = [c for c in calls if list(c["schema"]["properties"]) == ["chapters"]]
+    assert len(book.chapters(p["id"])) == 16 and len(plans) == 3
+    assert "dal capitolo 7 al 12 di 16" in plans[1]["messages"][-1]["content"]
+    assert "CAPITOLI GIA PROGETTATI:\n1. La notte 1" in plans[1]["messages"][-1]["content"]
+    chs = book.chapters(p["id"])
+    assert chs[6]["beats"][0] == "beat 6.1" and len({c["part_id"] for c in chs}) == 2
+    assert "Domanda centrale: Chi ha scritto la lettera?" in book.meta(p["id"])["premise"]
