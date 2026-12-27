@@ -36,6 +36,14 @@ ancora animazioni, fumetti e la completezza e ricchezza di libri e storie.
   vignetta interrotta torna in coda senza far scendere la GPU alla CPU; un fumetto in pausa resta in pausa anche se
   la vignetta in corso finisce.
 
+### Fumetti
+- **Vignette disegnate, non fotografie.** Sul PC di Stefano le vignette uscivano nitide ma con l'aspetto di una foto:
+  DreamShaper XL tende al fotorealismo e parole come "realistico" o "cinematografico" nello stile del progetto lo
+  spingevano ancora di piu. Ora nel fumetto quelle parole si tolgono (anche dal prompt della vignetta), lo stile da
+  fumetto ha peso maggiore e la fotografia e esclusa nel negativo. Il film resta fotografico.
+- Con la RX 6600 di nuovo attiva una vignetta richiede circa 8 minuti invece di 19 in media sulla CPU (a risoluzione
+  piu alta).
+
 ### Libri e storie
 - **Personaggi con una voce e un segreto.** La bibbia del romanzo da a ogni personaggio un modo di parlare (lessico,
   ritmo, un modo di dire) e un segreto che pesa sulla trama; entrano nel canone e ogni scena li usa.

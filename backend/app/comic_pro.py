@@ -14,6 +14,7 @@ ogni vignetta, colore e bianco e nero mescolati, la stessa griglia 2x2 su ogni t
 from __future__ import annotations
 
 import json
+import re
 
 from . import ai, core, identity_control
 
@@ -33,6 +34,15 @@ def is_mono(p) -> bool:
     return any(w in s for w in MONO_WORDS)
 
 
+PHOTO_WORDS = re.compile(
+    r"\b(foto ?realistic[oaie]*|photo ?realistic|photorealism|realistic[oaie]*|realism|realismo|cinematic|cinematografic[oaie]*|"
+    r"photograph(y|ic)?|fotografic[oaie]*|live action|hyper ?real\w*|iper ?realistic\w*|8k|uhd|dslr)\b",
+    re.I,
+)
+PHOTO_NEG = ("photo, photograph, photorealistic, realistic skin texture, live action, dslr, bokeh, film grain, "
+             "3d render, cgi, ")
+
+
 def style_lock(p) -> tuple[str, str]:
     """(positivo, negativo) uguali per tutte le vignette e la copertina del volume."""
     genre = (p.get("style") or "").strip()
@@ -44,14 +54,18 @@ def style_lock(p) -> tuple[str, str]:
         return (f"3D animated feature film still, {genre}, stylized expressive characters, soft global illumination, "
                 "rich cinematic colors, consistent character design",
                 "photo, live action, comic panel, speech bubble, text, sketch, storyboard, line art, watermark")
+    # 1.45: sul PC di Stefano le vignette uscivano come fotografie: DreamShaper XL tende al fotorealismo e uno stile
+    # di progetto come "realistico" o "cinematografico" lo spingeva ancora di piu. Nel fumetto quelle parole si tolgono
+    # e il disegno e chiesto con peso maggiore, la fotografia esclusa nel negativo.
+    genre = PHOTO_WORDS.sub("", genre).strip(" ,;")
     if is_mono(p):
-        pos = (f"black and white {genre} comic book art, high contrast india ink, screentone shading, "
+        pos = (f"(black and white comic book art:1.3), {genre}, high contrast india ink, screentone shading, "
                "clean confident line art, single comic panel illustration, one continuous scene")
-        neg = "color, colored, colour, sepia, photo, 3d render, " + PANEL_NEG
+        neg = "color, colored, colour, sepia, " + PHOTO_NEG + PANEL_NEG
     else:
-        pos = (f"full color {genre} comic book illustration, vibrant flat colors with cel shading, bold clean ink "
+        pos = (f"(full color comic book illustration:1.3), {genre}, hand drawn, vibrant flat colors with cel shading, bold clean ink "
                "outlines, consistent art style, single comic panel illustration, one continuous scene, detailed background")
-        neg = ("monochrome, grayscale, black and white, sketch, unfinished, uncolored, line art only, photo, 3d render, "
+        neg = ("monochrome, grayscale, black and white, sketch, unfinished, uncolored, line art only, " + PHOTO_NEG
                + PANEL_NEG)
     return pos, neg
 

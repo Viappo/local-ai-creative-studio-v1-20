@@ -47,7 +47,11 @@ def build_prompt(pid, panel, staging=None):
     from . import comic_pro, comic_staging
 
     style_pos, style_neg = comic_pro.style_lock(p)
-    bits = [style_pos, panel["prompt"], "cinematic composition"]
+    from . import comic_pro as _cp
+
+    # 1.45: "cinematic composition" spingeva verso la fotografia; anche dal prompt della vignetta si tolgono le parole
+    # da foto (lo stile resta quello del volume)
+    bits = [style_pos, _cp.PHOTO_WORDS.sub("", panel["prompt"] or ""), "dynamic comic book composition"]
     on = [x for x in (staging or []) if x["position"] in comic_staging.POSITIONS]
     if len(on) > 1:  # chi sta dove: ogni personaggio ha anche la sua area nel disegno (comic_staging.regionalize)
         bits.append(", ".join(f"{x['name']} on the {x['position']} of the frame" for x in on))

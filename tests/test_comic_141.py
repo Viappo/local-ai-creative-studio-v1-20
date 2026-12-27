@@ -55,7 +55,8 @@ def test_comic_is_a_real_comic(project, fake_llm, fake_comfy, monkeypatch):
     prot_look = looks[0]
     for g in ip:
         pos, neg = _texts(g)
-        assert pos.startswith("full color fantasy comic book illustration"), pos[:80]
+        assert pos.startswith("(full color comic book illustration:1.3), fantasy"), pos[:80]
+        assert "photorealistic" in neg
         assert "grayscale" in neg and "black and white" in neg
         assert prot_look[:40] in pos
     # regia di tavola: layout diversi
@@ -76,7 +77,7 @@ def test_black_and_white_style_stays_black_and_white(project, fake_llm, fake_com
     _comic(project, fake_llm, fake_comfy, monkeypatch, style="noir in bianco e nero")
     for g in _panel_graphs(fake_comfy):
         pos, neg = _texts(g)
-        assert pos.startswith("black and white"), pos[:60]
+        assert pos.startswith("(black and white comic book art"), pos[:60]
         assert "color" in neg
 
 

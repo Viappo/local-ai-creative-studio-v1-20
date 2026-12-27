@@ -113,3 +113,13 @@ def test_paused_batch_stays_paused_and_nothing_restarts_during_repair(monkeypatc
 def test_installer_keeps_comfyui_on_torch_215():
     ps = open("installer/common.ps1", encoding="utf-8-sig").read()
     assert "torch = '<2.16'" in ps and 'torch[device-$gfx]$($script:TorchMax.torch)' in ps
+
+
+def test_comic_style_is_drawn_not_photographic():
+    from backend.app import comic_pro
+
+    pos, neg = comic_pro.style_lock({"kind": "comic", "style": "fantasy realistico, cinematografico, fotorealistico"})
+    assert "comic book illustration:1.3" in pos and "realistic" not in pos.lower() and "cinemat" not in pos.lower()
+    assert "photorealistic" in neg and "photograph" in neg
+    film_pos, _ = comic_pro.style_lock({"kind": "film", "style": "realistico"})
+    assert "photographic" in film_pos  # il film resta fotografico
