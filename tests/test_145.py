@@ -145,3 +145,17 @@ def test_style_check_flags_staccato_fragments_and_not_but_tic():
     r = book_style.check(t)
     assert any("una-tre parole" in p for p in r["problems"]) and any("non era" in p for p in r["problems"])
     assert book_style.needs_revision(r)
+
+
+def test_choppy_prose_is_flagged_and_repeated_short_chains_removed():
+    from backend.app import book_style
+
+    choppy = "Si alzo. Era piu vicina. Era sempre li. Un passo. Due. Tre. Si volto. Niente. " * 12
+    r = book_style.check(choppy)
+    assert any("frasi troppo corte" in p for p in r["problems"]) and r["score"] < 60
+    t = "Si alzo. Era sempre li. Un passo.\n\nLara corse via dal palazzo verso il canale.\n\nSi alzo. Era sempre li. Un passo."
+    out = book_style.clean(t)
+    assert out.count("Era sempre li") == 1
+    flowing = ("Lara attraverso il cortile bagnato mentre le campane di San Marco battevano le undici, e si chiese chi "
+               "avesse lasciato la porta del deposito socchiusa. ") * 3
+    assert not any("frasi troppo corte" in p for p in book_style.check(flowing)["problems"])

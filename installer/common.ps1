@@ -685,6 +685,11 @@ function Install-ComfyTorch([string]$py, $gpu) {
 
 function Install-CpuTorch([string]$py) {
     Write-Warn2 'ComfyUI usera la CPU: funziona, ma immagini, video e musica saranno molto lenti.'
+    # 1.45: i pacchetti ROCm di una prova GPU non riuscita (diversi GB) restavano nell'ambiente: si tolgono
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $left = @(& $py -c "import importlib.metadata as m`nprint(' '.join(sorted({d.metadata['Name'] for d in m.distributions() if (d.metadata['Name'] or '').lower().startswith(('rocm', 'amd-torch', 'amd_torch'))})))" 2>$null | Select-Object -Last 1)
+    if ("$left".Trim()) { & (Get-Uv) pip uninstall --python $py @("$left".Trim() -split ' ') 2>&1 | ForEach-Object { Write-Host "    $_" } }
+    $ErrorActionPreference = $eap
     Invoke-Uv @('pip', 'install', '--python', $py, '--reinstall', "torch$($script:TorchMax.torch)", "torchvision$($script:TorchMax.torchvision)", "torchaudio$($script:TorchMax.torchaudio)", '--index-url', 'https://download.pytorch.org/whl/cpu')
     return @{ backend = 'cpu'; launch = @('--cpu'); extra = @() }
 }

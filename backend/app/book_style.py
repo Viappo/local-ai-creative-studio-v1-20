@@ -19,7 +19,8 @@ RULES = """REGOLE DI STILE (romanzo commerciale che si legge d'un fiato):
   Se il personaggio e solo, fallo interagire con qualcuno (telefono, messaggio, una persona che arriva) appena la
   scena lo permette.
 - Non ripetere frasi, immagini o gesti gia usati (lo stesso gesto due volte in una pagina stanca il lettore).
-- Frasi varie ma per lo piu brevi; paragrafi di 1-5 frasi; nelle scene d'azione frasi ancora piu corte.
+- Frasi di lunghezza varia, in media 12-20 parole: frasi distese che scorrono, con qualche frase breve solo per un
+  colpo d'effetto; paragrafi di 2-5 frasi. Mai una serie di frasi da poche parole ("Si alzo. Un passo. Due. Tre.").
 - Dettagli concreti e precisi (oggetti, luoghi, rumori, odori, procedure), mai generici: ancora ogni scena a un luogo
   preciso con almeno due sensi oltre la vista.
 - Ogni personaggio parla con la sua voce (lessico, ritmo, modi di dire): si capisce chi parla anche senza il nome.
@@ -134,6 +135,8 @@ def clean(text: str, previous: str = "") -> str:
     # 1.45: soglia a 4 parole e controllo anche dentro la stessa scena: nella prova vera del 27 dicembre "Non aveva
     # tempo per parlare. Solo per muoversi." tornava tre volte nello stesso capitolo
     old = {_norm(x).strip() for x in sentences(previous) if len(x.split()) >= 4}
+    prev_s = sentences(previous)
+    pairs = {_norm(a + " " + b).strip() for a, b in zip(prev_s, prev_s[1:]) if len(b.split()) < 4}
     out, seen = [], set()
     for p in paragraphs(text):
         lines = [ln for ln in p.splitlines() if not META_LINE.match(ln)]
@@ -147,6 +150,11 @@ def clean(text: str, previous: str = "") -> str:
                 if k in old:
                     continue
                 old.add(k)
+            elif kept:  # frasi brevi: si toglie la coppia gia vista ("Era sempre li. Un passo." ripetuto)
+                pair = _norm(kept[-1] + " " + x).strip()
+                if len(pair.split()) >= 4 and pair in pairs:
+                    continue
+                pairs.add(pair)
             kept.append(x)
         p = " ".join(kept).strip()
         if not p:
@@ -190,6 +198,13 @@ def check(text: str) -> dict:
         problems.append("togli le frasi fatte: " + "; ".join(cliches[:6]))
     if len(telling) >= 2:
         problems.append("mostra le emozioni con gesti e battute invece di nominarle: " + "; ".join(telling[:5]))
+    # le battute di dialogo sono brevi per natura: si misura la narrazione, su scene di una certa lunghezza
+    narr = [x for p in paras if not re.search(r"[«»“”\"]|^\s*[—–-]\s", p) for x in sentences(p)]
+    narr_avg = round(sum(len(x.split()) for x in narr) / max(1, len(narr)), 1)
+    choppy = nwords > 150 and len(narr) >= 6 and narr_avg < 9
+    if choppy:
+        problems.append(f"frasi troppo corte e spezzate (in media {narr_avg} parole): uniscile in frasi complete di "
+                        "12-20 parole, con subordinate e congiunzioni, perche la lettura scorra")
     if avg_sentence > 24:
         problems.append(f"frasi troppo lunghe (in media {avg_sentence} parole): spezzale")
     if long_paras:
@@ -206,7 +221,7 @@ def check(text: str) -> dict:
         problems.append(f"la formula 'non era..., ma...' torna {not_but} volte: usala al massimo una volta")
     score = max(0, 100 - 12 * len(cliches) - 4 * len(telling) - 8 * long_paras - 6 * len(repeated) - 5 * same_start
                 - 4 * max(0, fragments - 2) - 5 * max(0, not_but - 2)
-                - (15 if nwords > 400 and dialogue_ratio < 0.12 else 0) - max(0, int((avg_sentence - 20) * 2)))
+                - (15 if nwords > 400 and dialogue_ratio < 0.12 else 0) - max(0, int((avg_sentence - 20) * 2)) - (max(0, int((9 - narr_avg) * 5)) if choppy else 0))
     return {
         "score": score,
         "problems": problems,

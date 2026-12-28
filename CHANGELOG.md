@@ -57,6 +57,14 @@ ancora animazioni, fumetti e la completezza e ricchezza di libri e storie.
 - Prosa piu scorrevole: il controllo dello stile riconosce le catene di frasi da una-tre parole ("Un documento. Un
   segreto. Una verita.") e la formula "non era X, ma Y" ripetuta, due tic della prova vera, e la scena viene
   ripassata con l'indicazione precisa.
+- **Niente prosa a singhiozzo.** Nella prova vera del 28 dicembre la narrazione aveva frasi di 4 parole in media
+  ("Si alzo. Era piu vicina. Un passo. Due. Tre."): la regola chiedeva frasi "per lo piu brevi" e il modello
+  esagerava. Ora la regola chiede frasi di 12-20 parole in media, con frasi brevi solo per un colpo d'effetto; il
+  controllo misura la narrazione (non le battute, brevi per natura) e fa ripassare la scena se e spezzata. Le coppie di
+  frasi brevi ripetute ("Era sempre li. Un passo.") si tolgono.
+
+### Installazione
+- Dopo una prova della GPU non riuscita i pacchetti ROCm rimasti (diversi GB) si tolgono dall'ambiente di ComfyUI.
 
 ## 1.44.0 - 27 dicembre 2026 - Romanzi che si leggono d'un fiato, vignette senza personaggi in piu
 
