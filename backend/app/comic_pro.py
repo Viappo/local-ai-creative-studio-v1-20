@@ -132,7 +132,11 @@ def ensure_cast(pid) -> int:
 def ensure_looks(pid) -> int:
     """Descrizione visiva fissa (in inglese) dei personaggi principali che non ce l'hanno ancora."""
     p = core.require_project(pid)
-    todo = [c for c in _main_characters(pid) if not look(c)]
+    def raw(c):  # 1.47: aspetto del regalo scritto in italiano nella pagina Regalo: va riscritto in inglese
+        vi = json.loads(c.get("visual_identity_json") or "{}")
+        return bool(vi.get("appearance")) and vi.get("appearance") == vi.get("prompt")
+
+    todo = [c for c in _main_characters(pid) if not look(c) or raw(c)]
     if not todo:
         return 0
     schema = {
@@ -149,7 +153,20 @@ def ensure_looks(pid) -> int:
         },
         "required": ["looks"],
     }
-    who = "\n".join(f"- {c['name']} ({c['role']}): {c['description']}" for c in todo)
+    from . import personalization
+
+    pr = personalization.get(pid)
+    real = (pr or {}).get("display_name") or ""
+    photo = bool(real) and bool(gift_photo(pid))
+
+    def note(c):  # 1.47: la persona vera di un regalo non ha una divisa, e se c'e la foto il viso viene da li
+        if not real or c["name"].strip().lower() != real.strip().lower():
+            return ""
+        return (" [PERSONA VERA DEL REGALO: nel look_en NIENTE abiti, cambiano con la scena"
+                + ("; c'e la sua foto: scrivi solo sesso, eta apparente e i tratti che la descrizione dice (tradotti), il viso lo prende il disegnatore dalla foto"
+                   if photo else "") + "]")
+
+    who = "\n".join(f"- {c['name']} ({c['role']}): {c['description']}{note(c)}" for c in todo)
     data = ai.structured(
         "Sei un character designer di fumetti professionista.",
         f"FUMETTO: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\nPERSONAGGI:\n{who}\n\n"

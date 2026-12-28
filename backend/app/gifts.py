@@ -26,6 +26,20 @@ STYLES = {
 NEGATIVE = "text, letters, watermark, logo, signature, deformed, extra limbs, blurry, lowres, nsfw"
 
 
+CLOTHES = ("vestit", "abit", "maglia", "maglion", "felpa", "giacc", "giubbott", "impermeabil", "cappott",
+           "camicia", "t-shirt", "pantalon", "jeans", "gonna", "scarp", "stival", "cappell", "berretto", "divisa",
+           "tuta", "sciarpa", "costume")
+
+
+def split_look(look: str) -> tuple[str, str]:
+    """1.47: l'aspetto del regalo diviso in tratti fissi (capelli, occhi, occhiali) e abiti. Solo i tratti fissi
+    vanno in ogni vignetta: gli abiti preferiti diventano un'idea per qualche scena, non una divisa."""
+    body, clothes = [], []
+    for part in [x.strip() for x in look.replace(";", ",").split(",") if x.strip()]:
+        (clothes if any(w in part.lower() for w in CLOTHES) else body).append(part)
+    return ", ".join(body), ", ".join(clothes)
+
+
 def _list(v) -> list[str]:
     if isinstance(v, str):
         return [x.strip() for x in v.replace(";", ",").split(",") if x.strip()]
@@ -44,7 +58,7 @@ def create(x: dict, photo: tuple[str, bytes, str] | None = None, start: bool = T
     occasion = (x.get("occasion") or "").strip()
     giver = (x.get("from_name") or "").strip()
     age = str(x.get("age") or "").strip()
-    look = (x.get("appearance") or "").strip()
+    look, fav_clothes = split_look((x.get("appearance") or "").strip())
     theme = (x.get("theme") or "").strip() or "una grande avventura"
     title = (x.get("title") or "").strip() or (
         f"{name} e {theme}" if (x.get("theme") or "").strip() else f"La grande avventura di {name}"
@@ -58,6 +72,7 @@ def create(x: dict, photo: tuple[str, bytes, str] | None = None, start: bool = T
         + (f" Passioni: {', '.join(passions)}." if passions else "")
         + (f" Occasione: {occasion}." if occasion else "")
         + (f" Regalo di {giver}." if giver else "")
+        + (f" Abiti preferiti (da usare in qualche scena, non sempre): {fav_clothes}." if fav_clothes else "")
         + (f" Note: {x['notes'].strip()}." if (x.get("notes") or "").strip() else "")
         + f" {name} e l'eroe della storia: i dettagli veri della sua vita diventano momenti della trama, con "
         "tono affettuoso e divertente, mai offensivo."
@@ -261,3 +276,42 @@ def cover_art(pid) -> dict:
         if x
     )
     return draw(pid, prompt, "copertina_arte", {"kind": "cover_art"}, size=(896, 1152))
+
+
+def listing() -> list[dict]:
+    """Regali gia creati (fumetti e libri con persona vera), i piu recenti prima."""
+    rows = core.rows(
+        "SELECT p.id,p.title,p.kind,p.created_at,pp.display_name FROM projects p JOIN personalization_profiles pp "
+        "ON pp.project_id=p.id ORDER BY p.created_at DESC LIMIT 50"
+    )
+    from . import comic_pro
+
+    for r in rows:
+        r["photo"] = bool(comic_pro.gift_photo(r["id"])) or bool(
+            core.one("SELECT id FROM assets WHERE project_id=? AND metadata_json LIKE '%from_photo%' LIMIT 1", (r["id"],)))
+        r["panels"] = core.one(
+            "SELECT COUNT(*) n FROM comic_panels x JOIN comic_pages g ON g.id=x.page_id WHERE g.project_id=?", (r["id"],)
+        )["n"]
+    return rows
+
+
+def redo_comic(pid) -> dict:
+    """1.47: rifa un fumetto regalo gia fatto con la regola nuova (ritratto dalla foto, storia con abiti, pose e luoghi
+    diversi). Le vignette vecchie restano nell'archivio del progetto; testi e disegni si rifanno nella pipeline."""
+    p = core.require_project(pid)
+    if p["kind"] != "comic" or not personalization.get(pid):
+        raise InvalidInput("Si possono rifare solo i fumetti regalo")
+    for b in core.rows("SELECT id FROM comic_batch_runs WHERE project_id=? AND status IN ('queued','running','paused')",
+                       (pid,)):
+        comic_batch.cancel(b["id"])
+    pages = [r["id"] for r in core.rows("SELECT id FROM comic_pages WHERE project_id=?", (pid,))]
+    for g in pages:
+        core.exec("UPDATE comic_panels SET status='stale',prompt='',caption='',dialogue_json='[]',updated_at=? "
+                  "WHERE page_id=?", (core.now(), g))
+        core.exec("DELETE FROM board_elements WHERE page_id=? AND element_type IN "
+                  "('speech','thought','caption','narration','sfx')", (g,))
+    from . import pipelines
+
+    run = pipelines.start(pid)["run_id"]
+    core.audit(pid, "gift.redo_comic", {"pages": len(pages)})
+    return {"project": core.project(pid), "pages": len(pages), "pipeline_run": run}

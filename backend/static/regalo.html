@@ -48,6 +48,8 @@
         opacity: 0.8;
         font-size: 13px;
       }
+      .gift-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid #ddd3; }
+      .gift-row span { flex: 1; }
     </style>
   </head>
   <body>
@@ -74,9 +76,9 @@
           <label>Nome del protagonista *<input id="name" placeholder="Es. Sofia" /></label>
           <label>Età<input id="age" type="number" min="0" max="120" placeholder="Es. 7" /></label>
           <label class="wide"
-            >Aspetto (in poche parole: capelli, occhi, vestiti preferiti)<input
+            >Aspetto (in poche parole: capelli, occhi, barba, occhiali; i vestiti cambiano con la storia)<input
               id="appearance"
-              placeholder="Es. capelli ricci castani, occhiali rossi, impermeabile giallo"
+              placeholder="Es. capelli ricci castani, occhiali rossi, lentiggini"
           /></label>
           <label>Carattere (separati da virgola)<input id="traits" placeholder="curiosa, coraggiosa, generosa" /></label>
           <label>Passioni<input id="passions" placeholder="stelle, cani, calcio" /></label>
@@ -111,6 +113,15 @@
         <button class="primary" onclick="create()">CREA IL REGALO</button>
         <p id="out" class="note"></p>
       </section>
+      <section class="card" id="mine" style="display: none">
+        <h2>I tuoi regali</h2>
+        <p class="note">
+          Un fumetto regalo fatto prima della 1.47 ripeteva la foto in ogni vignetta. RIFAI riscrive la storia e
+          ridisegna le vignette: dalla foto si disegna il ritratto della persona e ogni vignetta la mostra in un momento
+          diverso, con abiti, pose e luoghi che cambiano.
+        </p>
+        <div id="gifts"></div>
+      </section>
     </main>
     <script src="/static/common.js"></script>
     <script>
@@ -122,6 +133,38 @@
         img.src = URL.createObjectURL(f);
         img.style.display = "block";
       }
+      async function loadGifts() {
+        const r = await fetch("/api/gifts");
+        if (!r.ok) return;
+        const list = await r.json();
+        if (!list.length) return;
+        $("#mine").style.display = "block";
+        $("#gifts").innerHTML = "";
+        for (const g of list) {
+          const row = document.createElement("div");
+          row.className = "gift-row";
+          const t = document.createElement("span");
+          t.textContent = (g.kind === "comic" ? "💥 " : "📖 ") + g.title + " · " + g.display_name;
+          const open = document.createElement("button");
+          open.textContent = "APRI";
+          open.onclick = () => (location.href = "/?project=" + g.id);
+          row.append(t, open);
+          if (g.kind === "comic" && g.panels) {
+            const redo = document.createElement("button");
+            redo.textContent = "RIFAI STORIA E VIGNETTE";
+            redo.onclick = async () => {
+              if (!confirm("Riscrivo la storia e ridisegno tutte le " + g.panels + " vignette di «" + g.title + "»?")) return;
+              redo.disabled = true;
+              const x = await fetch("/api/gifts/" + g.id + "/redo", { method: "POST" });
+              const j = await x.json();
+              redo.textContent = x.ok ? "IN PRODUZIONE" : "Errore: " + (j.message || j.detail);
+            };
+            row.append(redo);
+          }
+          $("#gifts").append(row);
+        }
+      }
+      loadGifts();
       async function create() {
         const fmt = document.querySelector("input[name=format]:checked").value;
         const data = { format: fmt, start: true };

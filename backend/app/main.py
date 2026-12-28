@@ -333,6 +333,21 @@ async def gift_create(data: str = Form(...), photo: UploadFile | None = File(Non
     return gifts.create(x, ph, start=bool(x.get("start", True)))
 
 
+@app.get("/api/gifts")
+def gift_list():
+    from . import gifts
+
+    return gifts.listing()
+
+
+@app.post("/api/gifts/{pid}/redo")
+def gift_redo(pid: str):
+    """Rifa un fumetto regalo: ritratto dalla foto, nuova storia con abiti, pose e luoghi diversi, nuove vignette."""
+    from . import gifts
+
+    return gifts.redo_comic(pid)
+
+
 @app.get("/api/assets/{aid}/download")
 def asset_download(aid: str):
     a = core.one("SELECT * FROM assets WHERE id=?", (aid,))

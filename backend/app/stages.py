@@ -35,6 +35,9 @@ def _image(p):
         except Exception:  # noqa: BLE001
             pass
         writer.write_comic_script(p["id"])
+    elif core.one("SELECT x.id FROM comic_panels x JOIN comic_pages g ON g.id=x.page_id WHERE g.project_id=? AND "
+                  "x.status='stale' AND x.prompt='' AND x.caption='' LIMIT 1", (p["id"],)):
+        writer.write_comic_script(p["id"])  # 1.47: regalo da rifare (gifts.redo_comic): storia riscritta
     from . import comfy_runtime, providers
 
     if not comfy_runtime.ensure_running():

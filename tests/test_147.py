@@ -1,0 +1,73 @@
+"""1.47: regalo fumetto dalla foto. Il volto viene dalla foto, abiti, pose e luoghi cambiano con la storia."""
+
+import io
+import json
+
+from PIL import Image
+
+from backend.app import comic_pro, core, gifts
+
+
+def _photo():
+    b = io.BytesIO()
+    Image.new("RGB", (512, 640), (200, 150, 120)).save(b, "JPEG")
+    return ("marco.jpg", b.getvalue(), "image/jpeg")
+
+
+def test_split_look_keeps_clothes_out_of_every_panel():
+    body, clothes = gifts.split_look("capelli ricci castani, occhiali rossi, impermeabile giallo; jeans")
+    assert body == "capelli ricci castani, occhiali rossi"
+    assert clothes == "impermeabile giallo, jeans"
+
+
+def test_gift_look_and_concept(lacs_home):
+    r = gifts.create({"format": "fumetto", "name": "Marco", "theme": "il rally", "pages": 4,
+                      "appearance": "barba corta, felpa blu"}, _photo(), start=False)
+    pid = r["project"]["id"]
+    c = core.one("SELECT * FROM story_characters WHERE project_id=?", (pid,))
+    assert json.loads(c["visual_identity_json"])["prompt"] == "barba corta"
+    assert "felpa blu" in r["project"]["concept"] and "non sempre" in r["project"]["concept"]
+    assert "stessi abiti" not in c["continuity_rules_json"]
+    assert comic_pro.gift_photo(pid)["reference_asset_id"] == r["photo_asset_id"]
+
+
+def test_ensure_looks_no_outfit_for_real_person(lacs_home, fake_llm):
+    r = gifts.create({"format": "fumetto", "name": "Marco", "theme": "il rally", "pages": 4}, _photo(), start=False)
+    comic_pro.ensure_looks(r["project"]["id"])
+    asked = json.dumps([c.get("messages") for c in fake_llm.calls], ensure_ascii=False)
+    assert "PERSONA VERA DEL REGALO" in asked and "dalla foto" in asked
+
+
+def test_photo_sheet_replaces_photo(lacs_home, fake_comfy, monkeypatch):
+    from test_comic_amd_e2e import _realistic
+
+    _realistic(fake_comfy, monkeypatch)
+    r = gifts.create({"format": "fumetto", "name": "Marco", "theme": "il rally", "pages": 4}, _photo(), start=False)
+    pid = r["project"]["id"]
+    s = comic_pro.model_sheet(pid)
+    assert s["from_photo"]
+    assert comic_pro.gift_photo(pid) is None  # ora il riferimento e il ritratto, non la foto
+    assert comic_pro.model_sheet(pid) is None or not comic_pro.model_sheet(pid).get("from_photo")
+
+
+def test_redo_gift_comic(client, fake_llm, fake_comfy, lacs_home, monkeypatch):
+    from test_books_gifts import _drain
+
+    from test_comic_amd_e2e import _realistic
+
+    _realistic(fake_comfy, monkeypatch)
+    r = gifts.create({"format": "fumetto", "name": "Marco", "theme": "il rally", "pages": 4}, _photo())
+    pid = r["project"]["id"]
+    _drain()
+    assert any(g["id"] == pid and g["panels"] for g in client.get("/api/gifts").json())
+    old = {x["id"]: x["asset_id"] for x in core.rows(
+        "SELECT x.id,x.asset_id FROM comic_panels x JOIN comic_pages g ON g.id=x.page_id WHERE g.project_id=?", (pid,))}
+    n = len(fake_llm.calls)
+    res = client.post(f"/api/gifts/{pid}/redo")
+    assert res.status_code == 200, res.text
+    _drain()
+    new = core.rows("SELECT x.id,x.asset_id,x.status,x.caption,x.prompt FROM comic_panels x JOIN comic_pages g "
+                    "ON g.id=x.page_id WHERE g.project_id=?", (pid,))
+    assert all(x["asset_id"] and x["asset_id"] != old[x["id"]] for x in new), "vignette non ridisegnate"
+    assert all(x["prompt"] for x in new)
+    assert any("FUMETTO REGALO" in json.dumps(c.get("messages"), ensure_ascii=False) for c in fake_llm.calls[n:])
