@@ -331,10 +331,12 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
             model=model,
         )
         data = polish_comic_page(pid, p, pg, data, model=model)
-        if gift_rule:  # 1.47: abito, azione e luogo diversi per situazione, prompt in inglese (gift_wardrobe)
-            from . import gift_wardrobe
+        from . import gift_wardrobe
 
+        if gift_rule:  # 1.47: abito, azione e luogo diversi per situazione, prompt in inglese (gift_wardrobe)
             data["panels"] = gift_wardrobe.apply(pid, data["panels"], wardrobe, model=model)
+        else:
+            data["panels"] = english_prompts(pid, data["panels"], model=model)
         from . import comic_layout, comic_staging
 
         rtl = comic_layout.meta(pid)["reading_direction"] == "rtl"
@@ -356,6 +358,33 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
         )
     core.audit(pid, "writer.comic_script", {"panels": done})
     return {"written": done, "pages": len(pages)}
+
+
+def english_prompts(pid, panels, model=None) -> list[dict]:
+    """1.47: qwen3:8b a volte scrive visual_prompt_en in italiano (prova vera del 28 dic), e il disegnatore SDXL capisce
+    male l'italiano. Le descrizioni in italiano si traducono in una sola chiamata; se non riesce restano come sono."""
+    from . import gift_wardrobe
+
+    todo = [i for i, d in enumerate(panels) if gift_wardrobe.italian(d.get("visual_prompt_en") or "")]
+    if not todo:
+        return panels
+    schema = {"type": "object", "properties": {"prompts": {"type": "array", "items": {"type": "string"}}},
+              "required": ["prompts"]}
+    src = "\n".join(f"{k + 1}. {panels[i]['visual_prompt_en']}" for k, i in enumerate(todo))
+    try:
+        out = ai.structured(
+            "Traduci descrizioni di vignette per un generatore di immagini.",
+            f"Traduci in inglese, una per riga e nello stesso ordine, queste {len(todo)} descrizioni. Tieni il tipo di "
+            f"inquadratura all'inizio e i nomi propri come sono, niente aggiunte:\n{src}",
+            schema, project_id=pid, model=model, temperature=0.2,
+        ).get("prompts") or []
+    except Exception:  # noqa: BLE001
+        return panels
+    if len(out) == len(todo):
+        for i, t in zip(todo, out):
+            if t and t.strip() and not gift_wardrobe.italian(t):
+                panels[i]["visual_prompt_en"] = t.strip()
+    return panels
 
 
 def polish_comic_page(pid, p, pg, data, model=None) -> dict:

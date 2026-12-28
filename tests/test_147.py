@@ -103,3 +103,15 @@ def test_wardrobe_without_model_and_strip(lacs_home):
     assert "parka" in out[0]["visual_prompt_en"] and "evening" in out[1]["visual_prompt_en"]
     assert gift_wardrobe.strip_clothes("Male, 40 years old, short beard, wearing a blue hoodie, always fiddling with a "
                                        "map") == "Male, 40 years old, short beard"
+
+
+def test_italian_panel_prompts_are_translated(lacs_home, monkeypatch):
+    from backend.app import ai, writer
+
+    p = core.create_project({"kind": "comic", "title": "T", "concept": "c", "style": "s", "target_length": "1 pagina"})
+    monkeypatch.setattr(ai, "structured", lambda *a, **k: {"prompts": ["medium shot, Erik kicks the ball in the rain"]})
+    panels = [{"visual_prompt_en": "Campo medio, Erik calcia il pallone sotto la pioggia, luce fredda"},
+              {"visual_prompt_en": "close-up, the samurai smiles"}]
+    out = writer.english_prompts(p["id"], panels)
+    assert out[0]["visual_prompt_en"] == "medium shot, Erik kicks the ball in the rain"
+    assert out[1]["visual_prompt_en"] == "close-up, the samurai smiles"
