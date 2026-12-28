@@ -102,6 +102,16 @@ def test_gift_comic_uses_photo_for_likeness(fake_llm, fake_comfy, lacs_home, mon
 
     assert workflow_library.get(b["workflow_id"])["name"] in ("comic_sdxl_ipadapter", "comic_dreamshaper_turbo_ipadapter")
     assert core.one("SELECT COUNT(*) n FROM comic_pages WHERE project_id=?", (pid,))["n"] == 4
+    # 1.47: dalla foto si disegna il ritratto del protagonista; le vignette usano il ritratto, non la foto intera
+    sheet = core.one("SELECT id,metadata_json FROM assets WHERE project_id=? AND metadata_json LIKE '%from_photo%'", (pid,))
+    assert sheet, "manca il ritratto disegnato dalla foto"
+    from backend.app import identity_control
+
+    assert identity_control.bindings_for(pid, "ipadapter")["reference_asset_id"] == sheet["id"]
+    assert r["photo_asset_id"] not in core.one("SELECT reference_asset_ids_json FROM visual_identities WHERE project_id=?",
+                                               (pid,))["reference_asset_ids_json"]
+    script = [c for c in fake_llm.calls if "FUMETTO REGALO" in json.dumps(c.get("messages"), ensure_ascii=False)]
+    assert script, "la sceneggiatura del regalo non chiede abiti e luoghi diversi"
 
 
 def test_gift_api_and_page(client):

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import ai, core, dependencies, memory, story
+from . import ai, core, dependencies, memory, personalization, story
 from .errors import InvalidInput
 
 FORMS = {
@@ -285,6 +285,16 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
         need = [x for x in pg["panels"] if not only_missing or x["status"] in ("draft", "stale") and not x["caption"]]
         if not need:
             continue
+        # 1.47: fumetto regalo dalla foto. Ogni vignetta deve raccontare un momento diverso: luogo, azione e abito
+        # cambiano con la scena (prima tutte le vignette ripetevano la foto, stessa posa e stessi vestiti)
+        gift_rule = (
+            " FUMETTO REGALO: il protagonista e una persona vera, ma ogni vignetta e un momento diverso della storia. "
+            "Nel visual_prompt_en scrivi sempre l'abito che indossa in quella scena (cambia con la situazione: a "
+            "casa, a scuola o al lavoro, in viaggio, in costume da avventura), cosa fa con il corpo (corre, salta, "
+            "ride, si arrampica, guida...) e dove si trova; mai lo stesso luogo, la stessa posa o lo stesso abito in "
+            "due vignette di fila, e mai il protagonista in posa da fototessera."
+            if personalization.get(pid) else ""
+        )
         prompt = (
             f"FUMETTO: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\n{canon_context(pid, p['concept'])}\n"
             f"TAVOLE PRECEDENTI:\n{chr(10).join(previous[-5:]) or '(prima tavola)'}\n\n"
@@ -307,6 +317,7 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
             "nome di chi parla: ogni personaggio ha la sua voce (carattere, eta, motivazione), sottotesto invece di "
             "spiegazioni, niente frasi che riassumono la trama o dicono cose che l'altro sa gia, punti esclamativi "
             "solo quando servono davvero. Se la vignetta e muta lascia dialogue vuoto."
+            + gift_rule
         )
         data = ai.structured(
             "Sei uno sceneggiatore di fumetti professionista (scuola Bonelli e graphic novel franco-belga): regia "

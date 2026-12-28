@@ -195,6 +195,13 @@ def model_sheet(pid, timeout=1800) -> dict | None:
     chars = _main_characters(pid, 1 + SECONDARY_SHEETS)
     if not chars:
         return None
+    photo = gift_photo(pid)
+    if photo and not sheet_asset(pid, chars[0]["id"]):
+        # 1.47: regalo con la foto. Prima la foto intera era il riferimento di ogni vignetta e il modello la ricopiava
+        # (stessa posa, stessi abiti, stesso sfondo: il regalo fumetto di Stefano del 28 dicembre). Ora dalla foto si
+        # disegna una volta il ritratto del protagonista nello stile del fumetto, e le vignette prendono da li solo
+        # il volto: pose, abiti e luoghi li decide la storia.
+        return photo_sheet(pid, chars[0], photo, timeout)
     todo = [(i, c) for i, c in enumerate(chars) if not (has_sheet(pid) if i == 0 else sheet_asset(pid, c["id"]))]
     if not todo:
         return None
@@ -241,6 +248,60 @@ def model_sheet(pid, timeout=1800) -> dict | None:
                                         "settings": {"character_id": c["id"]}})
             out = {"character": c["name"], "asset_id": a["id"]}
     return out or {"character": todo[0][1]["name"], "asset_id": None, "secondary": True}
+
+
+def gift_photo(pid) -> dict | None:
+    """Preset IP-Adapter in uso se il riferimento e la foto di un regalo (non ancora trasformata in scheda)."""
+    pr = identity_control.bindings_for(pid, "ipadapter")
+    if not pr or not pr.get("reference_asset_id"):
+        return None
+    a = core.one("SELECT metadata_json FROM assets WHERE id=?", (pr["reference_asset_id"],))
+    return pr if a and '"gift_photo": true' in (a["metadata_json"] or "") else None
+
+
+PHOTO_SHEET_WEIGHT = 0.85  # il ritratto deve somigliare: qui il riferimento agisce da subito e con forza
+
+
+def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
+    """Ritratto del protagonista di un regalo, disegnato dalla foto nello stile del volume (testa e spalle, sfondo
+    neutro, espressione serena), che diventa il riferimento delle vignette al posto della foto."""
+    from . import personalization, visual_comics, workflow_library
+
+    p = core.require_project(pid)
+    pos, neg = style_lock(p)
+    wf = workflow_library.default_for("comic_panel", pid)  # con un riferimento: la variante IP-Adapter
+    graph = json.loads(wf["workflow_json"])
+    applied = visual_comics.apply_identity_controls(pid, graph, json.loads(wf["bindings_json"] or "{}"))
+    for v in graph.values():
+        if "IPAdapter" in v.get("class_type", "") and "weight" in v.get("inputs", {}):
+            v["inputs"]["weight"] = PHOTO_SHEET_WEIGHT
+            v["inputs"]["start_at"] = 0.0
+    wf = {**wf, "workflow_json": json.dumps(graph)}
+    face = look(c) or c["description"]
+    r = run_safe(
+        pid,
+        wf,
+        lambda vals: {**vals, "width": 1024, "height": 1024,
+                      "prompt": f"{pos}, character portrait of {c['name']}, {face}, head and shoulders, looking at "
+                                "the viewer, friendly calm expression, face clearly visible, plain light grey "
+                                "background, even soft lighting, same face as the reference photo",
+                      "negative_prompt": f"{neg}, photo, photograph, text, watermark, multiple people, cropped head, "
+                                         "busy background, sunglasses, hat covering the face"},
+        timeout=timeout,
+        asset_name=f"scheda_{c['name']}",
+        extra_meta={"kind": "character_sheet", "character_id": c["id"], "from_photo": photo["reference_asset_id"],
+                    "identity_controls": applied},
+    )
+    a = r["assets"][0]
+    identity_control.save(pid, {"name": f"Scheda di {c['name']} (dalla foto)", "mode": "ipadapter",
+                                "reference_asset_id": a["id"], "strength": 0.5,  # volto, non la posa del ritratto
+                                "settings": {"character_id": c["id"]}})
+    for vi in core.rows("SELECT id,reference_asset_ids_json FROM visual_identities WHERE project_id=?", (pid,)):
+        if photo["reference_asset_id"] in (vi["reference_asset_ids_json"] or ""):
+            core.exec("UPDATE visual_identities SET reference_asset_ids_json=?,updated_at=? WHERE id=?",
+                      (json.dumps([a["id"]]), core.now(), vi["id"]))
+    core.audit(pid, "comic.photo_sheet", {"character": c["name"], "asset_id": a["id"]})
+    return {"character": c["name"], "asset_id": a["id"], "from_photo": True}
 
 
 def prepare(pid) -> dict:

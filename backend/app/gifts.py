@@ -94,7 +94,10 @@ def create(x: dict, photo: tuple[str, bytes, str] | None = None, start: bool = T
             "description": ", ".join(x for x in [f"{age} anni" if age else "", look, *traits] if x) or "protagonista",
             "motivation": theme,
             "visual_identity": {"prompt": look, "appearance": look},
-            "continuity_rules": ["stesso aspetto, viso e abiti in ogni immagine"],
+            # 1.47: lo stesso volto, ma abiti, pose e luoghi che cambiano con la storia (prima "stessi abiti in ogni
+            # immagine" faceva ripetere la foto in tutte le vignette)
+            "continuity_rules": ["stesso viso, capelli ed eta in ogni immagine",
+                                 "abiti, pose, espressioni e luoghi diversi secondo la scena"],
         },
     )
     char = core.one("SELECT id FROM story_characters WHERE project_id=? AND name=?", (pid, name))
@@ -153,8 +156,17 @@ def _values(base_w, base_h):
 def draw(pid, prompt: str, asset_name: str, meta: dict, size=(1152, 896)) -> dict:
     """Un'immagine con il workflow immagini del progetto (con la foto di riferimento se c'e), scendendo di livello
     se la GPU si blocca."""
-    from . import visual_comics
+    from . import comic_pro, visual_comics
 
+    photo = comic_pro.gift_photo(pid)
+    if photo:  # 1.47: anche nel libro illustrato il riferimento e il ritratto disegnato dalla foto, non la foto intera
+        c = core.one("SELECT * FROM story_characters WHERE project_id=? AND role='protagonista' ORDER BY rowid LIMIT 1",
+                     (pid,))
+        if c:
+            try:
+                comic_pro.photo_sheet(pid, c, photo)
+            except Exception:  # noqa: BLE001 - senza ritratto si disegna con la foto come prima
+                pass
     last = None
     for _ in range(3):
         wf = workflow_library.default_for("comic_panel", pid)

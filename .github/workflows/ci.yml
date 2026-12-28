@@ -366,7 +366,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prova: [identita]  # ltx gia provato il 26 dic (Collaudo-1.43.1)
+        prova: [identita, regalo]  # ltx gia provato il 26 dic (Collaudo-1.43.1)
     env:
       LACS_HOME: C:\lacs-home
       PYTHONUTF8: "1"
@@ -404,7 +404,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "download non riuscito: $repo/$file" }
           }
           $m = 'C:\lacs-home\models\comfyui'
-          if ('${{ matrix.prova }}' -eq 'identita') {
+          if ('${{ matrix.prova }}' -ne 'ltx') {
             Get-Hf 'Lykon/dreamshaper-xl-v2-turbo' 'DreamShaperXL_Turbo_v2_1.safetensors' "$m\checkpoints\DreamShaperXL_Turbo_v2_1.safetensors"
             Get-Hf 'h94/IP-Adapter' 'sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors' "$m\ipadapter\ip-adapter-plus_sdxl_vit-h.safetensors"
             Get-Hf 'h94/IP-Adapter' 'models/image_encoder/model.safetensors' "$m\clip_vision\CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"
@@ -425,7 +425,7 @@ jobs:
             for ($i = 0; $i -lt 90 -and -not $ok; $i++) { Start-Sleep 5; try { $ok = [bool](Invoke-RestMethod http://127.0.0.1:8080/api/system/providers -TimeoutSec 10).comfyui.ok } catch { } }
             if (-not $ok) { throw "ComfyUI non attivo" }
             $py = 'C:\lacs-home\tools\venvs\app\Scripts\python.exe'
-            if ('${{ matrix.prova }}' -eq 'identita') { & $py tools\ci_identity.py } else { & $py tools\ci_ltx.py }
+            switch ('${{ matrix.prova }}') { 'identita' { & $py tools\ci_identity.py } 'regalo' { & $py tools\ci_gift.py } default { & $py tools\ci_ltx.py } }
             if ($LASTEXITCODE -ne 0) { throw "prova ${{ matrix.prova }} non riuscita" }
           } finally {
             & bin\StudioLauncher.exe -stop
