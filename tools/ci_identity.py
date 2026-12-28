@@ -42,7 +42,7 @@ p = core.create_project({"kind": "comic", "title": "Identita", "concept": "Enial
                          "style": "fumetto fantasy", "target_length": "1 pagina"})
 pid = p["id"]
 story.upsert_character(pid, {"name": "Enialys", "role": "protagonista",
-                             "description": "young woman warrior, long red braid, freckles, green eyes, brown leather armor"})
+                             "description": "young man, half drow half high elf, ash-grey skin, long silver-white hair, pointed ears, violet eyes, slender athletic build, dark leather ranger armor with hooded green cloak, two rapiers at the hips, longbow on the back"})
 story.upsert_character(pid, {"name": "Bran", "role": "mentore",
                              "description": "old man, long white beard, bald head, grey hooded cloak, wooden staff"})
 for n in (workflow_library.PRO_IDENTITY_WORKFLOW, workflow_library.IDENTITY_WORKFLOW):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from . import assets, core, dependencies, personalization, providers, story, workflow_library
@@ -70,12 +71,26 @@ def build_prompt(pid, panel, staging=None):
     for vi in core.rows("SELECT identity_prompt FROM visual_identities WHERE project_id=? AND approved=1", (pid,)):
         if vi["identity_prompt"]:
             bits.append(vi["identity_prompt"])
-    negs = [NEGATIVE, style_neg] + [
+    # 1.46: il sesso dei personaggi va tenuto fermo. Sul PC di Stefano Enialys (uomo, mezzo drow e mezzo elfo) e uscito
+    # donna in una vignetta e con un viso ambiguo in un'altra: nei prompt c'era solo "he/his", che il modello segue poco.
+    looks_txt = " ".join(
+        (json.loads(c.get("visual_identity_json") or "{}").get("prompt") or c.get("description") or "") for c in chars
+    ).lower()
+    male = bool(re.search(r"\b(man|male|boy|uomo|ragazzo|maschio)\b", looks_txt))
+    female = bool(re.search(r"\b(woman|female|girl|donna|ragazza|femmina)\b", looks_txt))
+    sex_neg = ""
+    if chars and male and not female:
+        bits.insert(1, "male character" if len(chars) == 1 else "male characters")
+        sex_neg = "woman, female, feminine face, breasts"
+    elif chars and female and not male:
+        bits.insert(1, "female character" if len(chars) == 1 else "female characters")
+        sex_neg = "man, male, beard, masculine face"
+    negs = [NEGATIVE, style_neg, sex_neg] + [
         v["negative_prompt"]
         for v in core.rows("SELECT negative_prompt FROM visual_identities WHERE project_id=? AND approved=1", (pid,))
         if v["negative_prompt"]
     ]
-    return ", ".join(x for x in bits if x), ", ".join(negs), chars
+    return ", ".join(x for x in bits if x), ", ".join(x for x in negs if x), chars
 
 
 def upload_reference(path):

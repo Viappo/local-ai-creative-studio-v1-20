@@ -1022,7 +1022,11 @@ def write_chapter(pid, node_id, model=None, extra_instructions=""):
             )
             scene = scene + "\n\n" + more
         rep = book_style.check(scene)
-        if book_style.needs_revision(rep) and words(scene) >= 150:
+        # 1.46: fino a 2 ripassi (impostazione book.revisions) finche la scena ha ancora problemi: nella prova vera del
+        # 28 dicembre un solo ripasso lasciava ripetizioni e frasi spezzate in quasi tutte le scene
+        rounds = max(0, int(settings.get("book", "revisions") or 2))
+        while rounds > 0 and book_style.needs_revision(rep) and rep["score"] < 75 and words(scene) >= 150:
+            rounds -= 1
             fixed = book_style.clean(
                 ai.text(
                     "Sei un editor di narrativa commerciale: rendi la prosa piu viva e scorrevole senza cambiare la storia.",
@@ -1039,8 +1043,11 @@ def write_chapter(pid, node_id, model=None, extra_instructions=""):
                 )
             )
             rep2 = book_style.check(fixed)
+            better = rep2["score"] > rep["score"]
             if words(fixed) >= 0.8 * words(scene) and rep2["score"] >= rep["score"]:
                 scene, rep = fixed, rep2
+            if not better:
+                break  # il ripasso non migliora: un altro giro costerebbe tempo senza risultato
         reports.append(rep)
         parts_out.append(scene)
     text = "\n\n".join(x for x in parts_out if x)

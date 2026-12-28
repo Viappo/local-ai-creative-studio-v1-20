@@ -16,7 +16,7 @@ pytestmark = pytest.mark.engine
 
 
 BRIEF = {
-    "book": ("Il faro di Enialys", "Romanzo fantasy per ragazzi: una giovane guardiana scopre che il faro parla", "30 pagine"),
+    "book": ("Il faro di Ada", "Romanzo fantasy per ragazzi: una giovane guardiana scopre che il faro parla", "30 pagine"),
     "comic": ("La Nascita di un Eroe", "Enialys scopre i suoi poteri e affronta l'ombra del villaggio", "4 pagine"),
     "film": ("Prova di cortometraggio Fantasy", "Un drago anziano insegna a volare a una ragazza", "2 minuti"),
     "animation": ("Storia animata", "Una volpe e un gufo cercano la luna caduta nel bosco", "1 minuto"),

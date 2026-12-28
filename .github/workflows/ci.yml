@@ -295,7 +295,7 @@ jobs:
                         caption = "Quella sera Enialys capi che niente sarebbe stato come prima."
                         dialogue = @(@{ speaker = 'Enialys'; text = 'Il villaggio... devo tornare!' }, @{ speaker = 'Bran'; text = 'Se scendi adesso, non tornerai.' })
                         staging = @(@{ name = 'Bran'; position = 'right'; action_en = 'old bearded man in a grey cloak, worried, raising a hand' },
-                                    @{ name = 'Enialys'; position = 'left'; action_en = 'young woman warrior with red braid and leather armor, determined, facing right' }) }
+                                    @{ name = 'Enialys'; position = 'left'; action_en = 'young half-drow half-elf man with ash-grey skin and silver-white hair, leather ranger armor, determined, facing right' }) }
             Invoke-RestMethod -Method Put "$api/projects/$($pr.id)/comic/panels/$($pg.panels[0].id)" -ContentType 'application/json' -Body ($panel | ConvertTo-Json -Depth 4) | Out-Null
             $t0 = Get-Date
             $g = Invoke-RestMethod -Method Post "$api/projects/$($pr.id)/comic/panels/$($pg.panels[0].id)/generate" -ContentType 'application/json' -Body '{}' -TimeoutSec 4000

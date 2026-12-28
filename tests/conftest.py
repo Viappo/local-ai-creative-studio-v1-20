@@ -342,8 +342,8 @@ class FakeLLM:
             }
         elif "cast" in props:  # personaggi del fumetto creati dalla sola idea
             data = {"cast": [
-                {"name": "Enialys", "role": "protagonista", "description": "giovane guardiana",
-                 "look_en": "Enialys, teenage girl, olive skin, long silver braid, amber eyes, slim, green hooded cloak"},
+                {"name": "Enialys", "role": "protagonista", "description": "giovane mezzo drow e mezzo elfo",
+                 "look_en": "Enialys, young man, half drow half high elf, ash-grey skin, long silver-white hair, violet eyes, slim, green hooded cloak"},
                 {"name": "Morvak", "role": "antagonista", "description": "l'ombra del villaggio",
                  "look_en": "Morvak, tall gaunt man, pale grey skin, bald, red eyes, black tattered robe"},
             ]}

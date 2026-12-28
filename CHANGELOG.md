@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.46.0 - 28 dicembre 2026 - Personaggi con il sesso e la razza giusti, scene ripassate meglio
+
+Stefano (28 dicembre): Enialys e un uomo, mezzo drow e mezzo elfo, non una donna.
+
+### Fumetti
+- **Sesso dei personaggi fermo in ogni vignetta.** Nel fumetto "La Nascita di un Eroe" Enialys era uomo quasi ovunque,
+  ma una vignetta lo mostrava come una donna drow e un'altra con un viso ambiguo: i prompt dicevano solo "he/his", che
+  il modello di disegno segue poco. Ora, se i personaggi della vignetta sono tutti uomini, il prompt dice "male
+  character" e il negativo esclude volto femminile e seno (e il contrario per le donne).
+- **Personaggi creati come dice l'idea.** Quando lo Studio crea i personaggi o il loro aspetto deve rispettare alla
+  lettera sesso, razza ed eta scritti nell'idea ("nato", "lui", "figlio" = maschio) e, per le razze fantasy, i tratti
+  visibili (mezzo drow e mezzo elfo: pelle grigio cenere, capelli bianco argento, orecchie a punta).
+- Nelle prove automatiche Enialys e ora un uomo mezzo drow e mezzo elfo (prima una guerriera con la treccia rossa).
+
+### Libri
+- Fino a due ripassi per scena (impostazione book.revisions) finche lo stile ha ancora problemi; ci si ferma appena un
+  ripasso non migliora.
+
 ## 1.45.0 - 28 dicembre 2026 - Corto animato davvero, scheda AMD di nuovo al lavoro, romanzi piu ricchi
 
 Stefano (27 dicembre sera): il cortometraggio usa immagini statiche e non animazioni, e poi da errore. Migliorare

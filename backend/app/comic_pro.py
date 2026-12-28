@@ -114,7 +114,8 @@ def ensure_cast(pid) -> int:
         "Crea da 2 a 4 personaggi principali (il primo e il protagonista). Per ognuno: name, role (protagonista, "
         "antagonista, alleato...), description in italiano (chi e, cosa vuole), look_en = descrizione visiva FISSA "
         "in inglese, una riga: sesso, eta apparente, carnagione, capelli, occhi, corporatura, abito con i colori, "
-        "un dettaglio riconoscibile.",
+        "un dettaglio riconoscibile."
+        + " RISPETTA ALLA LETTERA quello che l'idea dice di ogni personaggio: sesso ('nato', 'lui', 'figlio' = maschio), razza ed eta; per le razze fantasy scrivi i tratti visibili (per esempio mezzo drow e mezzo elfo: pelle grigio cenere, capelli bianco argento, orecchie a punta). ",
         schema,
         project_id=pid,
     )
@@ -154,7 +155,8 @@ def ensure_looks(pid) -> int:
         f"FUMETTO: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\nPERSONAGGI:\n{who}\n\n"
         "Per ogni personaggio scrivi look_en: descrizione visiva FISSA in inglese, una riga, che un disegnatore "
         "ripetera identica in ogni vignetta: sesso, eta apparente, carnagione, capelli (colore, taglio), occhi, "
-        "corporatura, abito con i colori principali, un dettaglio riconoscibile. Niente azioni, niente sfondo.",
+        "corporatura, abito con i colori principali, un dettaglio riconoscibile. Niente azioni, niente sfondo."
+        + " RISPETTA ALLA LETTERA quello che l'idea dice di ogni personaggio: sesso ('nato', 'lui', 'figlio' = maschio), razza ed eta; per le razze fantasy scrivi i tratti visibili (per esempio mezzo drow e mezzo elfo: pelle grigio cenere, capelli bianco argento, orecchie a punta). ",
         schema,
         project_id=pid,
     )

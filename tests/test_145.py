@@ -159,3 +159,24 @@ def test_choppy_prose_is_flagged_and_repeated_short_chains_removed():
     flowing = ("Lara attraverso il cortile bagnato mentre le campane di San Marco battevano le undici, e si chiese chi "
                "avesse lasciato la porta del deposito socchiusa. ") * 3
     assert not any("frasi troppo corte" in p for p in book_style.check(flowing)["problems"])
+
+
+def test_cast_prompts_respect_sex_and_race_of_the_idea(fake_llm, project):
+    from backend.app import comic_pro
+
+    pid = project(kind="comic", title="Volume Zero", concept="Enialys, nato da una sacerdotessa elfa, e mezzo drow")["id"]
+    n = len(fake_llm.calls)
+    comic_pro.ensure_cast(pid)
+    sent = json.dumps([c.get("messages") for c in fake_llm.calls[n:]], ensure_ascii=False)
+    assert "RISPETTA ALLA LETTERA" in sent and "maschio" in sent
+
+
+def test_panel_prompt_keeps_the_sex_of_the_characters(project):
+    from backend.app import story, visual_comics
+
+    pid = project(kind="comic", title="Volume Zero", concept="Enialys")["id"]
+    story.upsert_character(pid, {"name": "Enialys", "role": "protagonista", "description": "mezzo drow",
+                                 "visual_identity": {"prompt": "young man, half drow half high elf, ash-grey skin"}})
+    pos, neg, _ = visual_comics.build_prompt(pid, {"prompt": "Enialys hides in the forest", "caption": "",
+                                                   "dialogue_json": "[]"})
+    assert "male character" in pos and "feminine face" in neg
