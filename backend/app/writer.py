@@ -281,6 +281,9 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
     }
     done = 0
     previous = []
+    c0 = core.one("SELECT visual_identity_json FROM story_characters WHERE project_id=? AND role='protagonista' "
+                  "ORDER BY rowid LIMIT 1", (pid,))
+    wardrobe = {"favorite": json.loads((c0 or {}).get("visual_identity_json") or "{}").get("favorite_clothes", "")}
     for pg in pages:
         need = [x for x in pg["panels"] if not only_missing or x["status"] in ("draft", "stale") and not x["caption"]]
         if not need:
@@ -328,6 +331,10 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
             model=model,
         )
         data = polish_comic_page(pid, p, pg, data, model=model)
+        if gift_rule:  # 1.47: abito, azione e luogo diversi per situazione, prompt in inglese (gift_wardrobe)
+            from . import gift_wardrobe
+
+            data["panels"] = gift_wardrobe.apply(pid, data["panels"], wardrobe, model=model)
         from . import comic_layout, comic_staging
 
         rtl = comic_layout.meta(pid)["reading_direction"] == "rtl"

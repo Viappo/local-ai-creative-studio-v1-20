@@ -26,7 +26,8 @@ def test_gift_look_and_concept(lacs_home):
     pid = r["project"]["id"]
     c = core.one("SELECT * FROM story_characters WHERE project_id=?", (pid,))
     assert json.loads(c["visual_identity_json"])["prompt"] == "barba corta"
-    assert "felpa blu" in r["project"]["concept"] and "non sempre" in r["project"]["concept"]
+    assert "felpa blu" not in r["project"]["concept"]  # nel concept la sceneggiatura la ripeteva ovunque
+    assert json.loads(c["visual_identity_json"])["favorite_clothes"] == "felpa blu"
     assert "stessi abiti" not in c["continuity_rules_json"]
     assert comic_pro.gift_photo(pid)["reference_asset_id"] == r["photo_asset_id"]
 
@@ -71,3 +72,34 @@ def test_redo_gift_comic(client, fake_llm, fake_comfy, lacs_home, monkeypatch):
     assert all(x["asset_id"] and x["asset_id"] != old[x["id"]] for x in new), "vignette non ridisegnate"
     assert all(x["prompt"] for x in new)
     assert any("FUMETTO REGALO" in json.dumps(c.get("messages"), ensure_ascii=False) for c in fake_llm.calls[n:])
+
+
+def test_wardrobe_changes_outfit_with_place(lacs_home, monkeypatch):
+    """Prova vera del 28 dic: qwen3:8b metteva 'felpa blu' in campo, aula, albergo e aeroporto, e in italiano."""
+    from backend.app import ai, gift_wardrobe
+
+    r = gifts.create({"format": "fumetto", "name": "Marco", "theme": "il viaggio", "pages": 4,
+                      "appearance": "barba corta, felpa blu"}, _photo(), start=False)
+    pid = r["project"]["id"]
+    same = [{"shot_en": "wide shot", "outfit_en": "blue hoodie", "action_en": "waving", "setting_en": s}
+            for s in ("wheat field at sunset", "airport departure hall", "desert dunes near the pyramids")]
+    monkeypatch.setattr(ai, "structured", lambda *a, **k: {"wardrobe": same})
+    panels = [{"visual_prompt_en": "Marco in felpa blu, guarda la mongolfiera", "caption": "", "dialogue": []}
+              for _ in range(3)]
+    out = gift_wardrobe.apply(pid, panels, {"favorite": "felpa blu"})
+    prompts = [x["visual_prompt_en"] for x in out]
+    assert "blue hoodie" in prompts[0]
+    assert "travel jacket" in prompts[1] and "linen shirt" in prompts[2]
+    assert not any(gift_wardrobe.italian(x) for x in prompts)
+
+
+def test_wardrobe_without_model_and_strip(lacs_home):
+    from backend.app import gift_wardrobe
+
+    r = gifts.create({"format": "fumetto", "name": "Marco", "theme": "il viaggio", "pages": 4}, _photo(), start=False)
+    panels = [{"visual_prompt_en": "medium shot, Marco on a snowy mountain", "caption": "", "dialogue": []},
+              {"visual_prompt_en": "close-up, Marco at a gala dinner", "caption": "", "dialogue": []}]
+    out = gift_wardrobe.apply(r["project"]["id"], panels, {})
+    assert "parka" in out[0]["visual_prompt_en"] and "evening" in out[1]["visual_prompt_en"]
+    assert gift_wardrobe.strip_clothes("Male, 40 years old, short beard, wearing a blue hoodie, always fiddling with a "
+                                       "map") == "Male, 40 years old, short beard"

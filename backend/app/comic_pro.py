@@ -184,6 +184,10 @@ def ensure_looks(pid) -> int:
         if c and (x.get("look_en") or "").strip():
             vi = json.loads(c.get("visual_identity_json") or "{}")
             vi["prompt"] = x["look_en"].strip()[:400]
+            if note(c):  # persona vera: niente divisa (il modello a volte la scrive lo stesso)
+                from . import gift_wardrobe
+
+                vi["prompt"] = gift_wardrobe.strip_clothes(vi["prompt"]) or vi["prompt"]
             core.exec("UPDATE story_characters SET visual_identity_json=?,updated_at=? WHERE id=?",
                       (json.dumps(vi, ensure_ascii=False), core.now(), c["id"]))
             n += 1

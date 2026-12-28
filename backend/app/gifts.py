@@ -72,7 +72,6 @@ def create(x: dict, photo: tuple[str, bytes, str] | None = None, start: bool = T
         + (f" Passioni: {', '.join(passions)}." if passions else "")
         + (f" Occasione: {occasion}." if occasion else "")
         + (f" Regalo di {giver}." if giver else "")
-        + (f" Abiti preferiti (da usare in qualche scena, non sempre): {fav_clothes}." if fav_clothes else "")
         + (f" Note: {x['notes'].strip()}." if (x.get("notes") or "").strip() else "")
         + f" {name} e l'eroe della storia: i dettagli veri della sua vita diventano momenti della trama, con "
         "tono affettuoso e divertente, mai offensivo."
@@ -108,7 +107,7 @@ def create(x: dict, photo: tuple[str, bytes, str] | None = None, start: bool = T
             "role": "protagonista",
             "description": ", ".join(x for x in [f"{age} anni" if age else "", look, *traits] if x) or "protagonista",
             "motivation": theme,
-            "visual_identity": {"prompt": look, "appearance": look},
+            "visual_identity": {"prompt": look, "appearance": look, "favorite_clothes": fav_clothes},
             # 1.47: lo stesso volto, ma abiti, pose e luoghi che cambiano con la storia (prima "stessi abiti in ogni
             # immagine" faceva ripetere la foto in tutte le vignette)
             "continuity_rules": ["stesso viso, capelli ed eta in ogni immagine",
