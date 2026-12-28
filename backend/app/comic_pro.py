@@ -280,7 +280,7 @@ def gift_photo(pid) -> dict | None:
     return pr if a and '"gift_photo": true' in (a["metadata_json"] or "") else None
 
 
-PHOTO_SHEET_WEIGHT = 0.85  # il ritratto deve somigliare: qui il riferimento agisce da subito e con forza
+PHOTO_SHEET_WEIGHT = 0.6  # somiglianza dal viso della foto, ma disegnato: a 0,85 ricopiava la foto
 
 
 def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
@@ -292,7 +292,16 @@ def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
     pos, neg = style_lock(p)
     wf = workflow_library.default_for("comic_panel", pid)  # con un riferimento: la variante IP-Adapter
     graph = json.loads(wf["workflow_json"])
-    applied = visual_comics.apply_identity_controls(pid, graph, json.loads(wf["bindings_json"] or "{}"))
+    bindings = json.loads(wf["bindings_json"] or "{}")
+    applied = visual_comics.apply_identity_controls(pid, graph, bindings)
+    # Prova vera del 28 dic: con la foto intera a forza 0,85 il "ritratto" era la foto ricopiata (stesso divano, stessa
+    # maglietta, fotografico). Ora al modello va solo il viso ritagliato dalla foto, con forza minore: il resto lo
+    # disegna lo stile del volume.
+    a = core.one("SELECT path FROM assets WHERE id=?", (photo["reference_asset_id"],))
+    cfg = bindings.get("ipadapter") or {}
+    if a and isinstance(cfg.get("image"), list):
+        visual_comics.set_path(graph, cfg["image"],
+                               visual_comics.upload_reference(visual_comics.face_crop(core.resolve(a["path"]))))
     for v in graph.values():
         if "IPAdapter" in v.get("class_type", "") and "weight" in v.get("inputs", {}):
             v["inputs"]["weight"] = PHOTO_SHEET_WEIGHT
@@ -303,10 +312,10 @@ def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
         pid,
         wf,
         lambda vals: {**vals, "width": 1024, "height": 1024,
-                      "prompt": f"{pos}, character portrait of {c['name']}, {face}, head and shoulders, looking at "
+                      "prompt": f"{pos}, hand-drawn comic book character portrait of {c['name']}, ink lines, flat colors, {face}, head and shoulders, looking at "
                                 "the viewer, friendly calm expression, face clearly visible, plain light grey "
                                 "background, even soft lighting, same face as the reference photo",
-                      "negative_prompt": f"{neg}, photo, photograph, text, watermark, multiple people, cropped head, "
+                      "negative_prompt": f"{neg}, photo, photograph, photorealistic, realistic skin, sofa, room interior, text, watermark, multiple people, cropped head, "
                                          "busy background, sunglasses, hat covering the face"},
         timeout=timeout,
         asset_name=f"scheda_{c['name']}",

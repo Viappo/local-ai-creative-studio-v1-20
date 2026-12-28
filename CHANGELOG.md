@@ -12,7 +12,8 @@ dalla foto e creare vignette diverse che raccontano una storia, in posizioni, ab
 - **Dalla foto il ritratto.** Prima delle vignette lo Studio disegna una volta il ritratto del protagonista dalla foto,
   nello stile del volume (testa e spalle, sfondo neutro). Le vignette prendono dal ritratto solo il volto (ritaglio del
   viso, forza 0,5, dopo che la scena e impostata): posa, abiti e luogo li decide la storia. Lo stesso per il libro
-  illustrato e per le copertine.
+  illustrato e per le copertine. Il ritratto parte dal solo viso ritagliato dalla foto a forza 0,6 (nella prima prova
+  vera, con la foto intera a 0,85, il ritratto era la foto ricopiata).
 - **Il costumista.** Per ogni tavola di un regalo un secondo passaggio decide, vignetta per vignetta, inquadratura, abito,
   azione e luogo, in inglese. Se il luogo cambia e l'abito no, il codice lo cambia con uno adatto al luogo (mongolfiera:
   giubbotto da aviatore; deserto: camicia di lino e cappello; neve: piumino). Il viso resta sempre scoperto. Prova vera
