@@ -444,6 +444,14 @@ def ensure_cover(pid) -> dict | None:
             prot = _main_characters(pid, 1)
             who = f"{prot[0]['name']}, {look(prot[0])}, " if prot else ""
             wf = workflow_library.default_for("comic_panel", pid)
+            from . import visual_comics
+
+            # 1.47: anche la copertina prende il volto dalla scheda (prima il workflow IP-Adapter partiva senza il
+            # riferimento del progetto)
+            graph = json.loads(wf["workflow_json"])
+            visual_comics.apply_identity_controls(pid, graph, json.loads(wf["bindings_json"] or "{}"))
+            visual_comics._tame_identity(graph, 1)
+            wf = {**wf, "workflow_json": json.dumps(graph)}
             r = run_safe(
                 pid, wf,
                 lambda vals: {"width": 832, "height": 1216, **vals,

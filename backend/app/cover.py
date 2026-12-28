@@ -277,6 +277,12 @@ def generate_art(pid, prompt=None, timeout=900, values=None):
     p = core.require_project(pid)
     m = book.meta(pid) if p["kind"] == "book" else {"genre": p["style"], "logline": p["concept"]}
     wf = workflow_library.default_for("comic_panel", pid)
+    from . import visual_comics
+
+    graph = json.loads(wf["workflow_json"])  # 1.47: con un riferimento (variante IP-Adapter) si passa il volto vero
+    if visual_comics.apply_identity_controls(pid, graph, json.loads(wf["bindings_json"] or "{}")):
+        visual_comics._tame_identity(graph, 1)
+        wf = {**wf, "workflow_json": json.dumps(graph)}
     prompt = prompt or (
         f"book cover illustration, {m.get('genre') or p['style']}, {m.get('logline') or p['concept']}, "
         "cinematic lighting, highly detailed, professional cover art, no text, no letters"

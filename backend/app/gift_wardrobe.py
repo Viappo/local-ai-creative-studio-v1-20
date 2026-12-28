@@ -18,6 +18,9 @@ CLOTHES_EN = re.compile(
     re.I,
 )
 
+# il volto deve restare visibile: e la persona vera che riceve il regalo
+HIDES_FACE = re.compile(r",?\s*\b(sunglasses|mask|balaclava|visor|helmet)\b", re.I)
+
 # abito adatto al luogo: (parole del luogo, abito)
 BY_PLACE = [
     (r"home|house|kitchen|living room|sofa|couch|bedroom|garden|breakfast", "comfortable home clothes, soft knitted sweater"),
@@ -136,7 +139,7 @@ def apply(pid, panels: list[dict], state: dict, model=None) -> list[dict]:
         setting = (w.get("setting_en") or "").strip()
         if italian(setting):
             setting = ""
-        outfit = (w.get("outfit_en") or "").strip()
+        outfit = HIDES_FACE.sub("", (w.get("outfit_en") or "")).strip(" ,")
         if italian(outfit):
             outfit = ""
         where = setting or draft
