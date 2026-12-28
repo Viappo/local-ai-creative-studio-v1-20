@@ -287,7 +287,7 @@ jobs:
           for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 5; try { $ok = [bool](Invoke-RestMethod "$api/system/providers" -TimeoutSec 10).comfyui.ok } catch { } }
           if (-not $ok) { throw "ComfyUI non attivo" }
           try {
-            $pr = Invoke-RestMethod -Method Post "$api/projects" -ContentType 'application/json' -Body (@{ title = 'Prova'; kind = 'comic'; concept = 'Una ragazza guerriera su una scogliera al tramonto'; style = 'fumetto fantasy' } | ConvertTo-Json)
+            $pr = Invoke-RestMethod -Method Post "$api/projects" -ContentType 'application/json' -Body (@{ title = 'Prova'; kind = 'comic'; concept = 'Enialys, giovane uomo mezzo drow e mezzo elfo alto, e il vecchio mentore Bran su una scogliera al tramonto'; style = 'fumetto fantasy' } | ConvertTo-Json)
             Invoke-RestMethod -Method Post "$api/projects/$($pr.id)/comic/plan" -ContentType 'application/json' -Body (@{ pages = 1; panels_per_page = 1 } | ConvertTo-Json) | Out-Null
             $pg = (Invoke-RestMethod "$api/projects/$($pr.id)/comic/pages")[0]
             # due personaggi che parlano: ognuno disegnato al suo posto, balloon sopra chi parla con la coda verso di lui
