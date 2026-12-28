@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.47.0 - 29 dicembre 2026 - Regalo fumetto che racconta una storia, non una foto ripetuta
+
+Stefano (28 dicembre sera): il Regalo fumetto ha preso la foto e l'ha messa uguale in tutte le vignette. Deve partire
+dalla foto e creare vignette diverse che raccontano una storia, in posizioni, abiti e situazioni diverse.
+
+### Regalo fumetto
+- **Causa.** La foto intera era il riferimento IP-Adapter di ogni vignetta (forza 0,65): il modello ne ricopiava posa,
+  vestiti e sfondo. In piu la regola di continuita diceva "stessi abiti in ogni immagine", i "vestiti preferiti" della
+  pagina Regalo finivano nell'aspetto fisso ripetuto in ogni vignetta, e la sceneggiatura non chiedeva mai di cambiare.
+- **Dalla foto il ritratto.** Prima delle vignette lo Studio disegna una volta il ritratto del protagonista dalla foto,
+  nello stile del volume (testa e spalle, sfondo neutro). Le vignette prendono dal ritratto solo il volto (ritaglio del
+  viso, forza 0,5, dopo che la scena e impostata): posa, abiti e luogo li decide la storia. Lo stesso per il libro
+  illustrato e per le copertine.
+- **Il costumista.** Per ogni tavola di un regalo un secondo passaggio decide, vignetta per vignetta, inquadratura, abito,
+  azione e luogo, in inglese. Se il luogo cambia e l'abito no, il codice lo cambia con uno adatto al luogo (mongolfiera:
+  giubbotto da aviatore; deserto: camicia di lino e cappello; neve: piumino). Il viso resta sempre scoperto. Prova vera
+  con qwen3:8b: prima "felpa blu" in campo, aula, albergo e aeroporto, ora maglione in salotto, grembiule in cucina,
+  giacca in giardino, camicia nel campo.
+- **Aspetto senza divisa.** Nella pagina Regalo l'aspetto e per i tratti fissi (capelli, occhi, barba, occhiali); gli
+  abiti scritti li si tiene come abiti preferiti per una scena a casa, non in ogni vignetta.
+- **RIFAI STORIA E VIGNETTE.** La pagina Regalo elenca i regali gia fatti; per un fumetto, il pulsante riscrive la
+  storia e ridisegna tutte le vignette con le regole nuove.
+
+### Tutti i fumetti, film e video
+- Il numero di persone in scena va anche al disegnatore ("solo, one person", "two people" e negativo "extra person"):
+  meno personaggi in piu nelle vignette.
+- Le descrizioni per immagini e video scritte in italiano dal modello di testo vengono tradotte in inglese prima del
+  disegno (fumetti, inquadrature del film, libro illustrato, video musicale).
+
 ## 1.46.0 - 28 dicembre 2026 - Personaggi con il sesso e la razza giusti, scene ripassate meglio
 
 Stefano (28 dicembre): Enialys e un uomo, mezzo drow e mezzo elfo, non una donna.
