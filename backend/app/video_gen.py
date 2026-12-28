@@ -70,7 +70,12 @@ def plan_shots(pid, per_scene=1):
             schema,
             project_id=pid,
         )
-        for s in data["shots"][:per_scene]:
+        from . import english
+
+        planned = data["shots"][:per_scene]
+        for s, t in zip(planned, english.ensure(pid, [s.get("prompt_en") or "" for s in planned])):
+            s["prompt_en"] = t
+        for s in planned:
             n_ord += 1
             sid = core.uid()
             core.exec(
@@ -370,7 +375,12 @@ def plan_from_screenplay(pid, screenplay_ids=None, max_shots=8, replace=True) ->
             project_id=pid,
             temperature=0.4,
         )
-        for sh in r.get("shots", [])[:max_shots]:
+        from . import english
+
+        planned = r.get("shots", [])[:max_shots]
+        for sh, t in zip(planned, english.ensure(pid, [sh.get("prompt_en") or "" for sh in planned])):
+            sh["prompt_en"] = t
+        for sh in planned:
             n = core.one("SELECT COALESCE(MAX(ordinal),0)+1 n FROM video_shots WHERE project_id=?", (pid,))["n"]
             sid = core.uid()
             vals = {

@@ -361,29 +361,11 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
 
 
 def english_prompts(pid, panels, model=None) -> list[dict]:
-    """1.47: qwen3:8b a volte scrive visual_prompt_en in italiano (prova vera del 28 dic), e il disegnatore SDXL capisce
-    male l'italiano. Le descrizioni in italiano si traducono in una sola chiamata; se non riesce restano come sono."""
-    from . import gift_wardrobe
+    """Descrizioni delle vignette in inglese (english.ensure)."""
+    from . import english
 
-    todo = [i for i, d in enumerate(panels) if gift_wardrobe.italian(d.get("visual_prompt_en") or "")]
-    if not todo:
-        return panels
-    schema = {"type": "object", "properties": {"prompts": {"type": "array", "items": {"type": "string"}}},
-              "required": ["prompts"]}
-    src = "\n".join(f"{k + 1}. {panels[i]['visual_prompt_en']}" for k, i in enumerate(todo))
-    try:
-        out = ai.structured(
-            "Traduci descrizioni di vignette per un generatore di immagini.",
-            f"Traduci in inglese, una per riga e nello stesso ordine, queste {len(todo)} descrizioni. Tieni il tipo di "
-            f"inquadratura all'inizio e i nomi propri come sono, niente aggiunte:\n{src}",
-            schema, project_id=pid, model=model, temperature=0.2,
-        ).get("prompts") or []
-    except Exception:  # noqa: BLE001
-        return panels
-    if len(out) == len(todo):
-        for i, t in zip(todo, out):
-            if t and t.strip() and not gift_wardrobe.italian(t):
-                panels[i]["visual_prompt_en"] = t.strip()
+    for d, t in zip(panels, english.ensure(pid, [d.get("visual_prompt_en") or "" for d in panels], model=model)):
+        d["visual_prompt_en"] = t
     return panels
 
 

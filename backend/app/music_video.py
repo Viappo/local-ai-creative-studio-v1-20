@@ -183,7 +183,9 @@ def visual_plan(pid, t, sections: list[dict]) -> dict:
             schema,
             project_id=pid,
         )
-        scenes = [x.get("prompt_en", "") for x in d.get("scenes") or []]
+        from . import english
+
+        scenes = english.ensure(pid, [x.get("prompt_en", "") for x in d.get("scenes") or []])
         look = d.get("look_en", "")
     except Exception:  # noqa: BLE001 - senza LLM: scene dal titolo e dallo stile
         scenes, look = [], ""

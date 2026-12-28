@@ -250,7 +250,10 @@ def illustrate_chapters(pid) -> dict:
             project_id=pid,
             temperature=0.6,
         )
-        prompts = {int(i["chapter"]): i["prompt_en"] for i in data.get("illustrations", [])}
+        from . import english
+
+        ill = [i for i in data.get("illustrations", []) if isinstance(i, dict) and i.get("prompt_en")]
+        prompts = {int(i["chapter"]): t for i, t in zip(ill, english.ensure(pid, [i["prompt_en"] for i in ill]))}
     except Exception:  # noqa: BLE001 - senza il modello di testo si usa il titolo del capitolo
         prompts = {}
     look = _look(pid)

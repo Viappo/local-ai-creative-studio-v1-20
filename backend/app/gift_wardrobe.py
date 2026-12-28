@@ -40,8 +40,7 @@ BY_PLACE = [
 ]
 CYCLE = ["casual t-shirt and jeans", "travel jacket with a backpack", "explorer outfit, khaki shirt and boots",
          "light summer shirt and shorts", "warm coat and scarf", "elegant evening outfit", "sportswear and sneakers"]
-IT_WORDS = {"il", "lo", "la", "gli", "le", "di", "del", "della", "che", "con", "un", "una", "nel", "nella", "sul",
-            "sulla", "mentre", "guarda", "tiene", "felpa", "luce", "ambiente", "campo", "si", "alla", "dal", "dalla"}
+
 
 
 def strip_clothes(look: str) -> str:
@@ -52,8 +51,9 @@ def strip_clothes(look: str) -> str:
 
 
 def italian(text: str) -> bool:
-    w = re.findall(r"[a-zàèéìòù]+", (text or "").lower())
-    return bool(w) and sum(x in IT_WORDS for x in w) / len(w) > 0.12
+    from .english import italian as _it
+
+    return _it(text)
 
 
 def _words(t: str) -> set[str]:

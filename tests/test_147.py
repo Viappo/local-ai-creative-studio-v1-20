@@ -115,3 +115,14 @@ def test_italian_panel_prompts_are_translated(lacs_home, monkeypatch):
     out = writer.english_prompts(p["id"], panels)
     assert out[0]["visual_prompt_en"] == "medium shot, Erik kicks the ball in the rain"
     assert out[1]["visual_prompt_en"] == "close-up, the samurai smiles"
+
+
+def test_english_detects_and_translates(lacs_home, monkeypatch):
+    from backend.app import ai, english
+
+    assert english.italian("Wide shot, Marco in felpa blu, guarda la mongolfiera che si alza al tramonto")
+    assert not english.italian("Wide shot, Marco in a red aviator jacket climbs into the basket at dawn")
+    assert not english.italian("Erik and Il Samurai Calciatore stand on the football pitch under heavy rain at night")
+    monkeypatch.setattr(ai, "structured", lambda *a, **k: {"prompts": ["1. low angle, the knight raises his sword"]})
+    out = english.ensure("x", ["basso angolo, il cavaliere alza la spada nella tempesta", "close-up, a cat"])
+    assert out == ["low angle, the knight raises his sword", "close-up, a cat"]
