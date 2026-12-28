@@ -85,7 +85,17 @@ def build_prompt(pid, panel, staging=None):
     elif chars and female and not male:
         bits.insert(1, "female character" if len(chars) == 1 else "female characters")
         sex_neg = "man, male, beard, masculine face"
-    negs = [NEGATIVE, style_neg, sex_neg] + [
+    # 1.47: quante persone si vedono. Con IP-Adapter vero (CI 26 dic) a volte compariva un personaggio in piu: il numero
+    # della regia va detto anche al modello, salvo scene di folla scritte nella vignetta
+    count_neg = ""
+    crowd = re.search(r"\b(crowd|people|villagers|soldiers|army|audience|group|family|friends|folla|gente)\b",
+                      (panel.get("prompt") or "").lower())
+    if on and not crowd and len(on) <= 3:
+        bits.insert(1, {1: "solo, one person", 2: "two people", 3: "three people"}[len(on)])
+        count_neg = {1: "two people, extra person, duplicate character, twins",
+                     2: "three people, extra person, duplicate character",
+                     3: "four people, extra person, duplicate character"}[len(on)]
+    negs = [NEGATIVE, style_neg, sex_neg, count_neg] + [
         v["negative_prompt"]
         for v in core.rows("SELECT negative_prompt FROM visual_identities WHERE project_id=? AND approved=1", (pid,))
         if v["negative_prompt"]

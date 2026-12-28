@@ -188,6 +188,7 @@ def draw(pid, prompt: str, asset_name: str, meta: dict, size=(1152, 896)) -> dic
         graph = json.loads(wf["workflow_json"])
         bindings = json.loads(wf["bindings_json"] or "{}")
         applied = visual_comics.apply_identity_controls(pid, graph, bindings)
+        visual_comics._tame_identity(graph, 1)  # 1.47: il volto dal riferimento, la composizione dalla scena
         values, timeout = _values(*size)
         try:
             r = workflow_library.run(
@@ -243,7 +244,9 @@ def illustrate_chapters(pid) -> dict:
             "Sei un art director di libri illustrati.",
             f"Libro: {p['title']}\nProtagonista: {_look(pid) or 'il protagonista'}\n\nCapitoli:\n{listing}\n\n"
             "Per ogni capitolo descrivi in inglese UNA scena da illustrare (chi, cosa fa, dove, luce, atmosfera), "
-            "40-60 parole, senza testo nell'immagine.",
+            "40-60 parole, senza testo nell'immagine. Il protagonista e una persona vera: ogni scena lo mostra in un "
+            "momento diverso, con l'abito adatto alla scena (scrivilo), un'azione con tutto il corpo e un luogo "
+            "diverso; alterna campo lungo, campo medio e primo piano. Mai una posa da fototessera.",
             schema,
             project_id=pid,
             temperature=0.6,
