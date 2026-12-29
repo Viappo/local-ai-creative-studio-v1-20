@@ -281,6 +281,7 @@ def gift_photo(pid) -> dict | None:
 
 
 PHOTO_SHEET_WEIGHT = 0.6  # somiglianza dal viso della foto, ma disegnato: a 0,85 ricopiava la foto
+PHOTO_SHEET_START = 0.3
 
 
 def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
@@ -305,7 +306,10 @@ def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
     for v in graph.values():
         if "IPAdapter" in v.get("class_type", "") and "weight" in v.get("inputs", {}):
             v["inputs"]["weight"] = PHOTO_SHEET_WEIGHT
-            v["inputs"]["start_at"] = 0.0
+            # seconda prova vera (29 dic): anche con il solo viso, se il riferimento agisce dal primo passo il ritratto
+            # esce fotografico (lo stile della foto passa con il volto). Come nelle vignette, che escono disegnate, il
+            # volto entra dopo che stile e composizione sono impostati
+            v["inputs"]["start_at"] = PHOTO_SHEET_START
     wf = {**wf, "workflow_json": json.dumps(graph)}
     face = look(c) or c["description"]
     r = run_safe(
