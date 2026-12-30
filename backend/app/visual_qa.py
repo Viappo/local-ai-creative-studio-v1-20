@@ -298,8 +298,19 @@ def repair(pid, redraw_limit: int = 8) -> dict:
     per la stampa ingrandite, vignette vuote o piatte ridisegnate. Restituisce cosa ha fatto."""
     import math
 
+    from . import comic_faces
+
+    done = {"ingrandite": 0, "ridisegnate": 0, "volti_tolti": 0, "errori": []}
+    for panel in core.rows("SELECT c.* FROM comic_panels c JOIN comic_pages g ON g.id=c.page_id WHERE g.project_id=?",
+                           (pid,)):
+        try:  # 1.49: via i volti incollati dove non c'era una testa (rimesso il disegno originale)
+            orig = comic_faces.misplaced(pid, panel)
+            if orig:
+                core.exec("UPDATE comic_panels SET asset_id=? WHERE id=?", (orig, panel["id"]))
+                done["volti_tolti"] += 1
+        except Exception as e:  # noqa: BLE001
+            done["errori"].append(getattr(e, "message", str(e))[:160])
     res = run(pid)
-    done = {"ingrandite": 0, "ridisegnate": 0, "errori": []}
     by_panel: dict[str, set] = {}
     info: dict[str, dict] = {}
     for r in res["results"]:
@@ -328,6 +339,78 @@ def repair(pid, redraw_limit: int = 8) -> dict:
                     done["ingrandite"] += 1
         except Exception as e:  # noqa: BLE001
             done["errori"].append(getattr(e, "message", str(e))[:160])
-    if done["ingrandite"] or done["ridisegnate"]:
+    done["testi"] = done["balloon_spostati"] = 0
+    from . import lettering
+
+    for pg in core.rows("SELECT id FROM comic_pages WHERE project_id=?", (pid,)):
+        try:  # 1.49: i balloon che coprono un personaggio si spostano dove il disegno e libero
+            done["balloon_spostati"] += lettering.unblock(pid, pg["id"])
+        except Exception as e:  # noqa: BLE001
+            done["errori"].append(getattr(e, "message", str(e))[:160])
+    for r in res["results"]:  # 1.49: anche i testi che non entrano nel balloon (prima restavano a bloccare la consegna)
+        if r["status"] == "failed" and r["check"] == "lettering_overflow":
+            eid = (r.get("details") or {}).get("element_id")
+            try:
+                if eid and fit_element(pid, eid):
+                    done["testi"] += 1
+            except Exception as e:  # noqa: BLE001
+                done["errori"].append(getattr(e, "message", str(e))[:160])
+    if any(done[k] for k in ("ingrandite", "ridisegnate", "testi", "volti_tolti", "balloon_spostati")):
         core.audit(pid, "visual_qa.repair", done)
     return done
+
+
+def fit_element(pid, element_id) -> bool:
+    """Fa entrare il testo nel suo balloon: allarga il balloon attorno al suo centro (fino a 3 volte, dentro la
+    pagina), e se non basta abbassa il corpo minimo fino a 5,5 pt. Restituisce True se ora il testo entra."""
+    import json
+
+    from . import comic_layout, lettering
+
+    e = core.one("SELECT * FROM board_elements WHERE id=?", (element_id,))
+    if not e or e["element_type"] in ("image", "sfx"):
+        return False
+    page = core.one("SELECT * FROM comic_pages WHERE id=?", (e["page_id"],))
+    layout = comic_layout.page_layout(pid, page)
+    k = (800, 1100) if layout.get("elements_units") == "px800" else (1, 1)
+    m = comic_layout.meta(pid)
+    Wmm, Hmm = comic_layout.page_size(pid)
+    dpi = comics.SCREEN_DPI
+    W, H = Wmm * dpi / 25.4, Hmm * dpi / 25.4
+    x, y, w, h = lettering.element_norm(e, layout)
+    st = {**lettering.DEFAULTS.get(e["element_type"], lettering.DEFAULTS["speech"]),
+          **json.loads(e["style_json"] or "{}")}
+    family = m["lettering_font"] if m["lettering_font"] in lettering.FONT_FILES else "ComicNeue"
+    txt = (e["content"] or "").upper() if m["uppercase"] else (e["content"] or "")
+    shape = ("rect" if e["element_type"] in ("caption", "narration") else "cloud" if e["element_type"] == "thought"
+             else "burst" if st.get("variant") == "shout" else "ellipse")
+
+    def fits(w_, h_, fmin):
+        return not lettering.fit(txt, w_ * W, h_ * H, family, dpi, fmin, float(st["font_max"]),
+                                 float(st.get("leading", 1.15)), float(st.get("tracking", 0)),
+                                 bold=bool(st.get("bold", st.get("variant") == "shout")),
+                                 italic=bool(st.get("italic")), shape=shape)["overflow"]
+
+    cx, cy = x + w / 2, y + h / 2
+    fmin = float(st["font_min"])
+    best = None
+    for grow in (1.0, 1.15, 1.3, 1.45, 1.6, 1.8, 2.1, 2.5, 3.0):
+        nw, nh = min(0.6, w * grow), min(0.4, h * grow)
+        if fits(nw, nh, fmin):
+            best = (nw, nh, fmin)
+            break
+    while best is None and fmin > 5.5:
+        fmin = round(fmin - 0.5, 2)
+        if fits(nw, nh, fmin):
+            best = (nw, nh, fmin)
+    if best is None:
+        return False
+    nw, nh, fmin = best
+    nx = max(0.01, min(0.99 - nw, cx - nw / 2))
+    ny = max(0.01, min(0.99 - nh, cy - nh / 2))
+    own = json.loads(e["style_json"] or "{}")
+    if fmin < float(st["font_min"]):
+        own["font_min"] = fmin
+    core.exec("UPDATE board_elements SET x=?,y=?,width=?,height=?,style_json=? WHERE id=?",
+              (nx * k[0], ny * k[1], nw * k[0], nh * k[1], json.dumps(own), element_id))
+    return True

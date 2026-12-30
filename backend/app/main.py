@@ -355,7 +355,8 @@ def comic_repair(pid: str):
 
     fixed = visual_qa.repair(pid)
     comic_batch.compose_all(pid)
-    return {**fixed, "qc": quality.run(pid)}
+    q = quality.run(pid)
+    return {**fixed, "qc": q, "blocco": "" if q["passed"] else quality.blocking_message(q)}
 
 
 @app.post("/api/gifts/{pid}/redo")

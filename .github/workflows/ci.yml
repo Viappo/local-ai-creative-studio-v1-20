@@ -408,6 +408,9 @@ jobs:
             Get-Hf 'Lykon/dreamshaper-xl-v2-turbo' 'DreamShaperXL_Turbo_v2_1.safetensors' "$m\checkpoints\DreamShaperXL_Turbo_v2_1.safetensors"
             Get-Hf 'h94/IP-Adapter' 'sdxl_models/ip-adapter-plus_sdxl_vit-h.safetensors' "$m\ipadapter\ip-adapter-plus_sdxl_vit-h.safetensors"
             Get-Hf 'h94/IP-Adapter' 'models/image_encoder/model.safetensors' "$m\clip_vision\CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"
+            if ('${{ matrix.prova }}' -eq 'regalo') {  # 1.49: con la foto di una persona vera si usa il modello dei volti
+              Get-Hf 'h94/IP-Adapter' 'sdxl_models/ip-adapter-plus-face_sdxl_vit-h.safetensors' "$m\ipadapter\ip-adapter-plus-face_sdxl_vit-h.safetensors"
+            }
             $ref = (Get-Content installer\components.json -Raw | ConvertFrom-Json).components.'comfyui-ipadapter'.ref
             git clone -q https://github.com/cubiq/ComfyUI_IPAdapter_plus C:\lacs-home\tools\comfyui\custom_nodes\ComfyUI_IPAdapter_plus
             git -C C:\lacs-home\tools\comfyui\custom_nodes\ComfyUI_IPAdapter_plus checkout -q $ref

@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from . import assets, core, dependencies, personalization, providers, story, workflow_library
+from . import assets, core, dependencies, personalization, providers, settings, story, workflow_library
 from .errors import InvalidInput, NotFound
 from .providers import set_path  # noqa: F401  (compatibilita API v1.20)
 
@@ -95,12 +95,53 @@ def build_prompt(pid, panel, staging=None):
         count_neg = {1: "two people, extra person, duplicate character, twins",
                      2: "three people, extra person, duplicate character",
                      3: "four people, extra person, duplicate character"}[len(on)]
-    negs = [NEGATIVE, style_neg, sex_neg, count_neg] + [
+    # 1.49: l'eta. Erik (fumetto del 30 dic) e un bambino di circa 9 anni, ma nelle vignette usciva ragazzo o adulto:
+    # come per il sesso, l'eta scritta nell'aspetto o nella descrizione va detta al modello e bloccata nel negativo
+    age_neg = ""
+    ages = {c["name"]: _age(c, pers) for c in chars}
+    known = [a for a in ages.values() if a is not None]
+    if chars and len(known) == len(chars) and max(known) < 13:  # in scena solo bambini
+        kid = "girl" if female and not male else "boy" if male and not female else "child"
+        many = len(chars) > 1
+        bits.insert(1, (f"{'children' if many else kid}, {min(known)} year old {kid}{'s' if many else ''}, young "
+                        "child, childlike round face, small child body proportions"))
+        age_neg = "adult, teenager, man, woman, mature face, beard, stubble, muscular, tall, shirtless"
+    elif chars and len(known) == len(chars) and min(known) >= 13 and max(known) < 18:
+        bits.insert(1, "teenager")
+        age_neg = "adult, mature face, beard, elderly, small child"
+    else:  # bambini insieme ad adulti: l'eta di ognuno nel testo, senza negativo comune
+        for n, a in ages.items():
+            if a is not None and a < 13:
+                bits.append(f"{n} is a small {a} year old child")
+    negs = [NEGATIVE, style_neg, sex_neg, count_neg, age_neg] + [
         v["negative_prompt"]
         for v in core.rows("SELECT negative_prompt FROM visual_identities WHERE project_id=? AND approved=1", (pid,))
         if v["negative_prompt"]
     ]
     return ", ".join(x for x in bits if x), ", ".join(x for x in negs if x), chars
+
+
+AGE_RE = re.compile(r"\b(\d{1,2})\s*(?:-\s*)?(?:anni|anno|years?[\s-]*old|year[\s-]*old|yo)\b", re.I)
+
+
+def _age(c, pers) -> int | None:
+    """Eta di un personaggio se scritta: "9 anni", "9 year old", "9-year-old" (aspetto, descrizione o, per il
+    protagonista di un regalo, i tratti della pagina Regalo)."""
+    vi = json.loads(c.get("visual_identity_json") or "{}")
+    texts = [vi.get("prompt") or "", vi.get("appearance") or "", c.get("description") or ""]
+    if pers and comic_staging_same(c["name"], pers["display_name"]):
+        texts += json.loads(pers.get("traits_json") or "[]")
+    for t in texts:
+        m = AGE_RE.search(str(t))
+        if m and 1 <= int(m.group(1)) <= 99:
+            return int(m.group(1))
+    return None
+
+
+def comic_staging_same(a, b) -> bool:
+    from . import comic_staging
+
+    return comic_staging._same(a, b)
 
 
 def upload_reference(path):
@@ -310,7 +351,40 @@ def apply_identity_controls(pid, graph, bindings):
             if key in settings_:
                 set_path(graph, path, settings_[key])
         applied.append(mode)
+    if "ipadapter" in applied and real_person(pid):
+        use_face_model(graph)
     return applied
+
+
+FACE_MODEL = "ip-adapter-plus-face_sdxl_vit-h.safetensors"
+FACE_WEIGHT = 0.65
+
+
+def real_person(pid) -> bool:
+    """Il progetto parte dalla foto di una persona vera (regalo o ritratto disegnato da una foto)."""
+    if core.one("SELECT id FROM assets WHERE project_id=? AND (metadata_json LIKE '%\"gift_photo\": true%' "
+                "OR metadata_json LIKE '%from_photo%') LIMIT 1", (pid,)):
+        return True
+    from . import identity_control
+
+    pr = identity_control.bindings_for(pid, "ipadapter")  # foto caricata a mano come riferimento del volto
+    ref = core.one("SELECT license,metadata_json FROM assets WHERE id=?", (pr["reference_asset_id"],)) if (
+        pr and pr.get("reference_asset_id")) else None
+    return bool(ref and ref["license"] == "user-provided" and "character_sheet" not in (ref["metadata_json"] or ""))
+
+
+def use_face_model(graph: dict) -> bool:
+    """1.49: con la foto di una persona vera si usa IP-Adapter Plus Face, addestrato sui soli volti: somiglia di piu
+    e non porta con se posa, vestiti e luce della foto (fumetto di Erik: "somiglia poco alla foto")."""
+    if not (settings.path("models") / "comfyui" / "ipadapter" / FACE_MODEL).exists():
+        return False
+    apply_nodes = [v for v in graph.values() if "IPAdapter" in v.get("class_type", "") and "weight" in v.get("inputs", {})]
+    for v in graph.values():
+        if v.get("class_type") == "IPAdapterModelLoader":
+            v["inputs"]["ipadapter_file"] = FACE_MODEL
+    if len(apply_nodes) == 1:  # con piu riferimenti il peso resta basso (personaggi in piu, 1.43.1)
+        apply_nodes[0]["inputs"]["weight"] = max(float(apply_nodes[0]["inputs"]["weight"]), FACE_WEIGHT)
+    return True
 
 
 __all__ = [

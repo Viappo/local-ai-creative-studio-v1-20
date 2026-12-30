@@ -367,6 +367,7 @@ def auto_letter(pid, page_id, replace=True):
         lines = json.loads(p["dialogue_json"] or "[]")
         staging = comic_staging.for_panel(pid, p)
         shot = comic_staging.shot_type(p["prompt"])
+        seen = _seen(pid, p, geo["poly"], (bx0, by0, bx1, by1))  # 1.49: dove sono davvero i personaggi
         multi = len({(x.get("speaker") if isinstance(x, dict) else "") for x in lines[:3]}) > 1
         placed = [(cx, by0 + bh * 0.04, cx + cw, y - bh * 0.03)] if (p["caption"] or "").strip() else []
         prev_top = None
@@ -379,6 +380,9 @@ def auto_letter(pid, page_id, replace=True):
             ew = min(bw * (0.46 if multi else 0.62), max(0.15, 0.0034 * n + 0.11))
             eh = min(bh * 0.3, max(0.055, 0.0011 * n + 0.045))
             a = comic_staging.anchor(staging, speaker, shot, headroom=True)
+            if seen and seen["heads"] and not a.get("off"):  # la testa vera piu vicina a quella prevista
+                hd = min(seen["heads"], key=lambda b: abs(b["x"] - a["x"]) + abs(b["y"] - a["y"]) * 0.5)
+                a = {**a, "x": hd["x"], "y": hd["y"], "r": max(hd["r"], 0.05)}
             # ogni balloon nella colonna di chi parla; piu in basso del precedente (ordine di lettura) e senza
             # sovrapporsi a didascalie o altri balloon
             by = by0 + bh * 0.04 if prev_top is None else prev_top + bh * 0.06
@@ -388,11 +392,141 @@ def auto_letter(pid, page_id, replace=True):
                 if not hit:
                     break
                 by = hit[3] + bh * 0.025
+            if seen and seen["cost"]((ex, by, ex + ew, by + eh)) > SKIN_MAX:
+                ex, by, tail = _free_spot(seen, (bx0, by0, bx1, by1), ex, by, ew, eh, a, i, rtl, placed)
             placed.append((ex, by, ex + ew, by + eh))
             prev_top = by
             _insert(page_id, p["id"], "speech", text, ex, by, ew, eh, {"tail": tail, "speaker": speaker})
             created += 1
     return {"created": created}
+
+
+def unblock(pid, page_id) -> int:
+    """Sposta i balloon gia messi che coprono un personaggio (tavole letterate con le versioni precedenti)."""
+    from . import comic_layout, comic_staging
+
+    page = core.one("SELECT * FROM comic_pages WHERE id=? AND project_id=?", (page_id, pid))
+    layout = comic_layout.page_layout(pid, page)
+    if layout.get("elements_units") == "px800":
+        return 0
+    rtl = comic_layout.meta(pid)["reading_direction"] == "rtl"
+    panels = core.rows("SELECT * FROM comic_panels WHERE page_id=? ORDER BY panel_no", (page_id,))
+    moved = 0
+    for p, geo in zip(panels, layout["panels"]):
+        els = core.rows("SELECT * FROM board_elements WHERE panel_id=? AND element_type IN "
+                        "('speech','thought','caption','narration') ORDER BY created_at", (p["id"],))
+        if not els:
+            continue
+        box = inner_box(geo["poly"])
+        if geo.get("bleed"):
+            box = (box[0] + 0.06, box[1] + 0.05, box[2] - 0.06, box[3] - 0.05)
+        seen = _seen(pid, p, geo["poly"], box)
+        if not seen:
+            continue
+        placed = [(e["x"], e["y"], e["x"] + e["width"], e["y"] + e["height"]) for e in els]
+        staging = comic_staging.for_panel(pid, p)
+        shot = comic_staging.shot_type(p["prompt"])
+        for i, e in enumerate(els):
+            r = placed[i]
+            if e["element_type"] not in ("speech", "thought") or seen["cost"](r) <= SKIN_MAX:
+                continue
+            st = json.loads(e["style_json"] or "{}")
+            a = comic_staging.anchor(staging, st.get("speaker", ""), shot, headroom=True)
+            if seen["heads"] and not a.get("off"):
+                hd = min(seen["heads"], key=lambda b: abs(b["x"] - a["x"]) + abs(b["y"] - a["y"]) * 0.5)
+                a = {**a, "x": hd["x"], "y": hd["y"], "r": max(hd["r"], 0.05)}
+            others = placed[:i] + placed[i + 1:]
+            x, y, tail = _free_spot(seen, box, e["x"], e["y"], e["width"], e["height"], a, i, rtl, others)
+            if seen["cost"]((x, y, x + e["width"], y + e["height"])) >= seen["cost"](r):
+                continue
+            placed[i] = (x, y, x + e["width"], y + e["height"])
+            if not moved:
+                from . import board_editor
+
+                board_editor.snapshot(pid, page_id, "before-balloon-move")
+            if st.get("tail"):
+                st["tail"] = tail
+            core.exec("UPDATE board_elements SET x=?,y=?,style_json=?,updated_at=? WHERE id=?",
+                      (round(x, 5), round(y, 5), json.dumps(st, ensure_ascii=False), core.now(), e["id"]))
+            moved += 1
+    return moved
+
+
+SKIN_MAX = 0.08  # oltre questa quota di pelle sotto il balloon si cerca un altro posto (viso, mani, corpo)
+
+
+def _seen(pid, panel, poly, inner) -> dict | None:
+    """Mappa della pelle e teste trovate nel disegno della vignetta, in coordinate della tavola (come i balloon)."""
+    from PIL import ImageOps
+
+    from . import comic_layout, subject_map
+
+    if not panel.get("asset_id"):
+        return None
+    a = core.one("SELECT path FROM assets WHERE id=?", (panel["asset_id"],))
+    art = subject_map.load(core.resolve(a["path"])) if a else None
+    if art is None:
+        return None
+    try:
+        wmm, hmm = comic_layout.page_size(core.one("SELECT project_id FROM comic_pages WHERE id=?",
+                                                   (panel["page_id"],))["project_id"])
+    except Exception:  # noqa: BLE001
+        wmm, hmm = 170, 260
+    xs, ys = [x for x, _ in poly], [y for _, y in poly]
+    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+    pw, ph = (x1 - x0) * wmm, (y1 - y0) * hmm
+    k = 192 / max(pw, ph)
+    fitted = ImageOps.fit(art, (max(8, int(pw * k)), max(8, int(ph * k))), Image.BILINEAR)
+    m = subject_map.skin_mask(fitted)
+    bx0, by0, bx1, by1 = inner
+    heads = []
+    for hd in subject_map.heads(fitted):
+        px, py, pr = x0 + hd["x"] * (x1 - x0), y0 + hd["y"] * (y1 - y0), hd["r"] * (y1 - y0)
+        heads.append({"x": (px - bx0) / max(1e-6, bx1 - bx0), "y": (py - by0) / max(1e-6, by1 - by0),
+                      "r": pr / max(1e-6, by1 - by0)})
+
+    def cost(r):
+        return subject_map.coverage(m, ((r[0] - x0) / (x1 - x0), (r[1] - y0) / (y1 - y0),
+                                        (r[2] - x0) / (x1 - x0), (r[3] - y0) / (y1 - y0)))
+
+    return {"heads": heads, "cost": cost}
+
+
+def _free_spot(seen, box, ex, by, ew, eh, a, i, rtl, placed):
+    """Il posto piu vicino a quello scelto dove il balloon non copre personaggi ne altri balloon."""
+    bx0, by0, bx1, by1 = box
+    bw, bh = bx1 - bx0, by1 - by0
+    best = None
+    for gy in range(12):
+        y = by0 + bh * 0.03 + (bh * 0.94 - eh) * gy / 11
+        for gx in range(12):
+            x = bx0 + bw * 0.03 + (bw * 0.94 - ew) * gx / 11
+            if any(x < r[2] and x + ew > r[0] and y < r[3] and y + eh > r[1] for r in placed):
+                continue
+            c = seen["cost"]((x, y, x + ew, y + eh)) * 10 + abs(y - by) / bh * 1.2 + abs(x - ex) / bw * 0.6
+            c += max(0.0, (y + eh / 2 - by0) / bh - 0.6) * 2  # i balloon stanno di preferenza in alto
+            if best is None or c < best[0]:
+                best = (c, x, y)
+    if best is None:
+        _, tail = place_balloon(box, by, ew, eh, a, i, rtl)
+        return ex, by, tail
+    _, x, y = best
+    return x, y, _tail_to(x, y, ew, eh, box, a)
+
+
+def _tail_to(ex, y, ew, eh, box, a):
+    bx0, by0, bx1, by1 = box
+    bw, bh = bx1 - bx0, by1 - by0
+    if a.get("off"):
+        return [bx1 if ex + ew / 2 > bx0 + bw / 2 else bx0, y + eh * 0.75]
+    hx, hy, hr = bx0 + bw * a["x"], by0 + bh * a["y"], bh * a["r"]
+    cx, cy = ex + ew / 2, y + eh / 2
+    dx, dy = hx - cx, (hy - hr * 0.2) - cy
+    d = max(1e-6, (dx * dx + dy * dy) ** 0.5)
+    ux, uy = dx / d, dy / d
+    t_edge = 1 / max(1e-6, ((ux / (ew / 2)) ** 2 + (uy / (eh / 2)) ** 2) ** 0.5)
+    stop = max(t_edge + bh * 0.03, min(d - hr * 1.35, t_edge + bh * 0.3))
+    return [cx + ux * stop, cy + uy * stop]
 
 
 def place_balloon(box, y, ew, eh, a, i, rtl):

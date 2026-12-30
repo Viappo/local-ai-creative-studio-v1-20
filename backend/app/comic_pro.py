@@ -276,8 +276,14 @@ def gift_photo(pid) -> dict | None:
     pr = identity_control.bindings_for(pid, "ipadapter")
     if not pr or not pr.get("reference_asset_id"):
         return None
-    a = core.one("SELECT metadata_json FROM assets WHERE id=?", (pr["reference_asset_id"],))
-    return pr if a and '"gift_photo": true' in (a["metadata_json"] or "") else None
+    a = core.one("SELECT license,metadata_json FROM assets WHERE id=?", (pr["reference_asset_id"],))
+    if not a:
+        return None
+    meta = a["metadata_json"] or ""
+    # 1.49: anche una foto caricata a mano come riferimento (non solo dalla pagina Regalo)
+    photo = '"gift_photo": true' in meta or (a["license"] == "user-provided" and "character_sheet" not in meta
+                                             and "from_photo" not in meta)
+    return pr if photo else None
 
 
 PHOTO_SHEET_WEIGHT = 0.6  # somiglianza dal viso della foto, ma disegnato: a 0,85 ricopiava la foto
@@ -345,7 +351,10 @@ def prepare(pid) -> dict:
         # la stampa e il controllo qualita fermava la consegna (Erik e Il Samurai Calciatore, 29 dic)
         from . import model_manager
 
-        model_manager.ensure(["realesrgan-anime"], timeout_s=600)
+        from . import visual_comics
+
+        model_manager.ensure(["realesrgan-anime"] + (["ipadapter-plus-face-sdxl"] if visual_comics.real_person(pid)
+                                                     else []), timeout_s=1800)
     except Exception:  # noqa: BLE001
         pass
     try:

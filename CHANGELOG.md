@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.49.0 - 30 dicembre 2026 - Fumetto: balloon fuori dai personaggi, volti al posto giusto, somiglianza alla foto
+
+Stefano (30 dicembre, PDF "Erik e Il Samurai Calciatore"): "alcuni testi si sovrappongono ai personaggi, in altre ci
+sono immagini del volto a caso sul corpo e soprattutto il personaggio somiglia poco alla foto". La consegna restava
+ferma su "6 vignette con difetti" anche con RIPARA VIGNETTE.
+
+### Fumetti
+- **Lo Studio guarda il disegno.** Nuovo `subject_map`: trova nella vignetta disegnata dove sono pelle e teste
+  (prima balloon e ritocco dei volti usavano solo la posizione *prevista* dalla regia, che spesso non era quella
+  disegnata).
+- **Balloon fuori dai personaggi.** Se il balloon coprirebbe un viso o un corpo, si sposta nel posto libero piu
+  vicino (in alto di preferenza, senza coprire gli altri balloon); la coda punta alla testa vera di chi parla.
+- **Niente volti incollati sul corpo.** Il ritocco dei volti tocca solo un viso che c'e davvero vicino a quello
+  previsto e si centra su di esso; altrimenti non tocca nulla.
+- **L'eta si vede.** Se l'aspetto, la descrizione o la pagina Regalo dicono "9 anni", il disegno chiede un bambino di
+  9 anni e blocca adulti, ragazzi, barba, muscoli e torso nudo (Erik usciva ragazzo o adulto).
+- **Somiglia alla foto.** Con la foto di una persona vera (Regalo o foto caricata come riferimento) si usa
+  IP-Adapter Plus Face SDXL, addestrato sui volti: somiglianza maggiore senza ricopiare posa e vestiti della foto.
+  Si scarica da solo (848 MB) la prima volta; e nei profili Fumetto e Video.
+- **RIPARA VIGNETTE sistema anche i fumetti gia fatti:** rimette il disegno originale dove un volto era stato
+  incollato fuori posto, sposta i balloon che coprono i personaggi, allarga i balloon il cui testo non entra (o
+  abbassa di poco il corpo). La stessa riparazione gira da sola prima della consegna.
+- **Il messaggio del controllo qualita dice cosa e dove** (es. "testi che non entrano nel balloon: tav. 3, tav. 7")
+  invece di "6 vignette con difetti".
+
+### Collaudo
+- Test nuovi in `tests/test_148.py` (visi trovati, ritocco solo su un viso vero, eta, balloon che evitano il viso,
+  testi che entrano, riparazione di vignette vecchie, modello dei volti nel Regalo).
+- CI `modelli-veri / regalo`: ora con un bambino di 9 anni e il modello dei volti vero.
+
 ## 1.48.0 - 30 dicembre 2026 - Fumetti consegnati senza blocchi, RIFAI anche dal progetto
 
 Stefano (29-30 dicembre): nella pagina del progetto "Erik e Il Samurai Calciatore" non c'e RIFAI STORIA E VIGNETTE;

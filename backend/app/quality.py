@@ -146,7 +146,7 @@ def run(pid):
                 (
                     "visual_qa",
                     FAILED if s_["failed"] else WARNING if s_["warning"] else PASSED,
-                    {**s_, "problemi": worst},
+                    {**s_, "problemi": worst, "difetti": _failed_by_check(vq["results"])},
                 )
             )
     if kind in ("film", "animation"):
@@ -345,6 +345,25 @@ def _comfy_down() -> bool:
         return True
 
 
+DEFECT_IT = {
+    "resolution": "vignette troppo piccole per la stampa",
+    "flat_image": "vignette vuote o tutte di un colore",
+    "lettering_overflow": "testi che non entrano nel balloon",
+}
+
+
+def _failed_by_check(results) -> dict:
+    out: dict[str, list] = {}
+    for r in results:
+        if r["status"] != "failed":
+            continue
+        dt = r.get("details") or {}
+        where = f"tav. {dt.get('tavola')}" + (f" vign. {dt['vignetta']}" if dt.get("vignetta") else "")
+        if where not in out.setdefault(r["check"], []):
+            out[r["check"]].append(where)
+    return out
+
+
 def _explain(c: dict, checks: list) -> str:
     d = c.get("details") or {}
     t = c["type"]
@@ -363,10 +382,17 @@ def _explain(c: dict, checks: list) -> str:
                     parts.append(f"ComfyUI ha dato errore: {prob['error'][:200]} (dettagli in GENERA FUMETTO BATCH)")
                 else:
                     parts.append("premi GENERA FUMETTO BATCH per disegnarle")
-        other = (d.get("failed") or 0) - no_img
-        if other > 0:
-            parts.append(f"{other} vignette con difetti: premi RIPARA VIGNETTE (le ingrandisce o le ridisegna) oppure "
-                         "aprile in EDITOR TAVOLE")
+        by = {k: v for k, v in (d.get("difetti") or {}).items() if k != "missing_art"}
+        if by:  # 1.49: quali difetti e dove, invece di "6 vignette con difetti"
+            parts.append("; ".join(f"{DEFECT_IT.get(k, k)}: {', '.join(v[:6])}{'...' if len(v) > 6 else ''}"
+                                   for k, v in by.items())
+                         + ". Premi RIPARA VIGNETTE: ingrandisce le vignette piccole, ridisegna quelle vuote e "
+                         "allarga i balloon; quello che resta si corregge in EDITOR TAVOLE")
+        else:
+            other = (d.get("failed") or 0) - no_img
+            if other > 0:
+                parts.append(f"{other} vignette con difetti: premi RIPARA VIGNETTE (le ingrandisce o le ridisegna) "
+                             "oppure aprile in EDITOR TAVOLE")
         return "; ".join(parts) or "vignette con difetti: dettagli in QUALITY CHECK"
     if t == "asset_integrity":
         out = []

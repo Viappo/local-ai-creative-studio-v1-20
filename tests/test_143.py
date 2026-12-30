@@ -246,6 +246,7 @@ def test_faces_are_redrawn_in_place(project, fake_llm, fake_comfy, monkeypatch):
     from backend.app import comic_faces, comics, story, visual_comics, writer
 
     monkeypatch.setattr(comic_faces, "enabled", lambda: True)
+    monkeypatch.setattr(comic_faces, "located", lambda img, todo: todo)  # il finto disegno non ha visi (1.49)
     real_paste = comic_faces.paste
     # il finto ComfyUI restituisce sempre la stessa immagine: il ritocco deve comunque cambiare qualcosa
     monkeypatch.setattr(comic_faces, "paste", lambda b, p, box: real_paste(b, Image.new("RGB", p.size, "red"), box))

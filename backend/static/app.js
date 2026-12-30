@@ -427,9 +427,10 @@ function reuseConcept() {
 }
 async function repairComic() {
   if (!cur || cur.kind !== "comic") return alert("Solo per i fumetti");
-  alert("Riparo le vignette con difetti: le troppo piccole vengono ingrandite, le vuote ridisegnate. Puo volerci qualche minuto.");
+  alert("Riparo le vignette con difetti: ingrandisco le piccole, ridisegno le vuote, tolgo i volti incollati fuori posto, sposto i balloon che coprono i personaggi e allargo quelli col testo che non entra. Puo volerci qualche minuto.");
   let x = await api(`/api/projects/${pid}/comic/repair`, { method: "POST" });
-  alert(`Ingrandite ${x.ingrandite}, ridisegnate ${x.ridisegnate}. Controllo qualita: ${x.qc && x.qc.passed ? "superato" : "ancora problemi, vedi QUALITY CHECK"}. Ora premi AVVIA PIPELINE per la consegna.`);
+  const qc = x.qc && x.qc.passed ? "superato" : "ancora problemi.\n" + (x.blocco || "Vedi QUALITY CHECK");
+  alert(`Ingrandite ${x.ingrandite}, ridisegnate ${x.ridisegnate}, volti fuori posto tolti ${x.volti_tolti || 0}, balloon spostati ${x.balloon_spostati || 0}, testi sistemati ${x.testi || 0}. Controllo qualita: ${qc}. Ora premi AVVIA PIPELINE per la consegna.`);
   loadProduction();
 }
 async function redoComic() {

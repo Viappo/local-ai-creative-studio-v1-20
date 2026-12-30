@@ -31,7 +31,8 @@ tmp = core.create_project({"kind": "comic", "title": "Foto di prova", "concept":
 wf = workflow_library.get(workflow_library.PRO_COMIC_WORKFLOW, tmp["id"])
 t0 = time.time()
 r = workflow_library.run(tmp["id"], wf, {
-    "prompt": "photo of a smiling 35 year old man, short curly brown hair, short beard, round glasses, grey t-shirt, "
+    # 1.49: un bambino, come il fumetto di Erik (30 dic): deve restare bambino e somigliare (modello dei volti)
+    "prompt": "photo of a smiling 9 year old boy, round face, short brown hair, blue beanie, grey t-shirt, "
               "sitting on a sofa at home, natural light, realistic photograph, 35mm",
     "negative_prompt": "drawing, cartoon, illustration, text", "width": 768, "height": 896, "steps": 8}, timeout=3600,
     asset_name="foto_prova")
@@ -40,7 +41,8 @@ print(f"foto di prova in {time.time() - t0:.0f} s")
 show("regalo-foto", photo_path)
 
 # 2. il regalo, come dalla pagina Regalo: nome, tema, foto
-g = gifts.create({"format": "fumetto", "name": "Marco", "theme": "il giro del mondo in mongolfiera", "pages": 1},
+g = gifts.create({"format": "fumetto", "name": "Marco", "age": "9", "theme": "il giro del mondo in mongolfiera",
+                  "pages": 1},
                  ("marco.jpg", Path(photo_path).read_bytes(), "image/jpeg"), start=False)
 pid = g["project"]["id"]
 t0 = time.time()
@@ -71,7 +73,8 @@ for i, panel in enumerate(pg["panels"]):
     r = visual_comics.generate_panel(pid, panel["id"], timeout=5400)
     a = core.one("SELECT path,metadata_json FROM assets WHERE id=?", (r["asset"]["id"],))
     meta = json.loads(a["metadata_json"])
-    print(f"vignetta {i + 1} in {time.time() - t0:.0f} s, riferimenti:", meta.get("identity_controls"))
+    print(f"vignetta {i + 1} in {time.time() - t0:.0f} s, riferimenti:", meta.get("identity_controls"),
+          "prompt:", (meta.get("prompt") or "")[:300])
     assert identity_control.bindings_for(pid, "ipadapter")["reference_asset_id"] == s["asset_id"], "la vignetta non usa il ritratto"
     show(f"regalo-vignetta-{i + 1}", core.resolve(a["path"]))
 comic_pro.letter_all(pid)
