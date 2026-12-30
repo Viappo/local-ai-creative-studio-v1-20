@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.48.0 - 30 dicembre 2026 - Fumetti consegnati senza blocchi, RIFAI anche dal progetto
+
+Stefano (29-30 dicembre): nella pagina del progetto "Erik e Il Samurai Calciatore" non c'e RIFAI STORIA E VIGNETTE;
+la consegna e bloccata dal controllo qualita ("6 vignette con difetti: aprile in EDITOR TAVOLE e rigenerale"). Chiede
+prodotti di qualita professionale.
+
+### Fumetti
+- **RIFAI STORIA E VIGNETTE nella pagina del progetto**, per ogni fumetto (prima solo nella pagina Regalo e solo per
+  i regali): riscrive la storia e ridisegna tutte le vignette; quelle di prima restano nell'archivio del progetto.
+- **Vignette riparate da sole prima della consegna.** Le vignette troppo piccole per la stampa vengono ingrandite
+  (Lanczos e nitidezza) invece di fermare la consegna. Nuovo pulsante **RIPARA VIGNETTE**: ingrandisce le piccole,
+  ridisegna quelle vuote o piatte e rifa il controllo qualita.
+- L'ingranditore Real-ESRGAN delle vignette (18 MB) si scarica da solo se manca, cosi le vignette nuove escono gia
+  della misura giusta per la stampa.
+
 ## 1.47.0 - 29 dicembre 2026 - Regalo fumetto che racconta una storia, non una foto ripetuta
 
 Stefano (28 dicembre sera): il Regalo fumetto ha preso la foto e l'ha messa uguale in tutte le vignette. Deve partire

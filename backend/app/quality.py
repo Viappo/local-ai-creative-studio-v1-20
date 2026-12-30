@@ -365,7 +365,8 @@ def _explain(c: dict, checks: list) -> str:
                     parts.append("premi GENERA FUMETTO BATCH per disegnarle")
         other = (d.get("failed") or 0) - no_img
         if other > 0:
-            parts.append(f"{other} vignette con difetti: aprile in EDITOR TAVOLE e rigenerale")
+            parts.append(f"{other} vignette con difetti: premi RIPARA VIGNETTE (le ingrandisce o le ridisegna) oppure "
+                         "aprile in EDITOR TAVOLE")
         return "; ".join(parts) or "vignette con difetti: dettagli in QUALITY CHECK"
     if t == "asset_integrity":
         out = []

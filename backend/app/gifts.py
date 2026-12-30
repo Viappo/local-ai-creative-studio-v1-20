@@ -304,8 +304,8 @@ def redo_comic(pid) -> dict:
     """1.47: rifa un fumetto regalo gia fatto con la regola nuova (ritratto dalla foto, storia con abiti, pose e luoghi
     diversi). Le vignette vecchie restano nell'archivio del progetto; testi e disegni si rifanno nella pipeline."""
     p = core.require_project(pid)
-    if p["kind"] != "comic" or not personalization.get(pid):
-        raise InvalidInput("Si possono rifare solo i fumetti regalo")
+    if p["kind"] != "comic":
+        raise InvalidInput("Si possono rifare solo i fumetti")  # 1.48: anche i fumetti che non sono regali
     for b in core.rows("SELECT id FROM comic_batch_runs WHERE project_id=? AND status IN ('queued','running','paused')",
                        (pid,)):
         comic_batch.cancel(b["id"])

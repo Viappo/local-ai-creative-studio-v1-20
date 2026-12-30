@@ -341,6 +341,13 @@ def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
 def prepare(pid) -> dict:
     """Prima delle vignette: aspetto dei personaggi e scheda del protagonista. Se qualcosa manca si prosegue."""
     out, notes = {}, []
+    try:  # 1.48: l'ingranditore delle vignette (18 MB) si scarica da solo: senza, le vignette sono troppo piccole per
+        # la stampa e il controllo qualita fermava la consegna (Erik e Il Samurai Calciatore, 29 dic)
+        from . import model_manager
+
+        model_manager.ensure(["realesrgan-anime"], timeout_s=600)
+    except Exception:  # noqa: BLE001
+        pass
     try:
         out["cast"] = ensure_cast(pid)
         out["looks"] = ensure_looks(pid)

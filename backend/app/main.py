@@ -340,6 +340,24 @@ def gift_list():
     return gifts.listing()
 
 
+@app.post("/api/projects/{pid}/comic/redo")
+def comic_redo(pid: str):
+    """1.48: RIFAI STORIA E VIGNETTE dalla pagina del progetto (prima solo nella pagina Regalo)."""
+    from . import gifts
+
+    return gifts.redo_comic(pid)
+
+
+@app.post("/api/projects/{pid}/comic/repair")
+def comic_repair(pid: str):
+    """1.48: ripara le vignette con difetti (troppo piccole per la stampa, vuote o piatte) e rifa il controllo."""
+    from . import comic_batch, quality, visual_qa
+
+    fixed = visual_qa.repair(pid)
+    comic_batch.compose_all(pid)
+    return {**fixed, "qc": quality.run(pid)}
+
+
 @app.post("/api/gifts/{pid}/redo")
 def gift_redo(pid: str):
     """Rifa un fumetto regalo: ritratto dalla foto, nuova storia con abiti, pose e luoghi diversi, nuove vignette."""

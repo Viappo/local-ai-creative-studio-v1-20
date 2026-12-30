@@ -325,7 +325,16 @@ def _render(p):
                 "(rifa solo le vignette mancanti), poi RIPROVA qui.",
             )
         comic_batch.compose_all(p["id"])
-        return {"composed": True}
+        # 1.48: prima del controllo qualita le vignette con difetti si riparano da sole (ingrandite o ridisegnate)
+        from . import visual_qa
+
+        try:
+            fixed = visual_qa.repair(p["id"], redraw_limit=0)  # ridisegni solo da RIPARA VIGNETTE
+        except Exception as e:  # noqa: BLE001
+            fixed = {"errori": [getattr(e, "message", str(e))[:160]]}
+        if fixed.get("ingrandite") or fixed.get("ridisegnate"):
+            comic_batch.compose_all(p["id"])
+        return {"composed": True, "riparate": fixed}
     if p["kind"] in ("film", "animation"):
         from . import soundtrack
 

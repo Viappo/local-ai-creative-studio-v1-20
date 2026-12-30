@@ -67,6 +67,7 @@ async function openP(id) {
     x.project.kind + " · " + x.project.style + " · " + x.project.target_length + " · V" + x.project.version;
   q("#concept_text").textContent = x.project.concept || "";
   cur = x.project;
+  document.querySelectorAll(".comic-only").forEach((b) => (b.style.display = cur.kind === "comic" ? "" : "none"));
   nextStep().catch(() => {});
   loadProduction().catch(() => {});
   const NODE_STATI = { draft: "da scrivere", written: "scritto", approved: "approvato", locked: "bloccato" };
@@ -423,6 +424,21 @@ function reuseConcept() {
   q("#concept").value = cur.concept || "";
   q("#style").value = cur.style || "";
   q("#length").value = cur.target_length || "";
+}
+async function repairComic() {
+  if (!cur || cur.kind !== "comic") return alert("Solo per i fumetti");
+  alert("Riparo le vignette con difetti: le troppo piccole vengono ingrandite, le vuote ridisegnate. Puo volerci qualche minuto.");
+  let x = await api(`/api/projects/${pid}/comic/repair`, { method: "POST" });
+  alert(`Ingrandite ${x.ingrandite}, ridisegnate ${x.ridisegnate}. Controllo qualita: ${x.qc && x.qc.passed ? "superato" : "ancora problemi, vedi QUALITY CHECK"}. Ora premi AVVIA PIPELINE per la consegna.`);
+  loadProduction();
+}
+async function redoComic() {
+  if (!cur || cur.kind !== "comic") return alert("Solo per i fumetti");
+  if (!confirm(`Riscrivo la storia di "${cur.title}" e ridisegno tutte le vignette? Le vignette di adesso restano nell'archivio del progetto.`)) return;
+  await api(`/api/projects/${pid}/comic/redo`, { method: "POST" });
+  alert("Storia e vignette in produzione: segui l'avanzamento in Coda lavori.");
+  jobs();
+  loadProduction();
 }
 async function deleteProject() {
   if (!cur) return;

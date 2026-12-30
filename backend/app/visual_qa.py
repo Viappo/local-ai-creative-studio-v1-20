@@ -265,3 +265,69 @@ def identity_check(pid, page, panel, img) -> dict:
         round(score, 2),
         {**label, "personaggi": [c["name"] for c in chars], "differenze": r.get("differences", [])[:6]},
     )
+
+
+def _upscale(pid, panel, factor: float) -> str | None:
+    """Ingrandisce il disegno di una vignetta (Lanczos e nitidezza): nuova versione dell'immagine, la vecchia resta
+    nell'archivio del progetto."""
+    import io
+
+    from PIL import ImageFilter
+
+    from . import assets
+
+    a = core.one("SELECT path,metadata_json FROM assets WHERE id=?", (panel["asset_id"],))
+    if not a:
+        return None
+    with Image.open(core.resolve(a["path"])) as im:
+        im = im.convert("RGB")
+        w, h = im.size
+        big = im.resize((int(w * factor), int(h * factor)), Image.LANCZOS)
+        big = big.filter(ImageFilter.UnsharpMask(radius=2, percent=60, threshold=2))
+    b = io.BytesIO()
+    big.save(b, "PNG")
+    meta = {**json.loads(a["metadata_json"] or "{}"), "upscaled_from": panel["asset_id"], "upscale": factor}
+    new = assets.ingest(pid, f"vignetta_{panel['id'][:8]}_x{factor:g}.png", b.getvalue(), "image/png", "generated", meta)
+    core.exec("UPDATE comic_panels SET asset_id=?,updated_at=? WHERE id=?", (new["id"], core.now(), panel["id"]))
+    return new["id"]
+
+
+def repair(pid, redraw_limit: int = 8) -> dict:
+    """1.48: invece di fermare la consegna con "N vignette con difetti: aprile in EDITOR TAVOLE e rigenerale" (PC di
+    Stefano, 29 dic, "Erik e Il Samurai Calciatore") lo Studio ripara da solo quello che puo: vignette troppo piccole
+    per la stampa ingrandite, vignette vuote o piatte ridisegnate. Restituisce cosa ha fatto."""
+    import math
+
+    res = run(pid)
+    done = {"ingrandite": 0, "ridisegnate": 0, "errori": []}
+    by_panel: dict[str, set] = {}
+    info: dict[str, dict] = {}
+    for r in res["results"]:
+        if r["status"] != "failed" or not r.get("panel_id"):
+            continue
+        by_panel.setdefault(r["panel_id"], set()).add(r["check"])
+        info[r["panel_id"]] = r
+    redraw = 0
+    for panel_id, checks in by_panel.items():
+        panel = core.one("SELECT * FROM comic_panels WHERE id=?", (panel_id,))
+        if not panel:
+            continue
+        try:
+            if checks & {"missing_art", "flat_image"}:
+                if redraw >= redraw_limit:
+                    continue
+                from . import visual_comics
+
+                visual_comics.generate_panel(pid, panel_id, timeout=3600)
+                redraw += 1
+                done["ridisegnate"] += 1
+            elif "resolution" in checks and panel["asset_id"]:
+                up = float((info[panel_id].get("details") or {}).get("upscale_print") or 3)
+                factor = min(4.0, max(2.0, math.ceil(up / 1.4 * 2) / 2))
+                if _upscale(pid, panel, factor):
+                    done["ingrandite"] += 1
+        except Exception as e:  # noqa: BLE001
+            done["errori"].append(getattr(e, "message", str(e))[:160])
+    if done["ingrandite"] or done["ridisegnate"]:
+        core.audit(pid, "visual_qa.repair", done)
+    return done
