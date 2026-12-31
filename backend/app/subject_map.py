@@ -72,13 +72,33 @@ def heads(img: Image.Image, limit: int = 4) -> list[dict]:
     m = skin_mask(img)
     h, w = m.shape
     out = []
-    for pts in _blobs(m, max(6, int(h * w * 0.0025))):
+    blobs = _blobs(m, max(6, int(h * w * 0.0025)))
+    boxes = [(b[:, 1].min(), b[:, 0].min(), b[:, 1].max(), b[:, 0].max()) for b in blobs]
+    for k, pts in enumerate(blobs):
         ys, xs = pts[:, 0], pts[:, 1]
         top = ys.min()
+        if len(pts) > m.size * 0.2 or xs.max() - xs.min() + 1 > w * 0.85:
+            continue  # sfondo dai toni caldi unito alle figure: non dice dove sia una testa
+        # 1.49.1: un busto (torso nudo, collo separato dall'ombra) ha una testa subito sopra: non e una testa. Era la
+        # causa dei volti incollati sul petto nel fumetto di Erik anche con la 1.49.0
+        bx0, _, bx1, _ = boxes[k]
+        if any(j != k and o[3] < top and top - o[3] <= max(3, (bx1 - bx0) * 0.5) and o[0] <= bx1 and o[2] >= bx0
+               and (o[2] - o[0]) < (bx1 - bx0) for j, o in enumerate(boxes)):
+            continue
         # la testa e la parte alta della macchia: alta quanto e larga la macchia nelle sue prime righe
-        first = pts[ys <= top + max(2, (ys.max() - top) // 4)]
-        width = first[:, 1].max() - first[:, 1].min() + 1
-        side = max(3, min(width * 1.25, ys.max() - top + 1))
+        # 1.49.1: la testa finisce dove la macchia si allarga di colpo (spalle, busto nudo): prima si prendeva la
+        # larghezza del primo quarto della macchia e testa e busto diventavano un'unica "testa" enorme sul petto
+        width, wmax = 1, 1
+        for yy in range(top, ys.max() + 1):
+            row = xs[ys == yy]
+            if not len(row):
+                continue
+            rw = row.max() - row.min() + 1
+            if yy - top >= max(2, wmax * 0.7) and rw > wmax * 1.45:
+                break
+            wmax = max(wmax, rw)
+            width = wmax
+        side = max(3, min(width * 1.2, ys.max() - top + 1))
         head = pts[ys <= top + side]
         hx = head[:, 1].mean()
         hy = top + side / 2

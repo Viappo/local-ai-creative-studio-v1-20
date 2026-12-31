@@ -353,6 +353,9 @@ def repair(pid, redraw_limit: int = 8) -> dict:
             try:
                 if eid and fit_element(pid, eid):
                     done["testi"] += 1
+                elif eid:
+                    done["errori"].append(f"tav. {(r.get('details') or {}).get('tavola')}: testo troppo lungo anche "
+                                          "al corpo minimo, accorcialo in EDITOR TAVOLE")
             except Exception as e:  # noqa: BLE001
                 done["errori"].append(getattr(e, "message", str(e))[:160])
     if any(done[k] for k in ("ingrandite", "ridisegnate", "testi", "volti_tolti", "balloon_spostati")):
@@ -361,14 +364,16 @@ def repair(pid, redraw_limit: int = 8) -> dict:
 
 
 def fit_element(pid, element_id) -> bool:
-    """Fa entrare il testo nel suo balloon: allarga il balloon attorno al suo centro (fino a 3 volte, dentro la
-    pagina), e se non basta abbassa il corpo minimo fino a 5,5 pt. Restituisce True se ora il testo entra."""
+    """Fa entrare il testo nel suo elemento (balloon, didascalia o onomatopea): allarga il riquadro attorno al suo
+    centro (mai lo rimpicciolisce; fino a 3 volte, dentro la pagina), e se non basta abbassa il corpo minimo fino a
+    4 pt. 1.49.1: prima le onomatopee e i riquadri gia larghi restavano fuori (tav. 7 di Erik, 31 dic).
+    Restituisce True se ora il testo entra."""
     import json
 
     from . import comic_layout, lettering
 
     e = core.one("SELECT * FROM board_elements WHERE id=?", (element_id,))
-    if not e or e["element_type"] in ("image", "sfx"):
+    if not e or e["element_type"] == "image":
         return False
     page = core.one("SELECT * FROM comic_pages WHERE id=?", (e["page_id"],))
     layout = comic_layout.page_layout(pid, page)
@@ -378,29 +383,42 @@ def fit_element(pid, element_id) -> bool:
     dpi = comics.SCREEN_DPI
     W, H = Wmm * dpi / 25.4, Hmm * dpi / 25.4
     x, y, w, h = lettering.element_norm(e, layout)
-    st = {**lettering.DEFAULTS.get(e["element_type"], lettering.DEFAULTS["speech"]),
-          **json.loads(e["style_json"] or "{}")}
-    family = m["lettering_font"] if m["lettering_font"] in lettering.FONT_FILES else "ComicNeue"
-    txt = (e["content"] or "").upper() if m["uppercase"] else (e["content"] or "")
-    shape = ("rect" if e["element_type"] in ("caption", "narration") else "cloud" if e["element_type"] == "thought"
-             else "burst" if st.get("variant") == "shout" else "ellipse")
+    kind = e["element_type"]
+    st = {**lettering.DEFAULTS.get(kind, lettering.DEFAULTS["speech"]), **json.loads(e["style_json"] or "{}")}
+    if kind == "sfx":  # come lettering._draw_sfx
+        family, txt, leading, tracking, shape = "Bangers", (e["content"] or "").upper(), 1.0, float(
+            st.get("tracking", 0.04)), "rect"
+        bold = italic = False
+    else:
+        family = m["lettering_font"] if m["lettering_font"] in lettering.FONT_FILES else "ComicNeue"
+        txt = (e["content"] or "").upper() if m["uppercase"] else (e["content"] or "")
+        leading, tracking = float(st.get("leading", 1.15)), float(st.get("tracking", 0))
+        shape = ("rect" if kind in ("caption", "narration") else "cloud" if kind == "thought"
+                 else "burst" if st.get("variant") == "shout" else "ellipse")
+        bold, italic = bool(st.get("bold", st.get("variant") == "shout")), bool(st.get("italic"))
 
     def fits(w_, h_, fmin):
-        return not lettering.fit(txt, w_ * W, h_ * H, family, dpi, fmin, float(st["font_max"]),
-                                 float(st.get("leading", 1.15)), float(st.get("tracking", 0)),
-                                 bold=bool(st.get("bold", st.get("variant") == "shout")),
-                                 italic=bool(st.get("italic")), shape=shape)["overflow"]
+        return not lettering.fit(txt, w_ * W, h_ * H, family, dpi, fmin, max(fmin, float(st["font_max"])), leading,
+                                 tracking, bold=bold, italic=italic, shape=shape)["overflow"]
 
     cx, cy = x + w / 2, y + h / 2
-    fmin = float(st["font_min"])
+    fmin0 = fmin = float(st["font_min"])
     best = None
+    nw, nh = w, h
     for grow in (1.0, 1.15, 1.3, 1.45, 1.6, 1.8, 2.1, 2.5, 3.0):
-        nw, nh = min(0.6, w * grow), min(0.4, h * grow)
+        nw, nh = max(w, min(0.92, w * grow)), max(h, min(0.5, h * grow))
         if fits(nw, nh, fmin):
             best = (nw, nh, fmin)
             break
-    while best is None and fmin > 5.5:
-        fmin = round(fmin - 0.5, 2)
+    if best is None and nw < 0.92:  # testo lungo in un riquadro stretto: si allarga di piu che in altezza
+        for ww in (0.6, 0.75, 0.92):
+            if ww > nw and fits(ww, nh, fmin):
+                best, nw = (ww, nh, fmin), ww
+                break
+        else:
+            nw = max(nw, 0.92)
+    while best is None and fmin > 4.0:
+        fmin = round(fmin - 0.25, 2)
         if fits(nw, nh, fmin):
             best = (nw, nh, fmin)
     if best is None:
@@ -409,7 +427,7 @@ def fit_element(pid, element_id) -> bool:
     nx = max(0.01, min(0.99 - nw, cx - nw / 2))
     ny = max(0.01, min(0.99 - nh, cy - nh / 2))
     own = json.loads(e["style_json"] or "{}")
-    if fmin < float(st["font_min"]):
+    if fmin < fmin0:
         own["font_min"] = fmin
     core.exec("UPDATE board_elements SET x=?,y=?,width=?,height=?,style_json=? WHERE id=?",
               (nx * k[0], ny * k[1], nw * k[0], nh * k[1], json.dumps(own), element_id))

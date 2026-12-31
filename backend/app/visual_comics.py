@@ -131,6 +131,8 @@ def _age(c, pers) -> int | None:
     texts = [vi.get("prompt") or "", vi.get("appearance") or "", c.get("description") or ""]
     if pers and comic_staging_same(c["name"], pers["display_name"]):
         texts += json.loads(pers.get("traits_json") or "[]")
+        p = core.one("SELECT concept FROM projects WHERE id=?", (pers["project_id"],)) if pers.get("project_id") else None
+        texts.append((p or {}).get("concept") or "")  # "Storia personalizzata con protagonista Erik, 9 anni"
     for t in texts:
         m = AGE_RE.search(str(t))
         if m and 1 <= int(m.group(1)) <= 99:

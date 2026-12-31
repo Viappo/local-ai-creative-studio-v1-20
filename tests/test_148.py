@@ -1,4 +1,5 @@
 """1.48: vignette con difetti riparate da sole e RIFAI STORIA E VIGNETTE nella pagina del progetto."""
+import json
 
 from backend.app import core, pipelines, visual_qa
 
@@ -211,3 +212,63 @@ def test_gift_child_keeps_age_and_uses_face_model(lacs_home, fake_llm, fake_comf
              "2": {"class_type": "IPAdapterAdvanced", "inputs": {"weight": 0.5}}}
     assert visual_comics.use_face_model(graph)
     assert graph["1"]["inputs"]["ipadapter_file"] == visual_comics.FACE_MODEL and graph["2"]["inputs"]["weight"] >= 0.65
+
+
+def test_repair_fits_sfx_and_wide_captions(project, fake_llm, fake_comfy):
+    """1.49.1, Erik tav. 7 (31 dic): dopo RIPARA VIGNETTE restava "testi che non entrano nel balloon". Le onomatopee
+    non venivano toccate e un riquadro gia largo veniva rimpicciolito."""
+    from backend.app import comics, lettering, visual_qa
+
+    p = project(kind="comic")
+    comics.plan(p["id"], 1, 1)
+    pg = comics.pages(p["id"])[0]
+    lettering._insert(pg["id"], None, "sfx", "SBAAAAAAAAAMMMM!!!", 0.4, 0.5, 0.05, 0.02, {})
+    cap = ("Intanto, dall'altra parte della citta, il vecchio maestro guardava il cielo e pensava al giorno in cui "
+           "anche lui aveva calciato il suo primo pallone contro le mura del tempio, tanti anni prima. ") * 2
+    lettering._insert(pg["id"], None, "caption", cap, 0.05, 0.05, 0.7, 0.03, {})
+    assert len([r for r in visual_qa.run(p["id"])["results"] if r["check"] == "lettering_overflow"]) == 2
+    done = visual_qa.repair(p["id"], redraw_limit=0)
+    assert done["testi"] == 2, done
+    assert not [r for r in visual_qa.run(p["id"])["results"] if r["check"] == "lettering_overflow"]
+
+
+def test_torso_under_a_head_is_not_a_head():
+    """1.49.1: con il torso nudo (collo in ombra) il busto sembrava una seconda testa e ci finiva un volto sopra."""
+    from PIL import ImageDraw
+
+    from backend.app import subject_map
+
+    im = _face_img(300, 160, r=70)
+    d = ImageDraw.Draw(im)
+    d.rectangle((180, 250, 420, 560), fill=(222, 170, 138))  # busto color pelle, separato dal viso dal collo in ombra
+    for x in (240, 360):
+        d.ellipse((x - 8, 330, x + 8, 346), fill=(150, 80, 70))  # dettagli scuri sul petto
+    d.line((300, 380, 300, 520), fill=(160, 110, 90), width=6)
+    hs = subject_map.heads(im)
+    assert len(hs) == 1 and abs(hs[0]["y"] - 0.2) < 0.06, hs
+
+
+def test_redo_rebuilds_the_photo_portrait(lacs_home, fake_llm, fake_comfy):
+    """1.49.1: RIFAI STORIA E VIGNETTE rifa anche il ritratto dalla foto (prima restava quello vecchio)."""
+    import io
+
+    from PIL import Image
+
+    from backend.app import comic_pro, gifts, identity_control
+
+    buf = io.BytesIO()
+    Image.effect_noise((256, 256), 50).convert("RGB").save(buf, "JPEG")
+    g = gifts.create({"format": "fumetto", "name": "Erik", "age": "9", "theme": "il samurai calciatore", "pages": 1},
+                     ("erik.jpg", buf.getvalue(), "image/jpeg"), start=False)
+    pid = g["project"]["id"]
+    photo = identity_control.bindings_for(pid, "ipadapter")["reference_asset_id"]
+    s1 = comic_pro.model_sheet(pid)
+    assert s1 and s1.get("from_photo")
+    assert identity_control.bindings_for(pid, "ipadapter")["reference_asset_id"] == s1["asset_id"]
+    assert "9 year old child" in json.dumps(fake_comfy.graphs[-1])
+    assert comic_pro.reset_photo_sheet(pid)
+    assert identity_control.bindings_for(pid, "ipadapter")["reference_asset_id"] == photo
+    n = len(fake_comfy.graphs)
+    s2 = comic_pro.model_sheet(pid)  # ridisegnato (il finto ComfyUI da gli stessi byte: stesso asset, va bene)
+    assert s2 and s2.get("from_photo") and len(fake_comfy.graphs) > n
+    assert identity_control.bindings_for(pid, "ipadapter")["reference_asset_id"] == s2["asset_id"]

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.49.1 - 31 dicembre 2026 - RIPARA sistema tutti i testi e i volti, RIFAI rifa il ritratto dalla foto
+
+Stefano (31 dicembre): dopo RIPARA VIGNETTE la consegna di "Erik e Il Samurai Calciatore" restava ferma su "testi che
+non entrano nel balloon: tav. 7".
+
+- Le **onomatopee** (SFX) con il testo che non entra ora vengono allargate anche loro (prima la riparazione le
+  saltava).
+- Un riquadro gia largo non viene piu rimpicciolito mentre si cerca di farci entrare il testo; i testi lunghi in
+  riquadri stretti si allargano in larghezza fino quasi alla pagina, e il corpo minimo scende fino a 4 pt.
+- Se un testo e troppo lungo anche cosi, RIPARA VIGNETTE dice in quale tavola accorciarlo.
+- **Volti ancora sul corpo** (Stefano, 31 dic): RIPARA VIGNETTE ora rimette il disegno originale in tutte le vignette
+  ritoccate con le versioni fino alla 1.48 (prima solo se la differenza tra le immagini lo mostrava). Un busto nudo
+  sotto la testa non e piu scambiato per una testa; uno sfondo dai toni caldi unito alle figure non conta come testa.
+  Il ritocco automatico dei volti e spento di serie (Impostazioni: comic > face_fix = on per riaccenderlo).
+- **Somiglianza dopo RIFAI** (Stefano, 31 dic): RIFAI STORIA E VIGNETTE rifa anche il ritratto disegnato dalla foto,
+  con il modello dei volti e l'eta (prima restava il ritratto vecchio e le vignette nuove ne copiavano il volto).
+  L'eta si legge anche dalla descrizione del regalo ("Erik, 9 anni").
+- Test: `tests/test_148.py::test_repair_fits_sfx_and_wide_captions` (con la 1.49.0 sistemava 1 testo su 2).
+
 ## 1.49.0 - 30 dicembre 2026 - Fumetto: balloon fuori dai personaggi, volti al posto giusto, somiglianza alla foto
 
 Stefano (30 dicembre, PDF "Erik e Il Samurai Calciatore"): "alcuni testi si sovrappongono ai personaggi, in altre ci

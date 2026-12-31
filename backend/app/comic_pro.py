@@ -290,6 +290,37 @@ PHOTO_SHEET_WEIGHT = 0.6  # somiglianza dal viso della foto, ma disegnato: a 0,8
 PHOTO_SHEET_START = 0.3
 
 
+def reset_photo_sheet(pid) -> bool:
+    """1.49.1: RIFAI STORIA E VIGNETTE rifa anche il ritratto disegnato dalla foto. Prima restava quello vecchio (fatto
+    senza il modello dei volti e senza l'eta): le vignette nuove prendevano il volto da li e somigliavano poco."""
+    sheets = core.rows("SELECT id,metadata_json FROM assets WHERE project_id=? AND metadata_json LIKE "
+                       "'%\"character_sheet\"%' AND metadata_json LIKE '%from_photo%'", (pid,))
+    if not sheets:
+        return False
+    photo_id = json.loads(sheets[0]["metadata_json"]).get("from_photo")
+    if not photo_id or not core.one("SELECT id FROM assets WHERE id=?", (photo_id,)):
+        return False
+    ids = [a["id"] for a in sheets]
+    for a in sheets:  # il ritratto vecchio resta nell'archivio, ma non e piu la scheda
+        meta = json.loads(a["metadata_json"])
+        meta["kind"] = "character_sheet_old"
+        core.exec("UPDATE assets SET metadata_json=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), a["id"]))
+    for pr in core.rows("SELECT id,reference_asset_id FROM identity_presets WHERE project_id=? AND mode='ipadapter' "
+                        "AND enabled=1", (pid,)):
+        if pr["reference_asset_id"] in ids:
+            core.exec("UPDATE identity_presets SET enabled=0 WHERE id=?", (pr["id"],))
+    cur = identity_control.bindings_for(pid, "ipadapter")
+    if not cur or cur.get("reference_asset_id") != photo_id:
+        identity_control.save(pid, {"name": "Foto del regalo", "mode": "ipadapter", "reference_asset_id": photo_id,
+                                    "strength": PHOTO_SHEET_WEIGHT})
+    for vi in core.rows("SELECT id,reference_asset_ids_json FROM visual_identities WHERE project_id=?", (pid,)):
+        if any(i in (vi["reference_asset_ids_json"] or "") for i in ids):
+            core.exec("UPDATE visual_identities SET reference_asset_ids_json=?,updated_at=? WHERE id=?",
+                      (json.dumps([photo_id]), core.now(), vi["id"]))
+    core.audit(pid, "comic.photo_sheet_reset", {"photo": photo_id})
+    return True
+
+
 def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
     """Ritratto del protagonista di un regalo, disegnato dalla foto nello stile del volume (testa e spalle, sfondo
     neutro, espressione serena), che diventa il riferimento delle vignette al posto della foto."""
@@ -318,6 +349,10 @@ def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
             v["inputs"]["start_at"] = PHOTO_SHEET_START
     wf = {**wf, "workflow_json": json.dumps(graph)}
     face = look(c) or c["description"]
+    age = visual_comics._age(c, personalization.get(pid))
+    if age is not None and age < 13:  # 1.49.1: Erik e un bambino, il ritratto lo faceva ragazzo
+        face = f"{age} year old child, young child, childlike round face, {face}"
+        neg = f"{neg}, adult, teenager, man, woman, mature face, beard, stubble"
     r = run_safe(
         pid,
         wf,

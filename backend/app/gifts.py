@@ -315,8 +315,9 @@ def redo_comic(pid) -> dict:
                   "WHERE page_id=?", (core.now(), g))
         core.exec("DELETE FROM board_elements WHERE page_id=? AND element_type IN "
                   "('speech','thought','caption','narration','sfx')", (g,))
-    from . import pipelines
+    from . import comic_pro, pipelines
 
+    comic_pro.reset_photo_sheet(pid)  # 1.49.1: anche il ritratto dalla foto, con il modello dei volti e l'eta
     run = pipelines.start(pid)["run_id"]
     core.audit(pid, "gift.redo_comic", {"pages": len(pages)})
     return {"project": core.project(pid), "pages": len(pages), "pipeline_run": run}

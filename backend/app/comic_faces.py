@@ -27,7 +27,10 @@ SKIP_SHOTS = ("close", "extreme")  # nei primi piani il volto e gia grande e vie
 
 
 def enabled() -> bool:
-    return str(settings.get("comic", "face_fix") or "on").lower() != "off"
+    # 1.49.1: spento di serie. Sulle vignette dai toni caldi (pareti, legno, pelle) non si riesce a dire con certezza
+    # dove sia una testa, e un volto incollato sul corpo rovina la vignetta piu di quanto il ritocco la migliori
+    # (fumetto di Erik, 30-31 dic). Si accende da Impostazioni con comic > face_fix = on.
+    return str(settings.get("comic", "face_fix") or "off").lower() == "on"
 
 
 def boxes(staging: list[dict], shot: str, headroom: bool, w: int, h: int, speakers: list[str]) -> list[dict]:
@@ -175,6 +178,10 @@ def misplaced(pid, panel) -> str | None:
     if fixed.size != base.size:  # vignetta ritoccata e poi ingrandita per la stampa (1.48)
         fixed = fixed.resize(base.size, Image.LANCZOS)
     w, h = base.size
+    if not meta.get("boxes"):
+        # 1.49.1: ritocchi fatti fino alla 1.48, dalla sola posizione prevista: non c'e modo di sapere se sono al posto
+        # giusto (la differenza tra le immagini non bastava, fumetto di Erik 31 dic). Si torna al disegno originale.
+        return orig["id"]
     if meta.get("boxes") and not meta.get("upscaled_from"):
         regions = [(b[0] / w, b[1] / h, b[2] / w, b[3] / h) for b in meta["boxes"]]
     else:  # versioni fino alla 1.48: i riquadri non erano salvati, si trovano dalla differenza

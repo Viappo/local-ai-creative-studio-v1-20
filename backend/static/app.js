@@ -430,7 +430,7 @@ async function repairComic() {
   alert("Riparo le vignette con difetti: ingrandisco le piccole, ridisegno le vuote, tolgo i volti incollati fuori posto, sposto i balloon che coprono i personaggi e allargo quelli col testo che non entra. Puo volerci qualche minuto.");
   let x = await api(`/api/projects/${pid}/comic/repair`, { method: "POST" });
   const qc = x.qc && x.qc.passed ? "superato" : "ancora problemi.\n" + (x.blocco || "Vedi QUALITY CHECK");
-  alert(`Ingrandite ${x.ingrandite}, ridisegnate ${x.ridisegnate}, volti fuori posto tolti ${x.volti_tolti || 0}, balloon spostati ${x.balloon_spostati || 0}, testi sistemati ${x.testi || 0}. Controllo qualita: ${qc}. Ora premi AVVIA PIPELINE per la consegna.`);
+  alert(`Ingrandite ${x.ingrandite}, ridisegnate ${x.ridisegnate}, volti fuori posto tolti ${x.volti_tolti || 0}, balloon spostati ${x.balloon_spostati || 0}, testi sistemati ${x.testi || 0}.${(x.errori || []).length ? " Da fare a mano: " + x.errori.join("; ") + "." : ""} Controllo qualita: ${qc}. Ora premi AVVIA PIPELINE per la consegna.`);
   loadProduction();
 }
 async function redoComic() {
