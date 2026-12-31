@@ -435,7 +435,7 @@ async function repairComic() {
 }
 async function redoComic() {
   if (!cur || cur.kind !== "comic") return alert("Solo per i fumetti");
-  if (!confirm(`Riscrivo la storia di "${cur.title}" e ridisegno tutte le vignette? Le vignette di adesso restano nell'archivio del progetto.`)) return;
+  if (!confirm(`Riscrivo la storia di "${cur.title}" e ridisegno tutte le vignette? Le vignette di adesso restano nell'archivio del progetto.\n\nPer un regalo: prima carica le foto della persona e segna il viso (pagina Regalo personalizzato > FOTO).`)) return;
   await api(`/api/projects/${pid}/comic/redo`, { method: "POST" });
   alert("Storia e vignette in produzione: segui l'avanzamento in Coda lavori.");
   jobs();

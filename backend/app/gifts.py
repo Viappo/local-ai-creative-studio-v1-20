@@ -14,7 +14,7 @@ import json
 
 from . import ai, assets, book, comfy_runtime, comic_batch, core, identity_control, personalization, story
 from . import workflow_library
-from .errors import InvalidInput
+from .errors import InvalidInput, NotFound
 
 FORMATS = {"fumetto": "comic", "libro": "book"}
 STYLES = {
@@ -46,7 +46,9 @@ def _list(v) -> list[str]:
     return [str(x).strip() for x in (v or []) if str(x).strip()]
 
 
-def create(x: dict, photo: tuple[str, bytes, str] | None = None, start: bool = True) -> dict:
+def create(x: dict, photo=None, start: bool = True, photos: list | None = None) -> dict:
+    """photo: (nome, byte, mime) come prima; photos (1.50): piu foto, con x["face_boxes"] allineato (riquadro del viso
+    in frazioni [x0, y0, x1, y1] o null per una foto che serve solo per abiti e costume)."""
     name = (x.get("name") or "").strip()
     if not name:
         raise InvalidInput("Scrivi il nome del protagonista")
@@ -116,12 +118,11 @@ def create(x: dict, photo: tuple[str, bytes, str] | None = None, start: bool = T
     )
     char = core.one("SELECT id FROM story_characters WHERE project_id=? AND name=?", (pid, name))
     photo_id = None
-    if photo:
-        fname, data, mime = photo
-        if not (mime or "").startswith("image/"):
-            raise InvalidInput("La foto deve essere un'immagine (JPG o PNG)")
-        a = assets.ingest(pid, fname or "foto.jpg", data, mime, "user-provided", {"gift_photo": True, "person": name})
-        photo_id = a["id"]
+    all_photos = ([photo] if photo else []) + list(photos or [])
+    if all_photos:
+        boxes = x.get("face_boxes") or []
+        ids = add_photos(pid, name, all_photos, ([None] if photo else []) + list(boxes), rebind=False)
+        photo_id = primary_photo(pid) or ids[0]
         identity_control.save(pid, {"name": name, "mode": "ipadapter", "reference_asset_id": photo_id, "strength": 0.65})
         personalization.visual_identity(
             pid,
@@ -155,6 +156,100 @@ def create(x: dict, photo: tuple[str, bytes, str] | None = None, start: bool = T
 
         run = pipelines.start(pid)["run_id"]
     return {"project": core.project(pid), "photo_asset_id": photo_id, "pipeline_run": run}
+
+
+MAX_PHOTOS = 12
+
+
+def _box(b):
+    try:
+        b = [float(v) for v in b]
+    except (TypeError, ValueError):
+        return None
+    if len(b) != 4:
+        return None
+    x0, y0, x1, y1 = (max(0.0, min(1.0, v)) for v in b)
+    if x1 - x0 < 0.02 or y1 - y0 < 0.02:
+        return None
+    return [round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4)]
+
+
+def photos_of(pid) -> list[dict]:
+    out = []
+    for a in core.rows("SELECT id,name,metadata_json FROM assets WHERE project_id=? AND metadata_json LIKE "
+                       "'%\"gift_photo\": true%' ORDER BY created_at", (pid,)):
+        m = json.loads(a["metadata_json"] or "{}")
+        out.append({"id": a["id"], "name": a["name"], "face_box": m.get("face_box"),
+                    "url": f"/api/assets/{a['id']}/download"})
+    return out
+
+
+def primary_photo(pid) -> str | None:
+    ph = photos_of(pid)
+    return next((p["id"] for p in ph if p["face_box"]), ph[0]["id"] if ph else None)
+
+
+def add_photos(pid, name, files, boxes=None, rebind=True) -> list[str]:
+    """1.50: piu foto della stessa persona (Stefano, 31 dic: "mi devi permettere di caricare piu foto e non solo una").
+    Le foto restano sul PC, tra i file del progetto."""
+    boxes = list(boxes or [])
+    if len(photos_of(pid)) + len(files) > MAX_PHOTOS:
+        raise InvalidInput(f"Al massimo {MAX_PHOTOS} foto per persona")
+    ids = []
+    for i, (fname, data, mime) in enumerate(files):
+        if not (mime or "").startswith("image/"):
+            raise InvalidInput("Le foto devono essere immagini (JPG o PNG)")
+        meta = {"gift_photo": True, "person": name, "face_box": _box(boxes[i]) if i < len(boxes) else None}
+        a = assets.ingest(pid, fname or "foto.jpg", data, mime, "user-provided", meta)
+        if a["metadata_json"] and json.loads(a["metadata_json"]).get("face_box") != meta["face_box"] and meta["face_box"]:
+            set_face_box(pid, a["id"], meta["face_box"])  # stessa foto caricata di nuovo: vale il riquadro nuovo
+        ids.append(a["id"])
+    if rebind:
+        _rebind(pid, name)
+    return ids
+
+
+def set_face_box(pid, aid, box) -> dict:
+    a = core.one("SELECT * FROM assets WHERE id=? AND project_id=?", (aid, pid))
+    if not a or '"gift_photo": true' not in (a["metadata_json"] or ""):
+        raise NotFound("Foto non trovata")
+    m = json.loads(a["metadata_json"])
+    m["face_box"] = _box(box) if box else None
+    core.exec("UPDATE assets SET metadata_json=? WHERE id=?", (json.dumps(m, ensure_ascii=False), aid))
+    return {"id": aid, "face_box": m["face_box"]}
+
+
+def remove_photo(pid, aid) -> dict:
+    a = core.one("SELECT * FROM assets WHERE id=? AND project_id=?", (aid, pid))
+    if not a or '"gift_photo": true' not in (a["metadata_json"] or ""):
+        raise NotFound("Foto non trovata")
+    m = json.loads(a["metadata_json"])
+    m["gift_photo"] = False
+    m["removed_gift_photo"] = True
+    core.exec("UPDATE assets SET metadata_json=? WHERE id=?", (json.dumps(m, ensure_ascii=False), aid))
+    pers = personalization.get(pid)
+    _rebind(pid, pers["display_name"] if pers else "")
+    return {"ok": True}
+
+
+def _rebind(pid, name):
+    """Il riferimento del volto e la foto principale (la prima con il viso segnato), finche non c'e il ritratto."""
+    pr = identity_control.bindings_for(pid, "ipadapter")
+    main = primary_photo(pid)
+    if not main:
+        return
+    cur = core.one("SELECT metadata_json FROM assets WHERE id=?", (pr["reference_asset_id"],)) if (
+        pr and pr.get("reference_asset_id")) else None
+    if cur and "character_sheet" in (cur["metadata_json"] or ""):
+        return  # c'e gia il ritratto: si rifa con RIFAI
+    if not pr or pr.get("reference_asset_id") != main:
+        identity_control.save(pid, {"name": name or "Foto", "mode": "ipadapter", "reference_asset_id": main,
+                                    "strength": 0.65})
+        char = core.one("SELECT id FROM story_characters WHERE project_id=? AND name=?", (pid, name))
+        if not core.one("SELECT id FROM visual_identities WHERE project_id=? LIMIT 1", (pid,)):
+            personalization.visual_identity(pid, {"character_id": char["id"] if char else None, "name": name,
+                                                  "reference_asset_ids": [main], "identity_prompt": "",
+                                                  "approved": True})
 
 
 def is_illustrated(pid) -> bool:
@@ -294,6 +389,7 @@ def listing() -> list[dict]:
     for r in rows:
         r["photo"] = bool(comic_pro.gift_photo(r["id"])) or bool(
             core.one("SELECT id FROM assets WHERE project_id=? AND metadata_json LIKE '%from_photo%' LIMIT 1", (r["id"],)))
+        r["photos"] = len(photos_of(r["id"]))
         r["panels"] = core.one(
             "SELECT COUNT(*) n FROM comic_panels x JOIN comic_pages g ON g.id=x.page_id WHERE g.project_id=?", (r["id"],)
         )["n"]

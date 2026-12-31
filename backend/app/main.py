@@ -315,7 +315,8 @@ async def asset_upload(pid: str, files: list[UploadFile] = File(...), license_na
 
 # =========================================================================== regalo personalizzato
 @app.post("/api/gifts")
-async def gift_create(data: str = Form(...), photo: UploadFile | None = File(None)):
+async def gift_create(data: str = Form(...), photo: UploadFile | None = File(None),
+                      photos: list[UploadFile] | None = File(None)):
     """Fumetto o libro illustrato con protagonista una persona: dati in JSON (campo data) e foto facoltativa."""
     import json as _json
 
@@ -330,7 +331,56 @@ async def gift_create(data: str = Form(...), photo: UploadFile | None = File(Non
         raw = await photo.read()
         if raw:
             ph = (photo.filename, raw, photo.content_type or "image/jpeg")
-    return gifts.create(x, ph, start=bool(x.get("start", True)))
+    many = []
+    for f in photos or []:
+        raw = await f.read() if f is not None and f.filename else b""
+        if raw:
+            many.append((f.filename, raw, f.content_type or "image/jpeg"))
+    return gifts.create(x, ph, start=bool(x.get("start", True)), photos=many)
+
+
+@app.get("/api/gifts/{pid}/photos")
+def gift_photos(pid: str):
+    from . import gifts
+
+    core.require_project(pid)
+    return gifts.photos_of(pid)
+
+
+@app.post("/api/gifts/{pid}/photos")
+async def gift_photos_add(pid: str, photos: list[UploadFile] = File(...), boxes: str = Form("[]")):
+    """1.50: altre foto della persona del regalo, con il riquadro del viso segnato su ognuna (facoltativo)."""
+    import json as _json
+
+    from . import gifts, personalization
+
+    core.require_project(pid)
+    files = []
+    for f in photos:
+        raw = await f.read()
+        if raw:
+            files.append((f.filename, raw, f.content_type or "image/jpeg"))
+    pers = personalization.get(pid)
+    try:
+        bx = _json.loads(boxes or "[]")
+    except ValueError as e:
+        raise InvalidInput("Riquadri dei visi non validi") from e
+    ids = gifts.add_photos(pid, pers["display_name"] if pers else "", files, bx)
+    return {"added": ids, "photos": gifts.photos_of(pid)}
+
+
+@app.put("/api/gifts/{pid}/photos/{aid}")
+def gift_photo_box(pid: str, aid: str, body: dict):
+    from . import gifts
+
+    return gifts.set_face_box(pid, aid, body.get("face_box"))
+
+
+@app.delete("/api/gifts/{pid}/photos/{aid}")
+def gift_photo_remove(pid: str, aid: str):
+    from . import gifts
+
+    return gifts.remove_photo(pid, aid)
 
 
 @app.get("/api/gifts")

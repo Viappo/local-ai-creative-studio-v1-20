@@ -297,7 +297,9 @@ def reset_photo_sheet(pid) -> bool:
                        "'%\"character_sheet\"%' AND metadata_json LIKE '%from_photo%'", (pid,))
     if not sheets:
         return False
-    photo_id = json.loads(sheets[0]["metadata_json"]).get("from_photo")
+    from . import gifts
+
+    photo_id = gifts.primary_photo(pid) or json.loads(sheets[0]["metadata_json"]).get("from_photo")
     if not photo_id or not core.one("SELECT id FROM assets WHERE id=?", (photo_id,)):
         return False
     ids = [a["id"] for a in sheets]
@@ -338,8 +340,13 @@ def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
     a = core.one("SELECT path FROM assets WHERE id=?", (photo["reference_asset_id"],))
     cfg = bindings.get("ipadapter") or {}
     if a and isinstance(cfg.get("image"), list):
-        visual_comics.set_path(graph, cfg["image"],
-                               visual_comics.upload_reference(visual_comics.face_crop(core.resolve(a["path"]))))
+        # 1.50: con piu foto, i volti segnati su ognuna (somiglianza da piu angoli e luci); se nessun volto e segnato,
+        # la parte alta della foto principale come prima
+        faces = visual_comics.photo_faces(pid) or [visual_comics.face_crop(core.resolve(a["path"]))]
+        names = [visual_comics.upload_reference(f) for f in faces]
+        visual_comics.set_path(graph, cfg["image"], names[0])
+        if len(names) > 1:
+            visual_comics.batch_reference(graph, str(cfg["image"][0]), names)
     for v in graph.values():
         if "IPAdapter" in v.get("class_type", "") and "weight" in v.get("inputs", {}):
             v["inputs"]["weight"] = PHOTO_SHEET_WEIGHT

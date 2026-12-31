@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.50.0 - 31 dicembre 2026 - Piu foto della persona, con il viso segnato
+
+Stefano (31 dicembre, con 8 foto di Erik): "non e uguale ad Erik ... mi devi permettere di caricare piu foto e non solo
+una".
+
+- **Fino a 12 foto per la persona del regalo**, alla creazione (pagina Regalo) e dopo (pulsante **FOTO** accanto a
+  ogni regalo in "I tuoi regali": aggiungi, togli, correggi).
+- **Il viso si segna a mano su ogni foto** trascinando un quadrato (o con un clic). Prima lo Studio prendeva la parte
+  alta al centro della foto: in una foto a figura intera o allo stadio il volto era una minima parte del riferimento.
+  Le foto senza quadrato (costumi, viso coperto, di spalle) non contano per il volto; il quadrato dice anche chi e il
+  protagonista quando nella foto ci sono altre persone.
+- **Il ritratto e le vignette usano tutti i volti segnati** (IP-Adapter con piu immagini, embedding mediati): il
+  ritratto disegnato da tutte le foto, le vignette dal ritratto piu fino a 3 volti veri.
+- Le foto restano sul PC, tra i file del progetto.
+- Test: `tests/test_148.py::test_gift_with_many_photos_and_marked_faces` (API, ritratto con 3 volti, vignetta con
+  ritratto + 3 volti) e prova nel browser della pagina Regalo (caricamento di 2 foto, quadrato trascinato e cliccato,
+  riquadri salvati e mostrati in FOTO).
+
 ## 1.49.1 - 31 dicembre 2026 - RIPARA sistema tutti i testi e i volti, RIFAI rifa il ritratto dalla foto
 
 Stefano (31 dicembre): dopo RIPARA VIGNETTE la consegna di "Erik e Il Samurai Calciatore" restava ferma su "testi che

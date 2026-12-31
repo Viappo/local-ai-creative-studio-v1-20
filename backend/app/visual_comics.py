@@ -343,9 +343,21 @@ def apply_identity_controls(pid, graph, bindings):
             a = core.one("SELECT * FROM assets WHERE id=?", (preset["reference_asset_id"],))
             if a:
                 ref = core.resolve(a["path"])
-                if "character_sheet" in (a.get("metadata_json") or ""):
+                meta = a.get("metadata_json") or ""
+                if "character_sheet" in meta:
                     ref = face_crop(ref)  # scheda del personaggio: solo il volto (le foto dei regali restano intere)
-                set_path(graph, cfg["image"], upload_reference(ref))
+                names = [upload_reference(ref)]
+                if mode == "ipadapter":
+                    # 1.50: i volti segnati sulle foto (piu foto per la stessa persona). Con la foto come riferimento
+                    # vanno i soli volti; con il ritratto disegnato dalla foto, ritratto + fino a 3 volti veri
+                    faces = [upload_reference(f) for f in photo_faces(pid)]
+                    if faces and '"gift_photo": true' in meta:
+                        names = faces
+                    elif faces and "from_photo" in meta:
+                        names = names + faces[:3]
+                set_path(graph, cfg["image"], names[0])
+                if len(names) > 1:
+                    batch_reference(graph, str(cfg["image"][0]), names)
         if isinstance(cfg.get("strength"), list):
             set_path(graph, cfg["strength"], preset["strength"])
         settings_ = json.loads(preset["settings_json"])
@@ -356,6 +368,53 @@ def apply_identity_controls(pid, graph, bindings):
     if "ipadapter" in applied and real_person(pid):
         use_face_model(graph)
     return applied
+
+
+def photo_faces(pid, limit: int = 6) -> list[Path]:
+    """Volti ritagliati dalle foto del regalo in cui l'utente ha segnato il viso (face_box), quadrati e con un po' di
+    margine: testa intera, capelli compresi."""
+    import tempfile
+
+    from PIL import Image, ImageOps
+
+    out = []
+    for a in core.rows("SELECT * FROM assets WHERE project_id=? AND metadata_json LIKE '%\"gift_photo\": true%' "
+                       "ORDER BY created_at", (pid,)):
+        box = json.loads(a["metadata_json"] or "{}").get("face_box")
+        if not box or len(box) != 4:
+            continue
+        try:
+            with Image.open(core.resolve(a["path"])) as im:
+                im = ImageOps.exif_transpose(im).convert("RGB")
+        except Exception:  # noqa: BLE001
+            continue
+        w, h = im.size
+        x0, y0, x1, y1 = box[0] * w, box[1] * h, box[2] * w, box[3] * h
+        side = max(x1 - x0, y1 - y0) * 1.35
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        crop = im.crop((int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2)))
+        crop = crop.resize((512, 512), Image.LANCZOS)
+        f = Path(tempfile.mkdtemp()) / f"volto_{a['id'][:8]}.png"
+        crop.save(f)
+        out.append(f)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def batch_reference(graph: dict, load_id: str, names: list[str]) -> None:
+    """Piu immagini di riferimento per lo stesso IP-Adapter: LoadImage + ImageBatch in catena, embedding mediati."""
+    last = [load_id, 0]
+    for i, n in enumerate(names[1:]):
+        li, bi = f"9{i}1", f"9{i}2"
+        graph[li] = {"class_type": "LoadImage", "inputs": {"image": n}}
+        graph[bi] = {"class_type": "ImageBatch", "inputs": {"image1": last, "image2": [li, 0]}}
+        last = [bi, 0]
+    for v in graph.values():
+        if "IPAdapter" in v.get("class_type", "") and v.get("inputs", {}).get("image") == [load_id, 0]:
+            v["inputs"]["image"] = last
+            if "combine_embeds" in v["inputs"]:
+                v["inputs"]["combine_embeds"] = "average"
 
 
 FACE_MODEL = "ip-adapter-plus-face_sdxl_vit-h.safetensors"

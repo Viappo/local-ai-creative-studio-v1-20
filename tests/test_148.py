@@ -272,3 +272,52 @@ def test_redo_rebuilds_the_photo_portrait(lacs_home, fake_llm, fake_comfy):
     s2 = comic_pro.model_sheet(pid)  # ridisegnato (il finto ComfyUI da gli stessi byte: stesso asset, va bene)
     assert s2 and s2.get("from_photo") and len(fake_comfy.graphs) > n
     assert identity_control.bindings_for(pid, "ipadapter")["reference_asset_id"] == s2["asset_id"]
+
+
+def test_gift_with_many_photos_and_marked_faces(client, lacs_home, fake_llm, fake_comfy):
+    """1.50 (Stefano, 31 dic): piu foto per la persona del regalo, con il viso segnato; il ritratto usa tutti i volti."""
+    import io
+
+    from PIL import Image
+
+    from backend.app import comic_pro, gifts, identity_control
+
+    def jpg(color):
+        b = io.BytesIO()
+        Image.new("RGB", (400, 600), color).save(b, "JPEG")
+        return b.getvalue()
+
+    files = [("photos", ("a.jpg", jpg("red"), "image/jpeg")), ("photos", ("b.jpg", jpg("blue"), "image/jpeg")),
+             ("photos", ("costume.jpg", jpg("black"), "image/jpeg"))]
+    data = {"format": "fumetto", "name": "Erik", "age": "9", "theme": "il samurai calciatore", "pages": 1,
+            "start": False, "face_boxes": [[0.3, 0.1, 0.6, 0.3], [0.4, 0.2, 0.7, 0.4], None]}
+    r = client.post("/api/gifts", data={"data": json.dumps(data)}, files=files)
+    assert r.status_code == 200, r.text
+    pid = r.json()["project"]["id"]
+    ph = client.get(f"/api/gifts/{pid}/photos").json()
+    assert len(ph) == 3 and sum(1 for p in ph if p["face_box"]) == 2
+    assert identity_control.bindings_for(pid, "ipadapter")["reference_asset_id"] == ph[0]["id"]
+    # altre foto dopo, e riquadro corretto a mano
+    r = client.post(f"/api/gifts/{pid}/photos", files=[("photos", ("c.jpg", jpg("green"), "image/jpeg"))],
+                    data={"boxes": json.dumps([[0.2, 0.2, 0.5, 0.4]])})
+    assert r.status_code == 200, r.text and len(r.json()["photos"]) == 4
+    assert client.put(f"/api/gifts/{pid}/photos/{ph[2]['id']}", json={"face_box": [0.1, 0.1, 0.3, 0.3]}).status_code == 200
+    assert client.delete(f"/api/gifts/{pid}/photos/{ph[1]['id']}").status_code == 200
+    assert len(gifts.photos_of(pid)) == 3
+    s = comic_pro.model_sheet(pid)
+    assert s and s.get("from_photo")
+    g = fake_comfy.graphs[-1]
+    batches = [v for v in g.values() if v["class_type"] == "ImageBatch"]
+    assert len(batches) == 2  # tre volti segnati: a, costume (ora segnato), c
+    ip = next(v for v in g.values() if v["class_type"] == "IPAdapterAdvanced")
+    assert ip["inputs"]["combine_embeds"] == "average" and ip["inputs"]["image"][0] in {k for k, v in g.items()
+                                                                                       if v["class_type"] == "ImageBatch"}
+    assert any(x["photos"] == 3 for x in client.get("/api/gifts").json() if x["id"] == pid)
+    from backend.app import comics, visual_comics
+
+    comics.plan(pid, 1, 1)
+    panel = comics.pages(pid)[0]["panels"][0]
+    core.exec("UPDATE comic_panels SET prompt=? WHERE id=?", ("medium shot, Erik kicks a ball", panel["id"]))
+    visual_comics.generate_panel(pid, panel["id"])
+    g = next(x for x in reversed(fake_comfy.graphs) if any(v["class_type"] == "IPAdapterAdvanced" for v in x.values()))
+    assert len([v for v in g.values() if v["class_type"] == "ImageBatch"]) == 3  # ritratto + 3 volti veri
