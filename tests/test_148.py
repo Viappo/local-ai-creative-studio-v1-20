@@ -321,3 +321,63 @@ def test_gift_with_many_photos_and_marked_faces(client, lacs_home, fake_llm, fak
     visual_comics.generate_panel(pid, panel["id"])
     g = next(x for x in reversed(fake_comfy.graphs) if any(v["class_type"] == "IPAdapterAdvanced" for v in x.values()))
     assert len([v for v in g.values() if v["class_type"] == "ImageBatch"]) == 3  # ritratto + 3 volti veri
+
+
+def test_comic_outline_and_no_repeated_captions(project, fake_llm, monkeypatch):
+    """1.51 (Stefano, 1 gen: "la storia fa schifo"): prima la scaletta, una tavola = un fatto nuovo; una didascalia gia
+    letta non si ripete."""
+    from backend.app import ai, comics, writer
+
+    p = project(kind="comic")
+    comics.plan(p["id"], 3, 2)
+    real = ai.structured
+    seen = []
+
+    def fake(system, user, schema, **k):
+        props = schema.get("properties", {})
+        if "pages" in props:
+            return {"pages": [{"page": i + 1, "event": f"fatto numero {i + 1}", "place": "stadio", "turn": "gancio"}
+                              for i in range(3)]}
+        if "panels" in props:
+            seen.append(user)
+            same = "Erik si prepara a giocare mentre il samurai lo osserva con fiducia"
+            return {"panels": [{"visual_prompt_en": "medium shot, Erik", "caption": same, "dialogue": []}
+                               for _ in range(2)]}
+        return real(system, user, schema, **k)
+
+    monkeypatch.setattr(ai, "structured", fake)
+    writer.write_comic_script(p["id"])
+    assert any("SCALETTA, QUESTA TAVOLA: fatto numero 2" in u for u in seen)
+    caps = [x["caption"] for pg in comics.pages(p["id"]) for x in pg["panels"]]
+    assert sum(1 for c in caps if c) == 1, caps
+
+
+def test_face_reference_only_where_the_head_is():
+    """1.51: con un solo personaggio il volto valeva su tutta la vignetta e il modello dei volti metteva facce su
+    petto, vestiti e sfondo. Ora attn_mask nella fascia del protagonista, dall'alto fino a poco sotto il mento."""
+    from backend.app import comic_staging
+
+    g = {"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "x", "clip": ["4", 1]}},
+         "23": {"class_type": "IPAdapterAdvanced", "inputs": {"model": ["4", 0], "image": ["22", 0], "weight": 0.6}},
+         "3": {"class_type": "KSampler", "inputs": {"model": ["23", 0], "positive": ["6", 0]}}}
+    st = comic_staging.normalize([{"name": "Erik", "position": "center"}], [])
+    comic_staging.regionalize(g, st, {}, "full shot, Erik runs", "comic", 896, 1152, reference_name="Erik")
+    m = g["23"]["inputs"]["attn_mask"]
+    src = g[g[m[0]]["inputs"]["source"][0]]["inputs"]
+    assert src["height"] < 1152 * 0.6 and src["width"] < 896
+
+
+def test_gift_age_can_be_set_later(client, lacs_home, fake_llm):
+    import io
+
+    from PIL import Image
+
+    b = io.BytesIO()
+    Image.new("RGB", (100, 100), "red").save(b, "JPEG")
+    r = client.post("/api/gifts", data={"data": json.dumps({"format": "fumetto", "name": "Erik", "pages": 1,
+                                                             "start": False})},
+                    files=[("photos", ("a.jpg", b.getvalue(), "image/jpeg"))])
+    pid = r.json()["project"]["id"]
+    assert client.put(f"/api/gifts/{pid}/age", json={"age": "9"}).status_code == 200
+    assert next(x for x in client.get("/api/gifts").json() if x["id"] == pid)["age"] == "9"
+    assert client.put(f"/api/gifts/{pid}/age", json={"age": "nove"}).status_code in (400, 422)

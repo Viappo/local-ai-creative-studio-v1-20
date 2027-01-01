@@ -369,6 +369,13 @@ async def gift_photos_add(pid: str, photos: list[UploadFile] = File(...), boxes:
     return {"added": ids, "photos": gifts.photos_of(pid)}
 
 
+@app.put("/api/gifts/{pid}/age")
+def gift_age(pid: str, body: dict):
+    from . import gifts
+
+    return gifts.set_age(pid, body.get("age"))
+
+
 @app.put("/api/gifts/{pid}/photos/{aid}")
 def gift_photo_box(pid: str, aid: str, body: dict):
     from . import gifts

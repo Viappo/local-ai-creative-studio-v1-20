@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.51.0 - 1 gennaio 2027 - Fumetto regalo: una storia vera, niente facce sul corpo, eta che si vede
+
+Stefano (1 gennaio, PDF "Erik e Il Portiere Samurai"): "il protagonista non gli somiglia, la storia fa schifo e ci sono
+ancora facce che si sovrappongono o che compaiono a caso sul corpo o i vestiti".
+
+- **Niente facce su petto, vestiti e sfondo.** Con un solo personaggio il riferimento del volto (IP-Adapter, ancora
+  di piu il modello dei volti) agiva su tutta la vignetta: il modello disegnava facce in piu o sovrapposte (tav. 6).
+  Ora agisce solo nella fascia del protagonista, dall'alto fino a poco sotto il mento (tutta la vignetta solo nei primi
+  piani).
+- **La storia ha una scaletta.** Prima di scrivere le tavole si scrive la scaletta (tre atti, un fatto nuovo per
+  tavola, luoghi che cambiano, i dettagli veri della persona nella trama; gpt-oss:20b se installato). Ogni tavola
+  riceve il suo fatto e quello della tavola dopo. Prima 15 tavole su 24 ripetevano "Erik si prepara a giocare, il
+  samurai lo osserva con fiducia". Le didascalie gia lette non si ripetono. RIFAI scrive una scaletta nuova.
+- **L'eta si vede di piu:** "(9 year old boy:1.3), (young child:1.2)" e negativo "(teenager:1.3), adolescent, 14/16
+  years old" nelle vignette e nel ritratto (Erik usciva ragazzino di 13-14 anni).
+- **Eta modificabile anche dopo**: campo Eta nella finestra FOTO della pagina Regalo.
+- Test nuovi in `tests/test_148.py` (scaletta e didascalie, maschera del volto, eta).
+
 ## 1.50.0 - 31 dicembre 2026 - Piu foto della persona, con il viso segnato
 
 Stefano (31 dicembre, con 8 foto di Erik): "non e uguale ad Erik ... mi devi permettere di caricare piu foto e non solo

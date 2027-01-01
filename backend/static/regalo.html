@@ -138,6 +138,7 @@
           Trascina un quadrato attorno al viso su ogni foto (si salva da solo). Senza quadrato la foto non conta per il volto.
           Dopo aver cambiato le foto premi <b>RIFAI STORIA E VIGNETTE</b>: lo Studio ridisegna il ritratto e le vignette.
         </p>
+        <label>Età (anni)<input id="giftAge" type="number" min="1" max="99" style="max-width: 90px" onchange="saveAge()" /></label>
         <label>Aggiungi foto<input id="morePhotos" type="file" accept="image/*" multiple onchange="uploadMore(this.files)" /></label>
         <div id="mgrPhotos" class="photo-grid"></div>
       </section>
@@ -224,6 +225,7 @@
         mgrPid = g.id;
         $("#photoMgr").style.display = "block";
         $("#photoMgrTitle").textContent = "Foto di " + g.display_name + " · " + g.title;
+        $("#giftAge").value = g.age || "";
         await renderMgr();
         $("#photoMgr").scrollIntoView({ behavior: "smooth" });
       }
@@ -237,6 +239,10 @@
               (b) => fetch("/api/gifts/" + mgrPid + "/photos/" + ph.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ face_box: b }) }),
               () => fetch("/api/gifts/" + mgrPid + "/photos/" + ph.id, { method: "DELETE" }))
           );
+      }
+      async function saveAge() {
+        const r = await fetch("/api/gifts/" + mgrPid + "/age", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ age: $("#giftAge").value }) });
+        if (!r.ok) { const j = await r.json(); alert("Errore: " + (j.message || j.detail)); }
       }
       async function uploadMore(files) {
         if (!mgrPid || !files.length) return;

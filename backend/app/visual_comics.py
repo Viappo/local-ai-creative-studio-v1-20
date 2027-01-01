@@ -103,9 +103,11 @@ def build_prompt(pid, panel, staging=None):
     if chars and len(known) == len(chars) and max(known) < 13:  # in scena solo bambini
         kid = "girl" if female and not male else "boy" if male and not female else "child"
         many = len(chars) > 1
-        bits.insert(1, (f"{'children' if many else kid}, {min(known)} year old {kid}{'s' if many else ''}, young "
-                        "child, childlike round face, small child body proportions"))
-        age_neg = "adult, teenager, man, woman, mature face, beard, stubble, muscular, tall, shirtless"
+        # 1.51: peso in piu sull'eta; senza, DreamShaper disegnava Erik (9 anni) da ragazzino di 14 (1 gen)
+        bits.insert(1, (f"{'children' if many else kid}, ({min(known)} year old {kid}{'s' if many else ''}:1.3), "
+                        "(young child:1.2), small kid, childlike chubby round face, short child body proportions"))
+        age_neg = ("adult, (teenager:1.3), adolescent, 14 years old, 16 years old, handsome young man, man, woman, "
+                   "mature face, beard, stubble, muscular, tall, shirtless")
     elif chars and len(known) == len(chars) and min(known) >= 13 and max(known) < 18:
         bits.insert(1, "teenager")
         age_neg = "adult, mature face, beard, elderly, small child"

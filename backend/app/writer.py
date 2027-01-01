@@ -69,6 +69,8 @@ def canon_context(pid, query: str = "") -> str:
     for l in s["locations"]:
         lines.append(f"LUOGO {l['name']}: {l['description']}")
     for f in s["facts"]:
+        if f["category"] == OUTLINE_CAT:
+            continue  # la scaletta delle tavole va solo alla tavola che la usa
         lines.append(f"FATTO [{f['category']}] {f['fact_key']} = {f['fact_value']}")
     if query:
         hits = memory.search(pid, query, 6)
@@ -230,6 +232,62 @@ def write_units(pid, only_missing=True, limit=None, model=None) -> dict:
     return {"written": written, "total_units": len(units), "words_per_unit": words}
 
 
+OUTLINE_CAT = "scaletta_fumetto"
+
+
+def comic_outline(pid, n_pages, model=None) -> list[dict]:
+    """1.51: scaletta del fumetto, una riga per tavola, scritta PRIMA delle tavole. Stefano, 1 gen ("la storia fa
+    schifo"): senza scaletta ogni tavola ripeteva la stessa situazione ("Erik si prepara a giocare, il samurai lo
+    osserva con fiducia" in 15 tavole su 24). Ora c'e un arco in tre atti con un fatto nuovo per tavola."""
+    old = core.one("SELECT fact_value FROM story_facts WHERE project_id=? AND category=? AND fact_key='tavole'",
+                   (pid, OUTLINE_CAT))
+    if old:
+        try:
+            rows = json.loads(old["fact_value"])
+            if len(rows) >= n_pages:
+                return rows
+        except ValueError:
+            pass
+    p = core.require_project(pid)
+    pers = personalization.get(pid)
+    extra = ""
+    if pers:
+        extra = (f"\nPROTAGONISTA VERO: {pers['display_name']}. Tratti: {pers.get('traits_json')}. Manie: "
+                 f"{pers.get('quirks_json')}. Occasioni: {pers.get('occasions_json')}. Usa i dettagli veri come "
+                 "momenti della trama (passioni, abitudini, persone care), con affetto.")
+    schema = {"type": "object", "properties": {"pages": {"type": "array", "items": {"type": "object", "properties": {
+        "page": {"type": "integer"}, "event": {"type": "string"}, "place": {"type": "string"},
+        "turn": {"type": "string"}}, "required": ["page", "event", "place"]}}}, "required": ["pages"]}
+    prompt = (
+        f"FUMETTO: {p['title']}\nIDEA: {p['concept']}{extra}\n{canon_context(pid, p['concept'])}\n\n"
+        f"Scrivi la scaletta di {n_pages} tavole, una riga per tavola. Struttura in tre atti: tavole 1-{max(2, n_pages // 4)} "
+        "presentano il protagonista, il suo mondo e il desiderio; poi un evento che cambia tutto; nel secondo atto "
+        "ostacoli sempre piu grandi, un alleato, un fallimento e una scoperta; nelle ultime tavole la prova finale, "
+        "la vittoria guadagnata e un finale che commuove. Ogni tavola: event = cosa SUCCEDE di nuovo (un fatto, non "
+        "uno stato d'animo; mai due tavole con lo stesso fatto, mai 'si prepara' o 'si concentra' come evento), "
+        "place = dove (i luoghi cambiano spesso), turn = la svolta o il gancio che porta alla tavola dopo. "
+        "Tutto in italiano."
+    )
+    from . import book
+
+    data = ai.structured("Sei uno sceneggiatore di fumetti per ragazzi: trame semplici ma piene di sorprese, "
+                         "ogni tavola un passo avanti.", prompt, schema, project_id=pid, model=model or book.plan_model())
+    rows = [r for r in (data.get("pages") or []) if isinstance(r, dict) and r.get("event")]
+    rows = rows[:n_pages]
+    if len(rows) >= max(1, n_pages // 2):
+        story.upsert_fact(pid, {"category": OUTLINE_CAT, "key": "tavole",
+                                "value": json.dumps(rows, ensure_ascii=False)})
+    return rows
+
+
+def _similar(a: str, b: str) -> float:
+    wa = {w for w in re.findall(r"[a-zàèéìòù]{4,}", a.lower())}
+    wb = {w for w in re.findall(r"[a-zàèéìòù]{4,}", b.lower())}
+    if min(len(wa), len(wb)) < 4:  # didascalie brevi ("Intanto...", "Piu tardi") possono tornare
+        return 0.0
+    return len(wa & wb) / max(1, len(wa | wb))
+
+
 def write_comic_script(pid, only_missing=True, model=None) -> dict:
     """Sceneggiatura delle tavole: per ogni vignetta descrizione visiva (prompt in inglese), didascalia, dialoghi."""
     from . import comics
@@ -284,6 +342,11 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
     c0 = core.one("SELECT visual_identity_json FROM story_characters WHERE project_id=? AND role='protagonista' "
                   "ORDER BY rowid LIMIT 1", (pid,))
     wardrobe = {"favorite": json.loads((c0 or {}).get("visual_identity_json") or "{}").get("favorite_clothes", "")}
+    try:
+        outline = comic_outline(pid, len(pages), model=None)
+    except Exception:  # noqa: BLE001 - senza scaletta si scrive come prima
+        outline = []
+    used_captions: list[str] = []
     for pg in pages:
         need = [x for x in pg["panels"] if not only_missing or x["status"] in ("draft", "stale") and not x["caption"]]
         if not need:
@@ -301,6 +364,10 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
         prompt = (
             f"FUMETTO: {p['title']}\nIDEA: {p['concept']}\nSTILE: {p['style']}\n{canon_context(pid, p['concept'])}\n"
             f"TAVOLE PRECEDENTI:\n{chr(10).join(previous[-5:]) or '(prima tavola)'}\n\n"
+            + _outline_note(outline, pg["page_no"])
+            + (f"DIDASCALIE GIA USATE (non ripeterle ne parafrasarle): {' | '.join(used_captions[-12:])}\n\n"
+               if used_captions else "")
+            + 
             f"Scrivi la tavola {pg['page_no']} di {len(pages)} con esattamente {len(pg['panels'])} vignette. "
             "La tavola deve far avanzare la storia: azione e reazione da una vignetta all'altra, e l'ultima vignetta "
             "chiude con un piccolo gancio. Varia le inquadrature come un disegnatore professionista: la prima vignetta "
@@ -337,6 +404,12 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
             data["panels"] = gift_wardrobe.apply(pid, data["panels"], wardrobe, model=model)
         else:
             data["panels"] = english_prompts(pid, data["panels"], model=model)
+        for d in data["panels"]:  # 1.51: una didascalia gia letta non si ripete (meglio nessuna)
+            cap = (d.get("caption") or "").strip()
+            if cap and any(_similar(cap, u) >= 0.6 for u in used_captions):
+                d["caption"] = ""
+            elif cap:
+                used_captions.append(cap)
         from . import comic_layout, comic_staging
 
         rtl = comic_layout.meta(pid)["reading_direction"] == "rtl"
@@ -358,6 +431,16 @@ def write_comic_script(pid, only_missing=True, model=None) -> dict:
         )
     core.audit(pid, "writer.comic_script", {"panels": done})
     return {"written": done, "pages": len(pages)}
+
+
+def _outline_note(outline, page_no) -> str:
+    cur = next((r for r in outline if r.get("page") == page_no), outline[page_no - 1] if len(outline) >= page_no else None)
+    if not cur:
+        return ""
+    nxt = next((r for r in outline if r.get("page") == page_no + 1), None)
+    return (f"SCALETTA, QUESTA TAVOLA: {cur['event']} (luogo: {cur.get('place', '')}). La tavola racconta questo fatto "
+            f"dall'inizio alla fine{', e chiude preparando: ' + cur['turn'] if cur.get('turn') else ''}."
+            + (f" (La tavola dopo sara: {nxt['event']}.)" if nxt else "") + "\n\n")
 
 
 def english_prompts(pid, panels, model=None) -> list[dict]:

@@ -358,8 +358,8 @@ def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
     face = look(c) or c["description"]
     age = visual_comics._age(c, personalization.get(pid))
     if age is not None and age < 13:  # 1.49.1: Erik e un bambino, il ritratto lo faceva ragazzo
-        face = f"{age} year old child, young child, childlike round face, {face}"
-        neg = f"{neg}, adult, teenager, man, woman, mature face, beard, stubble"
+        face = f"({age} year old child:1.3), (young child:1.2), childlike chubby round face, {face}"
+        neg = f"{neg}, adult, (teenager:1.3), adolescent, handsome young man, man, woman, mature face, beard, stubble"
     r = run_safe(
         pid,
         wf,

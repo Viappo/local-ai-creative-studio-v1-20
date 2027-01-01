@@ -209,6 +209,40 @@ def add_photos(pid, name, files, boxes=None, rebind=True) -> list[str]:
     return ids
 
 
+def age_of(pid) -> str:
+    from . import visual_comics
+
+    pers = personalization.get(pid)
+    c = core.one("SELECT * FROM story_characters WHERE project_id=? AND role='protagonista' ORDER BY rowid LIMIT 1",
+                 (pid,))
+    a = visual_comics._age(c, pers) if c else None
+    if a is None and pers:
+        for t in json.loads(pers.get("traits_json") or "[]"):
+            m = visual_comics.AGE_RE.search(str(t))
+            if m:
+                return m.group(1)
+    return str(a) if a is not None else ""
+
+
+def set_age(pid, age) -> dict:
+    """1.51: l'eta della persona del regalo si puo scrivere anche dopo (pulsante FOTO): senza, il disegno non sa che
+    Erik ha 9 anni e lo fa ragazzino."""
+    from . import visual_comics
+
+    age = str(age or "").strip()
+    if age and not (age.isdigit() and 1 <= int(age) <= 99):
+        raise InvalidInput("Eta: un numero di anni")
+    pers = personalization.get(pid)
+    if not pers:
+        raise NotFound("Regalo non trovato")
+    traits = [t for t in json.loads(pers.get("traits_json") or "[]") if not visual_comics.AGE_RE.search(str(t))]
+    if age:
+        traits.append(f"{age} anni")
+    core.exec("UPDATE personalization_profiles SET traits_json=?,updated_at=? WHERE project_id=?",
+              (json.dumps(traits, ensure_ascii=False), core.now(), pid))
+    return {"age": age}
+
+
 def set_face_box(pid, aid, box) -> dict:
     a = core.one("SELECT * FROM assets WHERE id=? AND project_id=?", (aid, pid))
     if not a or '"gift_photo": true' not in (a["metadata_json"] or ""):
@@ -390,6 +424,7 @@ def listing() -> list[dict]:
         r["photo"] = bool(comic_pro.gift_photo(r["id"])) or bool(
             core.one("SELECT id FROM assets WHERE project_id=? AND metadata_json LIKE '%from_photo%' LIMIT 1", (r["id"],)))
         r["photos"] = len(photos_of(r["id"]))
+        r["age"] = age_of(r["id"])
         r["panels"] = core.one(
             "SELECT COUNT(*) n FROM comic_panels x JOIN comic_pages g ON g.id=x.page_id WHERE g.project_id=?", (r["id"],)
         )["n"]
@@ -411,8 +446,9 @@ def redo_comic(pid) -> dict:
                   "WHERE page_id=?", (core.now(), g))
         core.exec("DELETE FROM board_elements WHERE page_id=? AND element_type IN "
                   "('speech','thought','caption','narration','sfx')", (g,))
-    from . import comic_pro, pipelines
+    from . import comic_pro, pipelines, writer
 
+    core.exec("DELETE FROM story_facts WHERE project_id=? AND category=?", (pid, writer.OUTLINE_CAT))  # storia nuova
     comic_pro.reset_photo_sheet(pid)  # 1.49.1: anche il ritratto dalla foto, con il modello dei volti e l'eta
     run = pipelines.start(pid)["run_id"]
     core.audit(pid, "gift.redo_comic", {"pages": len(pages)})

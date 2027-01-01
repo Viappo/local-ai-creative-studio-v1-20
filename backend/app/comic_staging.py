@@ -164,10 +164,11 @@ def anchor(staging: list[dict], speaker: str, shot: str, headroom: bool = True) 
 
 
 # --------------------------------------------------------------------------- disegno (grafo ComfyUI)
-def _mask(graph: dict, nid: int, s: tuple[float, float], width: int, height: int) -> list:
+def _mask(graph: dict, nid: int, s: tuple[float, float], width: int, height: int, top: float = 1.0) -> list:
     mx, mw = int(width * s[0]) // 8 * 8, int(width * s[1]) // 8 * 8
+    mh = max(64, int(height * min(1.0, top)) // 8 * 8)
     graph[str(nid)] = {"class_type": "SolidMask", "inputs": {"value": 0.0, "width": width, "height": height}}
-    graph[str(nid + 1)] = {"class_type": "SolidMask", "inputs": {"value": 1.0, "width": mw, "height": height}}
+    graph[str(nid + 1)] = {"class_type": "SolidMask", "inputs": {"value": 1.0, "width": mw, "height": mh}}
     graph[str(nid + 2)] = {"class_type": "MaskComposite",
                            "inputs": {"destination": [str(nid), 0], "source": [str(nid + 1), 0], "x": mx, "y": 0,
                                       "operation": "add"}}
@@ -210,8 +211,14 @@ def regionalize(graph: dict, staging: list[dict], looks: dict, shot_prompt: str,
         if s is None:
             # il protagonista non e in questa vignetta: la sua faccia non deve finire sugli altri
             graph[k]["inputs"]["model"] = graph[ipa]["inputs"]["model"]
-        elif len(on) > 1:
-            graph[ipa]["inputs"]["attn_mask"] = _mask(graph, 9390, s, width, height)
+        else:
+            # 1.51: il volto vale solo dove puo stare la testa del protagonista (la sua fascia, dall'alto fino a poco
+            # sotto il mento). Prima, con un solo personaggio, valeva su tutta la vignetta e il modello dei volti
+            # disegnava facce anche sul petto, sui vestiti e sullo sfondo (Erik e il Portiere Samurai, 1 gen)
+            st = shot_type(shot_prompt)
+            hy, hr = _head(st, headroom)
+            top = 1.0 if st in ("extreme", "close") else hy + hr * 3.2
+            graph[ipa]["inputs"]["attn_mask"] = _mask(graph, 9390, s, width, height, top)
     if ipa and extra_refs and len(on) > 1 and settings.get("comic", "secondary_faces", False):
         # 1.43: i comprimari con la loro scheda hanno il loro volto, ciascuno solo nella sua area.
         # 1.44: spento di serie. Con i modelli veri, in tre prove, due riferimenti nella stessa vignetta hanno dato
