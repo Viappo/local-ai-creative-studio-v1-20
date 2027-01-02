@@ -121,7 +121,7 @@ def create(x: dict, photo=None, start: bool = True, photos: list | None = None) 
     all_photos = ([photo] if photo else []) + list(photos or [])
     if all_photos:
         boxes = x.get("face_boxes") or []
-        ids = add_photos(pid, name, all_photos, ([None] if photo else []) + list(boxes), rebind=False)
+        ids = add_photos(pid, name, all_photos, list(boxes), rebind=False)  # face_boxes nell'ordine delle foto
         photo_id = primary_photo(pid) or ids[0]
         identity_control.save(pid, {"name": name, "mode": "ipadapter", "reference_asset_id": photo_id, "strength": 0.65})
         personalization.visual_identity(

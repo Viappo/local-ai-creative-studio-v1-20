@@ -41,8 +41,20 @@ print(f"foto di prova in {time.time() - t0:.0f} s")
 show("regalo-foto", photo_path)
 
 # 2. il regalo, come dalla pagina Regalo: nome, tema, foto
+# 1.52: il viso segnato sulla foto, come fa l'utente nella pagina Regalo (qui: dove lo trova il rilevatore, o la parte
+# alta al centro)
+from PIL import Image as _I  # noqa: E402
+from backend.app import subject_map  # noqa: E402
+
+_hs = subject_map.heads(_I.open(photo_path).convert("RGB"))
+if _hs:
+    _h = _hs[0]
+    _box = [_h["x"] - _h["r"] * 896 / 768, _h["y"] - _h["r"], _h["x"] + _h["r"] * 896 / 768, _h["y"] + _h["r"]]
+else:
+    _box = [0.3, 0.06, 0.7, 0.4]
+print("viso segnato:", [round(v, 3) for v in _box])
 g = gifts.create({"format": "fumetto", "name": "Marco", "age": "9", "theme": "il giro del mondo in mongolfiera",
-                  "pages": 1},
+                  "pages": 1, "face_boxes": [_box]},
                  ("marco.jpg", Path(photo_path).read_bytes(), "image/jpeg"), start=False)
 pid = g["project"]["id"]
 t0 = time.time()

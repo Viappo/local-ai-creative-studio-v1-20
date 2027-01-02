@@ -320,7 +320,7 @@ def test_gift_with_many_photos_and_marked_faces(client, lacs_home, fake_llm, fak
     core.exec("UPDATE comic_panels SET prompt=? WHERE id=?", ("medium shot, Erik kicks a ball", panel["id"]))
     visual_comics.generate_panel(pid, panel["id"])
     g = next(x for x in reversed(fake_comfy.graphs) if any(v["class_type"] == "IPAdapterAdvanced" for v in x.values()))
-    assert len([v for v in g.values() if v["class_type"] == "ImageBatch"]) == 3  # ritratto + 3 volti veri
+    assert len([v for v in g.values() if v["class_type"] == "ImageBatch"]) == 2  # solo i 3 volti veri (1.52)
 
 
 def test_comic_outline_and_no_repeated_captions(project, fake_llm, monkeypatch):
@@ -381,3 +381,14 @@ def test_gift_age_can_be_set_later(client, lacs_home, fake_llm):
     assert client.put(f"/api/gifts/{pid}/age", json={"age": "9"}).status_code == 200
     assert next(x for x in client.get("/api/gifts").json() if x["id"] == pid)["age"] == "9"
     assert client.put(f"/api/gifts/{pid}/age", json={"age": "nove"}).status_code in (400, 422)
+
+
+def test_real_face_is_stronger_inside_the_head_mask():
+    from backend.app import visual_comics
+
+    g = {"23": {"class_type": "IPAdapterAdvanced", "inputs": {"weight": 0.5, "start_at": 0.0, "attn_mask": ["9392", 0]}}}
+    visual_comics._tame_identity(g, 1, real=True)
+    assert g["23"]["inputs"]["weight"] >= 0.8 and g["23"]["inputs"]["start_at"] == visual_comics.REAL_FACE_START
+    g = {"23": {"class_type": "IPAdapterAdvanced", "inputs": {"weight": 0.8, "start_at": 0.0}}}
+    visual_comics._tame_identity(g, 2, real=True)  # due personaggi: come prima
+    assert g["23"]["inputs"]["weight"] <= 0.5 and g["23"]["inputs"]["start_at"] >= 0.3

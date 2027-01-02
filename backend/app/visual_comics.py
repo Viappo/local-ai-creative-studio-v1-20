@@ -183,7 +183,8 @@ def generate_panel(pid, panel_id, workflow_id=None, timeout=900, values=None):
                                       width, height, _reference_name(pid),
                                       headroom=bool(json.loads(panel.get("dialogue_json") or "[]")),
                                       extra_refs=_secondary_refs(pid, staging))
-    _tame_identity(graph, len([x for x in staging if x["position"] in comic_staging.POSITIONS]))
+    _tame_identity(graph, len([x for x in staging if x["position"] in comic_staging.POSITIONS]),
+                   real="ipadapter" in applied and real_person(pid))
     graph = comic_staging.with_upscale(graph)
     if "reference_image" in bindings:
         vi = core.one(
@@ -264,12 +265,21 @@ IDENTITY_START = 0.3  # il riferimento entra dopo i primi passi: la composizione
 IDENTITY_WEIGHT_MULTI = 0.5
 
 
-def _tame_identity(graph: dict, characters: int) -> None:
+REAL_FACE_WEIGHT = 0.8  # 1.52: volto vero, solo nella zona della testa (attn_mask): piu forza e da prima
+REAL_FACE_START = 0.15
+
+
+def _tame_identity(graph: dict, characters: int, real: bool = False) -> None:
     """1.43.1: con IP-Adapter vero (CI 26 dic) la scheda a figura intera imponeva la sua composizione: un personaggio
     gigante in mezzo alla vignetta e lo sfondo sparito. Il riferimento ora agisce solo dopo che la scena e impostata
     e, con piu personaggi, con meno forza."""
     for v in graph.values():
         if "IPAdapter" in v.get("class_type", "") and "weight" in v.get("inputs", {}):
+            if real and characters == 1 and v["inputs"].get("attn_mask"):
+                # la maschera tiene il volto sulla testa: la composizione non si rovina anche se entra prima
+                v["inputs"]["start_at"] = REAL_FACE_START
+                v["inputs"]["weight"] = max(float(v["inputs"]["weight"]), REAL_FACE_WEIGHT)
+                continue
             v["inputs"]["start_at"] = max(float(v["inputs"].get("start_at") or 0), IDENTITY_START)
             if characters > 1:
                 v["inputs"]["weight"] = min(float(v["inputs"]["weight"]), IDENTITY_WEIGHT_MULTI)
@@ -353,10 +363,11 @@ def apply_identity_controls(pid, graph, bindings):
                     # 1.50: i volti segnati sulle foto (piu foto per la stessa persona). Con la foto come riferimento
                     # vanno i soli volti; con il ritratto disegnato dalla foto, ritratto + fino a 3 volti veri
                     faces = [upload_reference(f) for f in photo_faces(pid)]
-                    if faces and '"gift_photo": true' in meta:
+                    if faces and ('"gift_photo": true' in meta or "from_photo" in meta):
+                        # 1.52: con i volti segnati le vignette prendono SOLO i volti veri. Il ritratto disegnato dalla
+                        # foto e un volto inventato dal modello: mediato con i volti veri li annacquava (Stefano, 2 gen:
+                        # "non assomiglia per nulla ad Erik")
                         names = faces
-                    elif faces and "from_photo" in meta:
-                        names = names + faces[:3]
                 set_path(graph, cfg["image"], names[0])
                 if len(names) > 1:
                     batch_reference(graph, str(cfg["image"][0]), names)
