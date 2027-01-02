@@ -287,7 +287,7 @@ def gift_photo(pid) -> dict | None:
 
 
 PHOTO_SHEET_WEIGHT = 0.6  # somiglianza dal viso della foto, ma disegnato: a 0,85 ricopiava la foto
-PHOTO_SHEET_START = 0.3
+PHOTO_SHEET_START = 0.35  # 1.51.1: CI 2 gen, a 0,3 il ritratto usciva ancora fotografico
 
 
 def reset_photo_sheet(pid) -> bool:
@@ -364,10 +364,10 @@ def photo_sheet(pid, c, photo: dict, timeout=1800) -> dict:
         pid,
         wf,
         lambda vals: {**vals, "width": 1024, "height": 1024,
-                      "prompt": f"{pos}, hand-drawn comic book character portrait of {c['name']}, ink lines, flat colors, {face}, head and shoulders, looking at "
+                      "prompt": f"{pos}, (hand-drawn comic book illustration:1.4), (bold ink outlines, cel shading, flat colors:1.3), character portrait of {c['name']}, {face}, head and shoulders, looking at "
                                 "the viewer, friendly calm expression, face clearly visible, plain light grey "
                                 "background, even soft lighting, same face as the reference photo",
-                      "negative_prompt": f"{neg}, photo, photograph, photorealistic, realistic skin, sofa, room interior, text, watermark, multiple people, cropped head, "
+                      "negative_prompt": f"{neg}, (photo, photograph, photorealistic:1.4), (realistic skin, skin pores, 3d render:1.2), sofa, room interior, text, watermark, multiple people, cropped head, "
                                          "busy background, sunglasses, hat covering the face"},
         timeout=timeout,
         asset_name=f"scheda_{c['name']}",
